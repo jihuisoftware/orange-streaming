@@ -408,6 +408,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.183** · [Corner zooms](corner-zooms.md) keep one live composition stationary as the other grows or shrinks. The same lower-left and lower-right anchors work in rehearsal, manual takes and scene playlists. Format 7 preserves the four effects across room transfers.
 
+[Recording deadlines](recording-timer.md) close the current file while the programme and configured publishers continue. The worker keeps the deadline through pauses and background operation. A new recording run starts without a countdown.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |

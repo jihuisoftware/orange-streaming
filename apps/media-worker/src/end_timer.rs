@@ -9,12 +9,15 @@ use std::{
 use tokio::sync::Notify;
 
 #[derive(Default)]
-struct State {
+pub(crate) struct State {
     revision: u64,
     until: Option<Instant>,
 }
 impl State {
-    fn edit(&mut self, edit: Edit, now: Instant) -> Result<(), &'static str> {
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        self.until
+    }
+    pub(crate) fn edit(&mut self, edit: Edit, now: Instant) -> Result<(), &'static str> {
         if edit.expected != self.revision || self.until.is_some_and(|end| now >= end) {
             return Err("end timer changed");
         }
@@ -31,7 +34,7 @@ impl State {
         Ok(())
     }
 
-    fn snapshot(&self, now: Instant) -> Status {
+    pub(crate) fn snapshot(&self, now: Instant) -> Status {
         Status {
             revision: self.revision,
             remaining_ms: self.until.map(|end| {

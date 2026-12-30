@@ -40,6 +40,10 @@ $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.182/orange-m
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
+## 定时停录
+
+[仅为当前录像设置倒计时](recording-timer.md)。到时正常收尾，推流和采集继续。暂停录像、等待上游和后台运行都计时，下一次录像不会沿用旧设置。需要同时结束接流和全部输出时使用本场定时结束。
+
 ## 本场定时结束
 
 临时直播、试录和外部接流都可使用[本场倒计时](../packaging/windows/studio.md#本场定时结束)。在「录制与推流」里勾选「本场定时结束」。范围为 1 秒到 999 小时 59 分 59 秒。它和「流量与录像估算」中的计划时长分别设置。检查时不计时，确认启动后由媒体进程在就绪时开始计时。启动后不会把原定时设置带到下一场。

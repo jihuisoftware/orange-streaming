@@ -856,6 +856,16 @@ impl History {
                         } else {
                             ui.weak("定时记录不可读");
                         }
+                    } else if kind == "recording_timer" {
+                        if let Ok(timer) = serde_json::from_str::<
+                            orange_program::end_timer::RecordingEvent,
+                        >(detail)
+                            && timer.valid()
+                        {
+                            ui.label(timer.description());
+                        } else {
+                            ui.weak("录像定时记录不可读");
+                        }
                     } else if kind == "end_timer" {
                         if let Ok(timer) =
                             serde_json::from_str::<orange_program::end_timer::Event>(detail)
@@ -916,6 +926,7 @@ fn label(value: &str) -> &str {
         "scene_text" => "播出文字",
         "scene_timer" => "画面计时器",
         "publication_schedule" => "定时推流",
+        "recording_timer" => "定时停录",
         "end_timer" => "本场倒计时",
         "process_stop" => "进程正常退出",
         "worker_lost" => "进程异常退出",

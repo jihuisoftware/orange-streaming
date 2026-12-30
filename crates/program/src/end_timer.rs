@@ -36,6 +36,30 @@ pub struct Status {
     pub remaining_ms: Option<u64>,
 }
 
+/// Session identity is checked by the control channel. Each recording run
+/// also owns its own revision sequence, independent of the show timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingEdit {
+    pub run: u64,
+    pub timer: Edit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RecordingEvent {
+    pub run: u64,
+    pub timer: Event,
+}
+impl RecordingEvent {
+    pub fn valid(&self) -> bool {
+        self.run > 0 && self.timer.valid()
+    }
+    pub fn description(&self) -> String {
+        format!("第 {} 次录制 · {}", self.run, self.timer.description())
+    }
+}
+
 /// Persist only timer metadata. The time origin is the journal for this
 /// session, so machine clock changes do not change the measured interval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

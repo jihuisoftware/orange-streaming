@@ -1,5 +1,6 @@
 //! Exercise the actual media worker and verify how the session ended even
 //! when no desktop exists to send a shutdown command.
+mod recording;
 use super::background::{self, root};
 use super::*;
 use orange_program::end_timer::{Change, Edit, Status};
@@ -311,6 +312,12 @@ fn cancelling_the_live_countdown_keeps_recording_until_manual_stop() {
             revision: 0,
             remaining_ms: None
         }
+    );
+    assert!(s["recording"].get("stop_timer").is_none());
+    assert!(
+        current(&p)
+            .fixture_command(recording::edit(1, 0, Change::Arm { seconds: 1 }))
+            .is_err()
     );
     let id = s["session_id"].as_str().unwrap();
     let ctx = egui::Context::default();

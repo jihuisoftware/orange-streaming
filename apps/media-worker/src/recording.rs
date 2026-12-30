@@ -6,6 +6,7 @@ mod retention;
 mod split;
 #[cfg(test)]
 mod tests;
+mod timer;
 mod writer;
 
 use crate::encode::RecordingTail;
@@ -189,6 +190,8 @@ impl Shared {
 }
 
 struct Job {
+    stop_timer: crate::end_timer::State,
+    timer_elapsed: bool,
     monitor_epoch: u64,
     replay: replay::Buffer,
     tail: RecordingTail,
@@ -333,6 +336,7 @@ impl Job {
 
 #[derive(Default)]
 pub struct Recorder {
+    timer_changed: tokio::sync::Notify,
     clean_failed: AtomicBool,
     next: AtomicUsize,
     marks: Mutex<marks::State>,
@@ -424,6 +428,8 @@ impl Recorder {
             *retiring = Some(previous);
         }
         *job = Some(Job {
+            stop_timer: Default::default(),
+            timer_elapsed: false,
             monitor_epoch: 1,
             replay: Default::default(),
             tail: Default::default(),
@@ -457,6 +463,9 @@ impl Recorder {
             && !job.paused
             && job.spec.canvas == canvas
         {
+            if job.stop_if_due() {
+                return;
+            }
             // The stop/pause lock also admits the matching recording mix.
             // A cut cannot include a later frame even while RTMP continues.
             match (msg, pcm) {
@@ -604,11 +613,24 @@ impl Recorder {
         })
     }
     pub fn status(&self) -> Value {
+        self.control_status(false)
+    }
+    pub fn control_status(&self, timer: bool) -> Value {
         let mut guard = self.job.lock().unwrap();
         let Some(active) = guard.as_mut() else {
             return Value::Null;
         };
         let mut status = active.status();
+        if timer {
+            if active.timer_elapsed {
+                status["timer_elapsed"] = true.into();
+            } else if active.tx.is_some()
+                && status["state"] != "failed"
+                && !active.thread.is_finished()
+            {
+                status["stop_timer"] = json!(active.stop_timer.snapshot(Instant::now()));
+            }
+        }
         let failed = self.clean_failed.load(Ordering::Acquire);
         if active.tx.is_none() || status["state"] == "failed" || active.thread.is_finished() {
             active.replay.disable();
@@ -653,10 +675,7 @@ impl Recorder {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
-            job.cancel_wait();
-            job.finish_audio();
-            job.replay.disable();
-            job.tx = None;
+            job.stop_recording();
         }
         Ok(())
     }

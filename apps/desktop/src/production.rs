@@ -146,6 +146,7 @@ pub(crate) struct Panel {
     review: Option<Review>,
     planner: capacity::Planner,
     timer: end_timer::Panel,
+    record_timer: end_timer::Panel,
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
     placement: scene_levels::placement::Panel,
@@ -312,6 +313,7 @@ impl Panel {
             review: None,
             planner: Default::default(),
             timer: Default::default(),
+            record_timer: Default::default(),
             media_desk: Default::default(),
             layer_mix: Default::default(),
             placement: Default::default(),
@@ -349,6 +351,7 @@ impl Panel {
     pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
         self.planner = Default::default();
         self.timer = Default::default();
+        self.record_timer = Default::default();
         self.room_id = id;
         self.playlist = playlist::Panel::for_room(path);
         self.card_deck = card_deck::Panel::for_room(path);
@@ -541,6 +544,7 @@ impl Panel {
             rec.clean = false;
         }
         self.timer = Default::default();
+        self.record_timer = Default::default();
         self.chat = chat::Desk::new(&self.destinations, 0);
         if !self.external && self.host.enabled {
             self.chat.bind_materials(self.host.studio_materials());
@@ -1449,6 +1453,15 @@ impl Panel {
                 .live(ui, session, timer, status.age(), !self.ending)
         {
             run.send(json!({"command":"set_end_timer","edit":edit}));
+        }
+        if let Some(edit) = self.record_timer.recording(
+            ui,
+            s["session_id"].as_str(),
+            &s["recording"],
+            status.age(),
+            !self.ending && !run.stopping(),
+        ) {
+            run.send(json!({"command":"set_recording_timer","edit":edit}));
         }
         if self.external {
             external::show(ui, s, run);

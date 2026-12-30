@@ -48,6 +48,59 @@ impl Injection {
     }
 }
 
+#[tokio::test]
+async fn recorder_deadline_is_revision_checked_and_never_crosses_runs() {
+    use orange_program::end_timer::{Change, Edit, RecordingEdit};
+    let tmp = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    let edit = |run, expected, change| RecordingEdit {
+        run,
+        timer: Edit { expected, change },
+    };
+    let arm = |run, expected, seconds| edit(run, expected, Change::Arm { seconds });
+    assert!(recorder.set_timer(arm(0, 0, 2)).is_err());
+    recorder.start(spec(tmp.path())).unwrap();
+    assert!(recorder.status().get("stop_timer").is_none());
+    assert_eq!(recorder.control_status(true)["stop_timer"]["revision"], 0);
+    assert!(recorder.set_timer(arm(1, 0, 0)).is_err());
+    assert!(recorder.set_timer(arm(1, 0, u32::MAX)).is_err());
+    assert!(recorder.set_timer(edit(1, 0, Change::Cancel)).is_err());
+    assert_eq!(recorder.set_timer(arm(1, 0, 1)), Ok(1));
+    assert!(recorder.set_timer(arm(1, 0, 9)).is_err());
+    assert_eq!(recorder.set_timer(edit(1, 1, Change::Cancel)), Ok(2));
+    assert!(recorder.control_status(true)["stop_timer"]["remaining_ms"].is_null());
+    assert_eq!(recorder.set_timer(arm(1, 2, 1)), Ok(3));
+    recorder.stop_if(Some(1)).unwrap();
+    for _ in 0..100 {
+        if recorder.status()["state"] == "stopped" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    recorder.start_if(spec(tmp.path()), Some(1)).unwrap();
+    assert_eq!(recorder.control_status(true)["stop_timer"]["revision"], 0);
+    assert!(recorder.set_timer(arm(1, 0, 1)).is_err());
+    assert_eq!(recorder.set_timer(arm(2, 0, 12)), Ok(1));
+    recorder.pause_if(true, Some(2)).unwrap();
+    let update = async {
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        assert_eq!(recorder.set_timer(arm(2, 1, 1)), Ok(2));
+    };
+    let start = std::time::Instant::now();
+    let (_, done) = tokio::join!(
+        update,
+        tokio::time::timeout(std::time::Duration::from_secs(4), recorder.wait_for_timer())
+    );
+    done.unwrap();
+    assert!(start.elapsed() >= std::time::Duration::from_secs(1));
+    let r = recorder.control_status(true);
+    assert_eq!(r["run"], 2);
+    assert_eq!(r["timer_elapsed"], true);
+    assert!(r.get("stop_timer").is_none());
+    assert!(recorder.set_timer(arm(2, 2, 2)).is_err());
+    assert!(recorder.finish());
+}
+
 fn spec(dir: &std::path::Path) -> Recording {
     Recording {
         clean: false,
@@ -315,6 +368,8 @@ fn pause_is_not_reported_complete_until_the_writer_crosses_its_boundary() {
         }
     });
     *r.job.lock().unwrap() = Some(Job {
+        stop_timer: Default::default(),
+        timer_elapsed: false,
         monitor_epoch: 1,
         replay: Default::default(),
         spec: config,
@@ -396,6 +451,8 @@ fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
         drop(rx);
     });
     *recorder.job.lock().unwrap() = Some(Job {
+        stop_timer: Default::default(),
+        timer_elapsed: false,
         monitor_epoch: 1,
         replay: Default::default(),
         tail: Default::default(),
@@ -449,4 +506,47 @@ fn stale_confirmation_cannot_stop_a_new_recording_in_the_same_room() {
     assert!(r.armed());
     assert_eq!(r.status()["run"], 2);
     r.finish();
+}
+
+#[test]
+fn first_packet_after_expiry_closes_the_writer_before_accepting_more_media() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    recorder.start(spec(dir.path())).unwrap();
+    let old = Instant::now() - Duration::from_secs(2);
+    recorder
+        .job
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .stop_timer
+        .edit(
+            orange_program::end_timer::Edit {
+                expected: 0,
+                change: orange_program::end_timer::Change::Arm { seconds: 1 },
+            },
+            old,
+        )
+        .unwrap();
+    assert!(
+        recorder
+            .set_timer(orange_program::end_timer::RecordingEdit {
+                run: 1,
+                timer: orange_program::end_timer::Edit {
+                    expected: 1,
+                    change: orange_program::end_timer::Change::Cancel
+                }
+            })
+            .is_err()
+    );
+    recorder.send(
+        Some(Canvas::Portrait),
+        &Headers::default(),
+        &packet(true, 0),
+    );
+    let status = recorder.control_status(true);
+    assert_eq!(status["timer_elapsed"], true);
+    assert_eq!(status["peak_queued_packets"], 0);
+    assert!(recorder.finish());
 }

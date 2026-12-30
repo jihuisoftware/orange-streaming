@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.117 finishes the final AAC packets of local programmes on manual shutdown, session timer expiry and [playlist completion](playlist-end.md). Pausing or stopping just the local recorder has a separate path, so publishing can continue while the file closes. These checks cover generated programmes, including scenes, test sources and full-screen presenters. External RTMP input keeps its original packets.
 
+A [recording deadline](recording-timer.md) also uses the independent stop path. It continues counting during a pause or while waiting for input.
+
 ## During a show
 
 To put the next chapter into a new file while the recorder keeps running, use [manual split](manual-recording-split.md). The recorder still routes delayed AAC packets by timestamp.

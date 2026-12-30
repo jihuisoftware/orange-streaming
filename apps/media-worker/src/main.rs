@@ -184,6 +184,9 @@ enum Command {
     SplitRecording {
         edit: orange_program::recording::split::Request,
     },
+    SetRecordingTimer {
+        edit: orange_program::end_timer::RecordingEdit,
+    },
     PauseRecording {
         paused: bool,
         #[serde(default)]
@@ -542,7 +545,9 @@ fn snapshot(
             s["card"]["narrator"] = "host".into();
         }
     }
-    s["recording"] = room.recorder.status();
+    s["recording"] = room
+        .recorder
+        .control_status(room.end_timer.is_some() && !room.config.destinations.is_empty());
     s["recording_canvas"] =
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
@@ -1049,6 +1054,16 @@ fn control(
             Ok(()) => serde_json::json!({"paused":paused}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::SetRecordingTimer { edit } => {
+            if room.end_timer.is_none() || room.config.destinations.is_empty() || *stop.borrow() {
+                serde_json::json!({"error":"recording timer unavailable"})
+            } else {
+                match room.recorder.set_timer(edit) {
+                    Ok(revision) => serde_json::json!({"recording_timer_revision":revision}),
+                    Err(error) => serde_json::json!({"error":error}),
+                }
+            }
+        }
         Command::StopRecording { expected_run } => match room.recorder.stop_if(expected_run) {
             Ok(()) => serde_json::json!({"stopping_recording":true}),
             Err(error) => serde_json::json!({"error":error}),
@@ -2672,6 +2687,7 @@ async fn worker() -> io::Result<()> {
                 if !clean || room.recorder.status()["state"]=="failed" {break "worker_error";}
                 break "playlist_stop";
             }
+            _ = room.recorder.wait_for_timer(), if room.end_timer.is_some() && !room.config.destinations.is_empty() => {}
             _ = end_timer::Timer::wait(room.end_timer.as_ref()) => {
                 if native_session.as_ref().is_some_and(|job|job.is_finished()) || room.recorder.status()["state"]=="failed" {
                     break "worker_error";

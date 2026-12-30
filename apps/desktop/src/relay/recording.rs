@@ -13,6 +13,7 @@ enum Mode {
 
 pub(super) struct Panel {
     marks: crate::history::marks::Live,
+    timer: crate::production::end_timer::Panel,
     record_move: crate::production::record_move::Panel,
     instant: crate::history::instant::Live,
     reserve_mib: u32,
@@ -29,6 +30,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             marks: Default::default(),
+            timer: Default::default(),
             record_move: Default::default(),
             instant: Default::default(),
             reserve_mib: orange_program::recording::MIN_RESERVE_MIB,
@@ -247,6 +249,15 @@ impl Panel {
                 }
             });
             crate::production::dashboard::storage(ui, r, state);
+            if let Some(edit) = self.timer.recording(
+                ui,
+                s.session_id.as_deref(),
+                r,
+                s.received.elapsed(),
+                !busy && action.is_none(),
+            ) {
+                action = Some(Action::RecordingTimer(edit));
+            }
             if let Some(e) = r["error"].as_str() {
                 ui.colored_label(ui.visuals().error_fg_color, e);
                 if r["can_restart"] == false {
@@ -789,6 +800,106 @@ mod tests {
             },
             serde_json::json!({"version":env!("CARGO_PKG_VERSION"),
             "parts":parts,"streams":streams,"connections_kept":true,"stale_refused":true,"single_run":true,"pointer":true})
+        );
+    }
+
+    #[test]
+    #[ignore = "Windows room with a local programme, live recording and two loopback receivers"]
+    fn windows_room_stops_only_the_current_recording_on_deadline() {
+        use crate::{
+            production::tests::{finish, path},
+            relay::{
+                Scene,
+                live_tests::{click, local_scene, manager},
+            },
+        };
+        let dir = path("ORANGE_OUTPUT_TEST_HOME").join("timer-room");
+        std::fs::create_dir(&dir).unwrap();
+        let manager = manager();
+        let mut scene = Scene::new(1, "Timed recording".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        scene.tone = true;
+        let (mut run, mut sinks, before) = local_scene(&manager, &dir, 1, 1, scene, true);
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut panel = Panel::default();
+        panel.timer.arm(3);
+        let mut press = |label: &str| {
+            click(label, |events| {
+                let mut choice = None;
+                let frame = ctx.run(
+                    egui::RawInput {
+                        focused: true,
+                        events,
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1080., 880.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        egui::CentralPanel::default()
+                            .show(ctx, |ui| choice = panel.controls(ui, &before, true, false));
+                    },
+                );
+                (frame, choice)
+            })
+        };
+        assert!(press("定时停录").is_none());
+        assert!(press("设置停录倒计时").is_none());
+        let Some(Action::RecordingTimer(edit)) = press("确认定时停录") else {
+            panic!("missing recording deadline")
+        };
+        run.send(Action::RecordingTimer(edit)).unwrap();
+        let armed = run.wait(|s| s.recording["stop_timer"]["revision"] == 1);
+        assert!(run.send(Action::RecordingTimer(edit)).is_err());
+        run.send(Action::PauseRecording(true, Some(edit.run)))
+            .unwrap();
+        let paused = run.wait(|s| s.recording["state"] == "paused");
+        let ended = run.wait(|s| s.recording["state"] == "stopped");
+        assert_eq!(ended.recording["timer_elapsed"], true);
+        assert_eq!(
+            ended.recording["duration_ms"],
+            paused.recording["duration_ms"]
+        );
+        assert_eq!(ended.destinations.len(), 2);
+        for lane in &armed.destinations {
+            let after = ended
+                .destinations
+                .iter()
+                .find(|v| v.destination == lane.destination)
+                .unwrap();
+            assert_eq!(after.current(0), Some(lane.connection));
+            assert!(after.media_bytes > lane.media_bytes);
+        }
+        let spec:Recording=serde_json::from_value(serde_json::json!({"directory":dir,"canvas":"landscape","container":"mp4","segment_seconds":60})).unwrap();
+        run.send(Action::StartRecording(spec, Some(edit.run)))
+            .unwrap();
+        let restarted = run.wait(|s| {
+            s.recording["run"] == edit.run + 1
+                && s.recording["duration_ms"].as_u64().unwrap_or(0) > 900
+        });
+        assert_eq!(restarted.recording["stop_timer"]["revision"], 0);
+        assert!(restarted.recording["stop_timer"]["remaining_ms"].is_null());
+        assert!(run.send(Action::RecordingTimer(edit)).is_err());
+        run.send(Action::Stop).unwrap();
+        for sink in &mut sinks {
+            finish(sink);
+        }
+        let history =
+            orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &run.1).unwrap();
+        run.1.clear();
+        assert_eq!(history.recording_runs.len(), 2);
+        assert_eq!(history.recordings.len(), 2);
+        assert!(
+            history
+                .recordings
+                .iter()
+                .all(|item| item.complete && item.bytes > 0)
+        );
+        eprintln!(
+            "Room recording timer {}",
+            serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"stopped_while_paused":true,"connections_kept":true,"duplicate_rejected":true,"stale_run_rejected":true,"sealed_ms":history.recordings.iter().map(|f|f.duration_ms).collect::<Vec<_>>()})
         );
     }
 

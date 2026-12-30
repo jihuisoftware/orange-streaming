@@ -73,6 +73,7 @@ enum Action {
     BackupVoice(orange_program::backup_voice::Edit),
     LiveCaptions(orange_program::captions::live::Edit),
     EndTimer(orange_program::end_timer::Edit),
+    RecordingTimer(orange_program::end_timer::RecordingEdit),
     LayerMix(orange_program::scene::live_layers::Edit),
     PlaceLayers(orange_program::scene::live_layers::placement::Edit),
     SilenceWatch(orange_program::mix::silence::Edit),
@@ -354,6 +355,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "monitor active" => "请先停止节目监听再更换系统声音",
             "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
             "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
+            "recording timer changed" | "recording timer unavailable" => {
+                "停录定时已变化或不可用，请核对录像状态"
+            }
             "end timer changed" => "定时结束设置已变化或已到时，请核对本场",
             "本场未绑定虚拟形象" => "本场未绑定虚拟形象，请在开播前准备角色场景",
             "场景与本场角色版本不同" => "本场角色版本已固定，请使用同一版本的角色",
@@ -638,6 +642,7 @@ impl Manager {
                 }
                 request
             }
+            Action::RecordingTimer(edit) => json!({"command":"set_recording_timer","edit":edit}),
             Action::EndTimer(edit) => json!({"command":"set_end_timer","edit":edit}),
             Action::ViewerCheck(check) => json!({"command":"viewer_check","check":check}),
             Action::Review(id, text) => json!({"command":"review","generation":id,"text":text}),
