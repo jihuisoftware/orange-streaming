@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Verify a queued broadcast (0.2.185 development preview)
+
+[Source 8e31e2e](https://github.com/jihuisoftware/orange-streaming/commit/8e31e2e9ad85814abdfcee4f7c10159d49c73f0b) · [Calendar instructions](booking-checks.md#recheck-a-queued-show) · [PostgreSQL and playout results](evidence/windows-0.2.185-queued-show-check.json)
+
+- Choose **复查待播场次** on an unclaimed calendar row to verify the scheduled versions. After reading the packages the service checks which execution processes meet the frozen requirements. The report counts distinct nodes and separately identifies how many eligible workers have reported the preferred model. It changes no reservations or fees.
+- The operator fixture checked three packages booked at revision 3 while the room was at revision 5. Two workers on one node initially matched. Removing the required voice left zero. A same-length change damaged only the frozen primary. Moving the show away and back invalidated the earlier request. A cancellation during a scan prevented the result from returning.
+- In a separate local three-show series, the service restarted after cancellation of the middle show and a four-second move of the last one. The first and third shows ran once each. Both receivers decoded 240 and 258 frames respectively for those shows. The cancelled show had zero attempts.
+- Windows passed 1,181 workspace tests, five PostgreSQL cases and three desktop fixtures. Strict Clippy passed on Windows and for both Mac targets. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52679044114) was pending at report time. The existing beta installer is unchanged. The playout used one physical host. Real node separation, public platforms, endurance and native Mac verification remain open.
+
 ## 2026-12-30 · Team package verification (0.2.185 development preview)
 
 [Source 7954d30](https://github.com/jihuisoftware/orange-streaming/commit/7954d30573cb67996c60b7883701511b6095c469) · [Operator guide](booking-checks.md#verify-a-saved-rooms-packages) · [Windows and PostgreSQL results](evidence/windows-0.2.185-team-package-check.json)

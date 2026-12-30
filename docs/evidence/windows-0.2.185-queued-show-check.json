@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "version": "0.2.185",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "8e31e2e9ad85814abdfcee4f7c10159d49c73f0b",
+  "portable": "target/portable-0.2.185-booking-check",
+  "build": "Unsigned development preview. Use the matching team server and desktop. The existing MSI and node archive remain unchanged. Team schema 26.",
+  "sha256": {
+    "orange-media-worker.exe": "ab7706c659175f51a9c083a712d25023c02d36b0b3a2b102ebfb86b1eee07aa9",
+    "orange-avatar-worker.exe": "1cc549f4344c082cc2d902e52fc1e214c2421d5f92d68fed30b5e8128449facf",
+    "orange-streaming.exe": "d608114bf4a53341b6eac9d199d46168b993e1f64f8b28f2db85564b4299abe1",
+    "orange-team-server.exe": "f8d721336e75b9406c1423948e0313bed950a80aef9995b048cc21ef7cf7a709",
+    "portable.json": "c23edeaf1bcc0ca0148bc4843e4033552e95596364b8fc599be842c6eb6e1082",
+    "studio.md": "926d7b6322550bd00a3b47b1800ee5aaf758b19713366365a69c24436c37e21a",
+    "team-service.md": "95b632673d6b2437a4f4b2ce55800a222b7b7606dded0d70621913ea1ab6cbb9"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52679044114",
+    "status_at_check": "pending"
+  },
+  "scope": "Local PostgreSQL 17.12 clusters, compiled desktop tests and packaged service. The recheck used simulated registrations. The separate series playout used two local worker processes, one physical host and two loopback receivers. Physical node isolation, public streaming, equipment, long-duration and native Mac acceptance remain open.",
+  "method": [
+    "Use the two package cases in docs/booking-checks.md with ORANGE_TEST_PACKAGE_DESK set to the matching test executable. Publish and book the primary, backup and actor at revision 3. Select a different primary and clear the actor for room revision 5.",
+    "Check that the original packages and the eligible worker counts appear on the actual calendar row. Change a byte in the original primary without changing its length, remove the available voice and compare the current room with the booking. Recheck after moving away and back. Cancel a queued show during a blocked read.",
+    "Run the maintenance, repeated bookings and series playout cases with ORANGE_TEST_MAINTENANCE_DESK and ORANGE_TEST_SERIES_TOOLS set. Restart the service after cancelling occurrence 2 and moving occurrence 3 by four seconds. Decode both orientations with FFmpeg 9.0.2."
+  ],
+  "queued": {
+    "booked_revision": 3,
+    "cancelled_during_scan": true,
+    "current_draft_unaffected": true,
+    "draft_revision": 5,
+    "frozen_verified": 3,
+    "missing_voice_workers_ready": 0,
+    "native": true,
+    "preferred_model_workers": 1,
+    "read_only": true,
+    "ready_nodes": 1,
+    "ready_workers": 2,
+    "same_size_damage_detected": true,
+    "time_revision_rechecked": true,
+    "viewer_denied": true,
+    "wrong_room_denied": true,
+    "wrong_team_denied": true
+  },
+  "current_room": {
+    "actor_only": true,
+    "concurrent_scans": 2,
+    "excess_scan_rejected": true,
+    "gap_detected": true,
+    "membership_rechecked": true,
+    "missing_backup": true,
+    "native": true,
+    "parts": 6,
+    "postgres": "17.12",
+    "primary_bytes": 5243889,
+    "quick_length_check_still_passed": true,
+    "read_only": true,
+    "room_change_rechecked": true,
+    "same_size_mismatches": 2,
+    "stale_rejected": true,
+    "verified": 3,
+    "viewer_denied": true,
+    "wrong_team_denied": true
+  },
+  "maintenance": {
+    "active": 2,
+    "admin_only": true,
+    "after_capability_change": 1,
+    "after_voice_loss": 0,
+    "concurrent_downgrade": true,
+    "cross_team_hidden": true,
+    "distinct_spares": 2,
+    "lost_lease": true,
+    "native": true,
+    "queued_shown": 128,
+    "queued_total": 129,
+    "read_only": true,
+    "routes": 2,
+    "shared_capacity": true,
+    "stale_refused": true,
+    "teams": 2,
+    "upcoming": 1
+  },
+  "retime": {
+    "budget_rollback": true,
+    "concurrent_winners": 1,
+    "conflict_rollback": true,
+    "frozen_rate": 8,
+    "moves": 3,
+    "pages": [
+      50,
+      50,
+      50,
+      50,
+      40
+    ],
+    "preserved_request": true,
+    "prior": 26,
+    "related": 4,
+    "same_id": true,
+    "schema": 26,
+    "stale_cancel_rejected": true,
+    "total": 240,
+    "watch_aligned": true
+  },
+  "series": {
+    "audit_entries": 4,
+    "capacity_detected": true,
+    "cross_team_hidden": true,
+    "final_rows": 35,
+    "frozen": 4,
+    "max_batch": 31,
+    "max_batch_ms": 170,
+    "monthly_prior_fen": [
+      0,
+      10,
+      0,
+      10
+    ],
+    "queued_after_cancel": 3,
+    "rate_rows": 4,
+    "restarted": true,
+    "retries": 2,
+    "rolled_back": [
+      "budget",
+      "last_target_conflict"
+    ],
+    "shows": 4,
+    "viewer_denied": true,
+    "warning_count": 2
+  },
+  "playout": {
+    "aired": [
+      {
+        "attempts": 1,
+        "occurrence": 1,
+        "outputs": [
+          {
+            "frames": 240,
+            "peak": 30271,
+            "portrait": false
+          },
+          {
+            "frames": 240,
+            "peak": 30271,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      },
+      {
+        "attempts": 1,
+        "occurrence": 3,
+        "outputs": [
+          {
+            "frames": 258,
+            "peak": 30020,
+            "portrait": false
+          },
+          {
+            "frames": 258,
+            "peak": 30020,
+            "portrait": true
+          }
+        ],
+        "state": "ended"
+      }
+    ],
+    "cancelled_attempts": 0,
+    "duration_secs": 10,
+    "physical_hosts": 1,
+    "restarted": true,
+    "shifted_seconds": 4,
+    "stale_live_cancel_rejected": true,
+    "workers": 2
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1181,
+      "failed": 0,
+      "ignored": 399,
+      "threads": 2
+    },
+    "additional": [
+      "postgres_queued_check_uses_frozen_packages_and_current_nodes",
+      "postgres_saved_package_check_is_read_only_and_scoped",
+      "postgres_node_maintenance_impact_is_scoped_and_read_only",
+      "postgres_repeated_bookings_are_atomic_and_idempotent",
+      "postgres_series_starts_and_ends_only_the_uncancelled_occurrences"
+    ],
+    "desktop_cases": [
+      "native_operator_verifies_saved_packages",
+      "native_operator_rechecks_the_frozen_show",
+      "native_operator_inspects_node_impact_without_changing_policy"
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks including desktop and team server"
+    ],
+    "documentation_paths": 155,
+    "recording_only": {
+      "version": "0.2.185",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 25.02,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}
