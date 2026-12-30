@@ -31,6 +31,7 @@ pub(super) fn summary(kind: &str, detail: &str) -> Option<String> {
                         | Phase::Ready
                         | Phase::Paused
                         | Phase::Resumed
+                        | Phase::Retimed
                         | Phase::Early
                         | Phase::Released
                         | Phase::Triggered
@@ -50,12 +51,13 @@ pub(super) fn summary(kind: &str, detail: &str) -> Option<String> {
                 ""
             };
             Some(format!(
-                "场景轮播 · 第 {} 轮 · {}/{} · 场景 #{} · {}{}{}{stop}",
+                "场景轮播 · 第 {} 轮 · {}/{} · 场景 #{} · {}{}{}{}{stop}",
                 event.round,
                 event.index,
                 event.total,
                 event.target,
                 event.phase.label(),
+                event.timing_label(),
                 if event.awaiting_operator {
                     " · 等待手动切场"
                 } else {

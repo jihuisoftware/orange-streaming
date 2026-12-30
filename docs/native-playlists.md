@@ -13,7 +13,7 @@ sh tools/test-support/playlist-checks.sh receivers "$PWD/target/playlist-receive
 ```
 
 - **Controls** runs seven cases with no FFmpeg installation required. The cases cover the colour, slide and [corner zoom](corner-zooms.md) tours, operator commands, a full 32-entry list and two ways to end the last hold. The script requires the zoom timing report and both control files.
-- **Receivers** runs three cases with seven sets of measurements. A landscape receiver, a portrait receiver and the local MP4 must agree on the programme timing. Scheduled starts and operator holds each run at 25 and 30 fps. The trimmed ending also runs at 30 fps with recording-only audio to check that neither sender leaks the tone.
+- **Receivers** runs four cases with nine sets of measurements. A landscape receiver, a portrait receiver and the local MP4 must agree on the programme timing. Scheduled starts, operator holds and [live timing edits](live-hold-timing.md) each run at 25 and 30 fps. The timing edit case measures 4, 2 and 3 seconds on all three outputs after extending one visit and shortening another. The trimmed ending also runs at 30 fps with recording-only audio to check that neither sender leaks the tone.
 - The extended two-pass media test still uses [the packet audit](../tools/test-support/scene-playlist.mjs). See [studio output](studio-output.md) for the full rehearsal.
 
 The script compares Cargo's ignored test inventory against all three groups and checks the pass count. Each run writes `inventory.txt` and `tests.log`. A missing tool, omitted test or missing report fails the corresponding check. The local worker and receivers use synthetic media and loopback addresses. No platform account or input device is needed.

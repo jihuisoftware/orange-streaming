@@ -211,6 +211,23 @@ fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
     });
     assert_eq!(state(&held)["remaining_ms"], state(&after)["remaining_ms"]);
     assert!(current(&p).fixture_command(stale.clone()).is_err());
+    let planned = state(&after)["hold_window"]["planned_seconds"]
+        .as_u64()
+        .unwrap();
+    let remaining = state(&after)["remaining_ms"].as_u64().unwrap();
+    click(&mut p, &mut editor, "+30 秒");
+    let extended = wait(current(&p), |s| phase(s) == "retimed");
+    assert_eq!(state(&extended)["paused"], true);
+    assert_eq!(state(&extended)["remaining_ms"], remaining + 30000);
+    assert_eq!(state(&extended)["event"]["retimed_from"], planned);
+    assert_eq!(state(&extended)["event"]["wait"]["seconds"], planned + 30);
+    assert!(!p.unsaved_playlist());
+    click(&mut p, &mut editor, &format!("恢复计划 {planned} 秒"));
+    let restored = wait(current(&p), |s| {
+        state(s)["event"]["retimed_from"] == planned + 30
+    });
+    assert_eq!(state(&restored)["remaining_ms"], remaining);
+    assert_eq!(state(&restored)["paused"], true);
     click(&mut p, &mut editor, "继续轮播");
     wait(current(&p), |s| phase(s) == "resumed");
     click(&mut p, &mut editor, "提前切入下一项");
@@ -283,6 +300,10 @@ fn operator_can_hold_advance_and_abort_without_leaking_a_late_load() {
     assert_eq!(state(&stable)["active"], false);
     stop(&mut p);
     let history = events(session);
+    assert_eq!(
+        history.iter().filter(|e| e["phase"] == "retimed").count(),
+        2
+    );
     for phase in [
         "paused",
         "resumed",

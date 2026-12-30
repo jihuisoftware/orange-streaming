@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.116 lets a finite scene playlist close all streams and finish the local recording. For example, use a timed closing slide, or let a closing video play to its selected [out point](media-trim.md). The default behaviour keeps the last scene on air.
 
+[Live duration adjustments](live-hold-timing.md) can move earlier takes. The confirmed final shutdown hold keeps its original duration. Changing an earlier hold shifts the start of the closing scene.
+
 An [operator hold](operator-holds.md) can precede a timed closing scene. The worker waits for a separate release every round. With an operator hold on the last item you cannot arm playlist shutdown. A session timer still works.
 
 The last item can start a [media fade](playlist-audio.md). If you enable automatic shutdown, allow enough time for the fade within the last hold. A fade does not delay the stop.

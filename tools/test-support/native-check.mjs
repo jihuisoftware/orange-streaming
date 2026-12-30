@@ -83,6 +83,14 @@ function trial(name, r, version) {
     if (r.manual !== manual || r.releases !== (manual ? 2 : 0) || r.same_connections !== true ||
         !Number.isInteger(r.trigger_delay_ms) || r.trigger_delay_ms < 0 || r.trigger_delay_ms >= 500 ||
         files.some((out, i) => out.tall !== (i === 1))) return null;
+    if (name === "Retimed list") {
+        const cuts = r.cuts_48k;
+        if (r.retimed !== 2 || !Array.isArray(cuts) || cuts.length !== 4 ||
+            !cuts.every(t => Number.isSafeInteger(t) && t >= 0) ||
+            [4, 2, 3].some((seconds, i) => cuts[i + 1] - cuts[i] !== seconds * 48000 ||
+                files.some(out => out.spans?.[i + 1] !== seconds * fps))) return null;
+        return { key: "retimed" + fps, delay: r.trigger_delay_ms };
+    }
     return { key: (manual ? "hold" : "timed") + fps, delay: r.trigger_delay_ms };
 }
 
@@ -121,8 +129,8 @@ export class NativeDiagnostics {
                 }
             }
         }
-        if (this.#job === "receivers" && this.#trials.length < 8) {
-            const match = line.match(/(?:^| \.\.\. )(Playlist end|Timed list|Operator hold) evidence (\{.+\})$/);
+        if (this.#job === "receivers" && this.#trials.length < 10) {
+            const match = line.match(/(?:^| \.\.\. )(Playlist end|Timed list|Operator hold|Retimed list) evidence (\{.+\})$/);
             if (match) {
                 try {
                     this.#trials.push(trial(match[1], JSON.parse(match[2]), this.#version));
@@ -164,7 +172,7 @@ export class NativeDiagnostics {
     missingProof() {
         if (this.#job !== "receivers") return this.missingStorageProof();
         const unique = new Set(this.#trials.map(t => t?.key));
-        return this.#trials.length === 7 && unique.size === 7 && !unique.has(undefined)
+        return this.#trials.length === 9 && unique.size === 9 && !unique.has(undefined)
             ? null : "incomplete or duplicate receiver evidence";
     }
 
@@ -173,7 +181,7 @@ export class NativeDiagnostics {
         const prefix = `::notice title=${jobs.get(this.#job)}::`;
         if (this.#job === "receivers") {
             const peak = Math.max(...this.#trials.map(t => t.delay ?? 0));
-            return [prefix + `Seven cases at 25 and 30 fps, peak scheduled delay ${peak} ms`];
+            return [prefix + `Nine cases at 25 and 30 fps, peak scheduled delay ${peak} ms`];
         }
         return this.#reports.map(r => {
             const files = [r.wide, r.tall, r.resumed];

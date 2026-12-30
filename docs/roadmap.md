@@ -380,6 +380,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Recording-only comment rehearsal](comment-rehearsal.md) covers local moderation, question cards and reviewed presenter replies. Live provider checks remain separate.
 
+**Development preview** · [Live hold timing](live-hold-timing.md) lets an operator extend or shorten one fixed playlist visit in a studio or local Windows room. The worker retains the preloaded scene, card timing and reviewed duration for the next round.
+
 **0.2.181** · [Operator holds](operator-holds.md) let a presenter finish a product demonstration or audience Q&A before advancing a scene playlist. The worker waits for a new confirmation on each visit, including after the desk reconnects.
 
 [Timed microphone releases](timed-microphone.md) let an operator make a short contribution using the existing microphone routes. The worker restores the lock on timeout, standby, a capture change or a new mix.

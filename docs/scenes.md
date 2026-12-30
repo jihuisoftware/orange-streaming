@@ -134,6 +134,10 @@ In a deferred session, [schedule a route change](timed-publishing.md) while the 
 
 A playlist entry can use an [operator hold](operator-holds.md) instead of a duration or layer clock. Once the entry has aired, the worker prepares one successor and waits without a deadline. A release names the active run and revision. The worker checks readiness, pause state and standby generation again. The session records the release separately from an early take. A saved playlist includes the hold and omits release authority.
 
+## Adjust the current visit
+
+[Extend or shorten a live fixed hold](live-hold-timing.md) while the successor loads or waits. Check the same transition frame on both canvases and the recording, including after a desk handoff. The next round uses the original duration.
+
 ## Start a whole playlist at a fixed time
 
 Prepare a holding scene and [schedule the first playlist entry](timed-playlist.md). After the first cut, verify the remaining transitions and repeat timing against the programme clock.

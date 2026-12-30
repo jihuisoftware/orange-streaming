@@ -131,6 +131,15 @@ function playlists(change = () => {}) {
             }]);
         }
     }
+    for (const fps of [25, 30]) {
+        list.push(["Retimed list", {
+            fps, background: true, manual: false, same_connections: true,
+            releases: 0, retimed: 2, trigger_delay_ms: 11, cuts_48k: [1, 5, 7, 10].map(x => x * 48000),
+            outputs: [false, true, false].map(tall => ({
+                frames: 11 * fps, tall, spans: [1, 4, 2, 3, 1].map(n => n * fps),
+            })),
+        }]);
+    }
     change(list);
     for (const [name, result] of list) {
         d.line("test module::case ... " + name + " evidence " + JSON.stringify(result));
@@ -142,7 +151,7 @@ test("require each receiver case once and publish only the peak delay", () => {
     const d = playlists();
     assert.deepEqual(d.annotations(0), []);
     assert.deepEqual(d.notices(), [
-        "::notice title=Playlist receivers::Seven cases at 25 and 30 fps, peak scheduled delay 13 ms",
+        "::notice title=Playlist receivers::Nine cases at 25 and 30 fps, peak scheduled delay 13 ms",
     ]);
     for (const change of [
         list => list.pop(),
@@ -152,6 +161,9 @@ test("require each receiver case once and publish only the peak delay", () => {
         list => { list[2][1].outputs[2].audio_samples = 47104; },
         list => { list[6][1].outputs[0].silent_peak = 40; },
         list => { list[0][1].trigger_delay_ms = 501; },
+        list => { list[7][1].retimed = 1; },
+        list => { list[8][1].cuts_48k[1] += 1600; },
+        list => { list[7][1].outputs[1].spans[3]--; },
     ]) {
         const bad = playlists(change);
         assert.ok(bad.annotations(0).length);

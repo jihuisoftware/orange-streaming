@@ -12,7 +12,7 @@ use super::{Editor, worker::Run};
 use eframe::egui;
 use orange_program::scene::{
     MAX_SCENES, Scene,
-    playlist::{Event, Hold, MAX_COMMAND, MAX_ROUNDS, Operation},
+    playlist::{Event, Hold, HoldWindow, MAX_COMMAND, MAX_ROUNDS, Operation},
     transition::Transition,
 };
 use serde::{Deserialize, Serialize};
@@ -133,6 +133,48 @@ impl Default for Panel {
             note: String::new(),
         }
     }
+}
+
+/// Only a matching worker can advertise an editable fixed hold. The
+/// worker rechecks the deadline and visit when it receives the command.
+fn hold_controls(ui: &mut egui::Ui, window: HoldWindow, mut send: impl FnMut(Operation)) {
+    let current = window.current_seconds;
+    let original = window.planned_seconds;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("本次停留 {current} 秒"));
+        let mut button = |ui: &mut egui::Ui, label: &str, target: u32| {
+            let remaining = window.remaining_after(target);
+            let hint = match remaining {
+                Some(n) => format!(
+                    "本次总共停留 {target} 秒，预计还剩 {:.1} 秒。只调整当前场景，不改变下一轮。",
+                    n as f64 / 48000.
+                ),
+                None => "不能缩短到已用时间内、越过卡片延时或超出时长上限。".to_owned(),
+            };
+            if ui
+                .add_enabled(remaining.is_some(), egui::Button::new(label))
+                .on_hover_text(&hint)
+                .on_disabled_hover_text(hint)
+                .clicked()
+            {
+                send(Operation::Retime { seconds: target });
+            }
+        };
+        for n in [1, 5, 30, 60] {
+            button(ui, &format!("−{n} 秒"), current.saturating_sub(n));
+            button(ui, &format!("+{n} 秒"), current.saturating_add(n));
+        }
+        if original != current {
+            button(ui, &format!("恢复计划 {original} 秒"), original);
+        }
+    });
+    if window.minimum_seconds > 1 {
+        ui.weak(format!(
+            "为保留随场卡片延时，本次至少停留 {} 秒。",
+            window.minimum_seconds
+        ));
+    }
+    ui.weak("只改变本次自动切场时间。媒体、卡片和独立下播计时不变。已开始的随场朗读仍会播完。");
 }
 
 fn event(s: &Value) -> Option<Event> {
@@ -427,6 +469,13 @@ impl Panel {
                     "command":"edit_playlist","operation":op,"run":e.run,"revision":e.revision
                 }));
             };
+            if !changing && !final_hold && !scheduled
+                && let Some(Hold::Seconds {seconds}) = hold
+                && let Ok(window) = serde_json::from_value::<HoldWindow>(list["hold_window"].clone())
+                && window.current_seconds == seconds
+            {
+                hold_controls(ui,window,&mut send);
+            }
             if paused && list["timer_paused"] != true && matches!(hold, Some(Hold::Countdown { .. })) {
                 ui.weak("计时器继续运行。若已归零，继续轮播将触发切换或已确认的自动下播。");
             }

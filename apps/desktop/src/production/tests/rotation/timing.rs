@@ -32,18 +32,35 @@ fn inspect(file: &Path, rate: Rate, tall: bool, origin: u64, cuts: [u64; 4]) -> 
 #[test]
 #[ignore = "packaged studio, isolated profiles, recording and two local RTMP receivers"]
 fn scheduled_playlist_runs_two_rounds_after_studio_detaches() {
-    scheduled_rounds(false);
+    scheduled_rounds(Trial::Timed);
 }
 
 #[test]
 #[ignore = "packaged workers, local MP4 and two loopback receivers"]
 fn operator_holds_survive_detachment_and_require_a_fresh_release_each_round() {
-    scheduled_rounds(true);
+    scheduled_rounds(Trial::Manual);
 }
 
-fn scheduled_rounds(operator: bool) {
+#[test]
+#[ignore = "packaged workers, local MP4 and two loopback receivers"]
+fn retimed_visits_change_both_outputs_and_restore_the_next_round() {
+    scheduled_rounds(Trial::Retime);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trial {
+    Timed,
+    Manual,
+    Retime,
+}
+
+fn scheduled_rounds(trial: Trial) {
+    let operator = trial == Trial::Manual;
+    let retime = trial == Trial::Retime;
+    let seconds = if retime { 3 } else { 1 };
     for rate in [Rate::Fps25, Rate::Fps30] {
-        let (dir, _, mut panel) = prepare(&format!("clock-list-{operator}-{}", rate.fps()));
+        let (dir, _, mut panel) =
+            prepare(&format!("clock-list-{operator}-{retime}-{}", rate.fps()));
         let _cleanup = background::Cleanup;
         let storage = dir.join("settings");
         fs::create_dir(&storage).unwrap();
@@ -51,7 +68,7 @@ fn scheduled_rounds(operator: bool) {
         let mut deck = Deck::default();
         deck.scenes[0] = slide(1, [210, 21, 16]);
         deck.scenes[1] = slide(2, [12, 211, 34]);
-        let step = |id| json!({"id":id,"hold":{"kind":"seconds","seconds":1},"transition":{"effect":"cut","duration_ms":0}});
+        let step = |id| json!({"id":id,"hold":{"kind":"seconds","seconds":seconds},"transition":{"effect":"cut","duration_ms":0}});
         let preset = Preset::playback(&deck.scenes, &[step(2), step(1)]);
         panel.store_playlist(preset.clone(), &deck.scenes).unwrap();
         panel.bind_room(1, &storage);
@@ -123,10 +140,40 @@ fn scheduled_rounds(operator: bool) {
                 .fixture_command(command(&ready, "pause"))
                 .is_err()
         );
+        if retime {
+            let first_hold = wait(current(&panel), |s| {
+                s["scene"]["version"] == 1 && phase(s) == "ready"
+            });
+            let mut stale = command(&first_hold, "next");
+            stale["operation"] = json!({"retime":{"seconds":5}});
+            click(&mut panel, &mut red, "+1 秒");
+            let extended = wait(current(&panel), |s| phase(s) == "retimed");
+            assert_eq!(state(&extended)["event"]["wait"]["seconds"], 4);
+            assert!(current(&panel).fixture_command(stale.clone()).is_err());
+            wait(current(&panel), |s| {
+                s["scene"]["version"] == 2 && phase(s) == "ready"
+            });
+            assert!(current(&panel).fixture_command(stale).is_err());
+            click(&mut panel, &mut red, "−1 秒");
+            let shortened = wait(current(&panel), |s| phase(s) == "retimed");
+            assert_eq!(state(&shortened)["event"]["wait"]["seconds"], 2);
+            assert_eq!(Preset::read_room(&storage).unwrap().unwrap(), preset);
+        }
         background::detach(&mut panel);
         drop(panel);
-        thread::sleep(Duration::from_millis(remaining + 3600));
+        thread::sleep(Duration::from_millis(if retime {
+            2850
+        } else {
+            remaining + 3600
+        }));
         let mut panel = background::reopen(&mut red);
+        if retime {
+            let again = wait(current(&panel), |s| {
+                s["scene"]["version"] == 3 && phase(s) == "ready"
+            });
+            assert_eq!(state(&again)["hold_window"]["current_seconds"], 3);
+            assert_eq!(state(&again)["event"]["round"], 2);
+        }
         if operator {
             let first_hold = wait(current(&panel), |s| {
                 phase(s) == "ready" && state(s)["ready"] == true
@@ -197,11 +244,27 @@ fn scheduled_rounds(operator: bool) {
                 assert!(fired[i].get("start").is_none());
             }
             let sample = fired[i]["sample_48k"].as_u64().unwrap();
-            if !operator {
+            if retime {
+                assert_eq!(sample, initial + [0, 4, 6, 9][i] * 48000u64);
+            } else if !operator {
                 assert_eq!(sample, initial + i as u64 * 48000);
             }
             sample
         });
+        let changes = audit
+            .iter()
+            .filter(|e| e["phase"] == "retimed")
+            .collect::<Vec<_>>();
+        if retime {
+            assert_eq!(changes.len(), 2);
+            for (i, event) in changes.iter().enumerate() {
+                assert_eq!(event["retimed_from"], 3);
+                assert_eq!(event["wait"]["seconds"], [4, 2][i]);
+                assert_eq!(fired[i + 1]["wait"], event["wait"]);
+                assert!(fired[i + 1].get("retimed_from").is_none());
+            }
+            assert_eq!(fired[3]["wait"]["seconds"], 3);
+        }
         if operator {
             assert!(cuts[1] - cuts[0] > 2 * 48000 && cuts[3] - cuts[2] > 48000);
             assert_eq!(cuts[2] - cuts[1], 48000);
@@ -233,12 +296,14 @@ fn scheduled_rounds(operator: bool) {
         ];
         eprintln!(
             "{} {}",
-            if operator {
+            if retime {
+                "Retimed list evidence"
+            } else if operator {
                 "Operator hold evidence"
             } else {
                 "Timed list evidence"
             },
-            json!({"manual":operator,"releases":audit.iter().filter(|e|e["phase"]=="released").count(),"fps":rate.fps(),"start":start,"trigger_delay_ms":actual-target,
+            json!({"manual":operator,"retimed":changes.len(),"releases":audit.iter().filter(|e|e["phase"]=="released").count(),"fps":rate.fps(),"start":start,"trigger_delay_ms":actual-target,
             "remaining_ms_at_arm":remaining,"background":true,"same_connections":true,
             "pause_denied":true,"cuts_48k":cuts,"outputs":outputs})
         );

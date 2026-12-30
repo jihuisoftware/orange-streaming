@@ -4,6 +4,8 @@ From Orange Streaming 0.2.161 a Windows room can run up to 32 scene entries, inc
 
 For a [single scheduled take](room-switching.md), stop the playlist before preloading another scene. The operator can check the most recent playlist step in the room overview.
 
+For a short overrun or an early finish, [adjust the current fixed hold](live-hold-timing.md) in the live panel. The next round follows the saved plan.
+
 For a live demonstration or an open-ended discussion, use an [operator hold](operator-holds.md). The overview shows when the show needs a decision. Reopen the room and confirm the next take when ready.
 
 ## Run a local rehearsal

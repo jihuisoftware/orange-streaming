@@ -18,7 +18,8 @@ finish::operator_reviews_cancels_then_ends_at_the_last_timed_hold
 finish::session_timer_still_ends_a_paused_final_hold'
 receivers='finish::trimmed_last_item_ends_both_senders_and_seals_the_recording
 timing::scheduled_playlist_runs_two_rounds_after_studio_detaches
-timing::operator_holds_survive_detachment_and_require_a_fresh_release_each_round'
+timing::operator_holds_survive_detachment_and_require_a_fresh_release_each_round
+timing::retimed_visits_change_both_outputs_and_restore_the_next_round'
 # The extended media boundary trial has its own independent packet audit.
 boundaries=two_passes_run_in_background_with_exact_media_boundaries
 
@@ -78,6 +79,7 @@ else
     test "$(grep -c 'Playlist end evidence {' "$log")" -eq 3
     test "$(grep -c 'Timed list evidence {' "$log")" -eq 2
     test "$(grep -c 'Operator hold evidence {' "$log")" -eq 2
+    test "$(grep -c 'Retimed list evidence {' "$log")" -eq 2
 fi
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf 'Playlist %s on %s (%s) passed %s tests.\n\n' "$mode" "$(uname -s)" "$(uname -m)" "$#" >>"$GITHUB_STEP_SUMMARY"

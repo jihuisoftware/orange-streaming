@@ -7,7 +7,7 @@ use orange_program::mix::media_fade::{Origin, Scheduled, Spec};
 use orange_program::scene::{
     MAX_SCENES,
     capture::Bindings,
-    playlist::{Event, Hold, MAX_ROUNDS, Operation, Phase},
+    playlist::{Event, Hold, HoldWindow, MAX_ROUNDS, Operation, Phase},
 };
 use orange_program::scene::{
     automation::{Phase as TakePhase, Trigger},
@@ -177,6 +177,51 @@ impl Run {
             }
         };
     }
+    fn hold_window(&self, sample: u64) -> Option<HoldWindow> {
+        if self.taking || self.early || self.final_hold || self.launch.is_some() {
+            return None;
+        }
+        let Hold::Seconds { seconds } = self.event.wait? else {
+            return None;
+        };
+        // The event identifies the successor. Index 1 waits on the last
+        // entry of the preceding round, even for a one-item repeat.
+        let previous = if self.event.index == 1 {
+            self.items.last()?
+        } else {
+            &self.items[self.event.index as usize - 2]
+        };
+        let Hold::Seconds {
+            seconds: planned_seconds,
+        } = previous.hold
+        else {
+            return None;
+        };
+        let clock = self.paused.unwrap_or(sample);
+        let remaining = self.deadline?.checked_sub(clock)?;
+        (remaining > 0).then_some(HoldWindow {
+            planned_seconds,
+            current_seconds: seconds,
+            minimum_seconds: previous
+                .cue
+                .map_or(1, |cue| u32::from(cue.delay_seconds) + 1),
+            remaining_48k: remaining,
+        })
+    }
+
+    fn retime(&mut self, clock: u64, seconds: u32) -> Result<(), &'static str> {
+        let window = self.hold_window(clock).ok_or(CHANGED)?;
+        let left = window.remaining_after(seconds).ok_or(CHANGED)?;
+        let deadline = self
+            .paused
+            .unwrap_or(clock)
+            .checked_add(left)
+            .ok_or(CHANGED)?;
+        self.deadline = Some(deadline);
+        self.event.retimed_from = Some(window.current_seconds);
+        self.event.wait = Some(Hold::Seconds { seconds });
+        Ok(())
+    }
     fn due(&self, sample: u64) -> bool {
         self.paused.is_none() && (self.early || self.deadline.is_some_and(|d| sample >= d))
     }
@@ -268,6 +313,9 @@ impl Playlist {
             view["paused"] = run.paused.is_some().into();
             view["taking"] = run.taking.into();
             view["immediate"] = run.early.into();
+            if let Some(window) = run.hold_window(sample) {
+                view["hold_window"] = json!(window);
+            }
             let clock = if matches!(run.hold(), Some(Hold::Seconds { .. })) {
                 run.paused.unwrap_or(sample)
             } else {
@@ -296,6 +344,9 @@ impl Switcher {
             );
         let event = &mut run.event;
         event.awaiting_operator = awaiting_operator;
+        if phase != Phase::Retimed {
+            event.retimed_from = None;
+        }
         event.revision += 1;
         event.phase = phase;
         event.sample_48k = s.automation.clock;
@@ -365,6 +416,7 @@ impl Switcher {
             sample_48k: sample,
             transition: first.transition,
             wait: None,
+            retimed_from: None,
             awaiting_operator: false,
             finish_after: request.finish_after,
         };
@@ -450,6 +502,10 @@ impl Switcher {
                         .map(|d| d.saturating_add(clock.saturating_sub(at)));
                 }
                 Phase::Resumed
+            }
+            Operation::Retime { seconds } => {
+                active.retime(clock, seconds)?;
+                Phase::Retimed
             }
             Operation::Next | Operation::Release
                 if !active.final_hold && active.ready.is_some() && active.paused.is_none() =>

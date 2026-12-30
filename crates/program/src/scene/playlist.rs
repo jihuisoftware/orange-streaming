@@ -102,11 +102,44 @@ impl Hold {
     }
 }
 
+/// An editable interval before the next prepared visit. This is local
+/// session state. It is never written into the source playlist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
+pub struct HoldWindow {
+    pub planned_seconds: u32,
+    pub current_seconds: u32,
+    pub minimum_seconds: u32,
+    pub remaining_48k: u64,
+}
+
+impl HoldWindow {
+    /// Edits change total hold time, preserving elapsed programme samples
+    /// exactly, including a partial second at the time of a pause.
+    pub fn remaining_after(self, seconds: u32) -> Option<u64> {
+        let valid = |s| (self.minimum_seconds..=crate::end_timer::MAX_SECONDS).contains(&s);
+        if self.minimum_seconds == 0
+            || !valid(self.planned_seconds)
+            || !valid(self.current_seconds)
+            || !valid(seconds)
+            || seconds == self.current_seconds
+            || self.remaining_48k == 0
+        {
+            return None;
+        }
+        let elapsed = (u64::from(self.current_seconds) * 48_000).checked_sub(self.remaining_48k)?;
+        (u64::from(seconds) * 48_000)
+            .checked_sub(elapsed)
+            .filter(|&left| left > 0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
     Pause,
     Resume,
+    Retime { seconds: u32 },
     Next,
     Release,
     KeepLive,
@@ -120,6 +153,7 @@ pub enum Phase {
     Ready,
     Paused,
     Resumed,
+    Retimed,
     Early,
     Released,
     Triggered,
@@ -144,6 +178,7 @@ impl Phase {
             Self::Ready => "待切场景已就绪",
             Self::Paused => "已暂停轮播",
             Self::Resumed => "已继续轮播",
+            Self::Retimed => "已调整本次停留",
             Self::Early => "手动提前",
             Self::Released => "已确认手动切场",
             Self::Triggered => "开始切换",
@@ -227,6 +262,9 @@ pub struct Event {
     pub transition: Transition,
     /// Time on the preceding scene. None for the first entry.
     pub wait: Option<Hold>,
+    /// An edit receipt. Only the current visit uses the revised wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retimed_from: Option<u32>,
     /// A release is still needed. The historical wait alone is ambiguous
     /// once the final visit has switched to its own shutdown deadline.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -259,6 +297,13 @@ impl Event {
                             | Phase::Resumed
                             | Phase::KeepLive
                     ))
+            && match (self.phase, self.retimed_from, self.wait) {
+                (Phase::Retimed, Some(old), Some(Hold::Seconds { seconds })) => {
+                    old != seconds && (Hold::Seconds { seconds: old }).valid()
+                }
+                (Phase::Retimed, _, _) | (_, Some(_), _) => false,
+                _ => true,
+            }
             && (self.phase != Phase::Released || self.wait.is_some_and(Hold::operator))
             && (self.phase != Phase::Early || !self.wait.is_some_and(Hold::operator))
             && (!matches!(self.phase, Phase::FinalHold | Phase::Stopping)
@@ -272,10 +317,19 @@ impl Event {
             && self.wait.is_none_or(Hold::valid)
             && self.wait.is_none() == (self.round == 1 && self.index == 1)
     }
+    pub fn timing_label(self) -> String {
+        match (self.retimed_from, self.wait) {
+            (Some(old), Some(Hold::Seconds { seconds })) => {
+                format!(" · 当前停留 {old} → {seconds} 秒")
+            }
+            _ => String::new(),
+        }
+    }
     pub fn description(self) -> String {
         format!(
-            "{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}{}{}",
+            "{}{} · 第 {} 轮 · 第 {}/{} 项 · 场景 #{} · {} · 节目 {:.3} 秒{}{}{}",
             self.phase.label(),
+            self.timing_label(),
             self.round,
             self.index,
             self.total,

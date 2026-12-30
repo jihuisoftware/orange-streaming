@@ -257,6 +257,13 @@ fn exercise(voice: bool) {
                     .is_some_and(|p| p.contains("已暂停轮播"))
         }));
         op = Operator::open(&db, &manager);
+        let baseline = paused.scene["playlist"]["remaining_ms"].as_u64().unwrap();
+        op.press(opts, "+5 秒");
+        let edited = op.wait(&run, |s| phase(s) == "retimed");
+        assert_eq!(edited.scene["playlist"]["paused"], true);
+        assert_eq!(edited.scene["playlist"]["remaining_ms"], baseline + 5000);
+        op.press(opts, "−5 秒");
+        op.wait(&run, |s| s.scene["playlist"]["remaining_ms"] == baseline);
         op.press(opts, "继续轮播");
         op.wait(&run, |s| s.scene["playlist"]["paused"] == false);
         op.press(opts, "提前切入下一项");
@@ -382,6 +389,9 @@ fn exercise(voice: bool) {
         .filter(|e| e.2 == "playlist")
         .map(|e| serde_json::from_str::<Value>(&e.3).unwrap())
         .collect::<Vec<_>>();
+    if live {
+        assert_eq!(events.iter().filter(|e| e["phase"] == "retimed").count(), 2);
+    }
     let trace = events
         .iter()
         .filter(|e| e["run"] == last)
