@@ -18,7 +18,7 @@ Orange Streaming 0.2.181 adds **等待手动切场** to the independent studio a
 
 ## Save and restore
 
-An `.orange-playlist` file with any operator hold uses format 6. The receiving studio, room importer and backup reader need 0.2.181 or later. The writer uses the earliest applicable format once the last operator hold is removed. Starting a restored list always needs review. Files do not contain a live release, a scheduled start or permission to shut down. An older worker cannot start a list containing an operator hold.
+An `.orange-playlist` file with an operator hold uses format 6 unless it also contains a [corner zoom](corner-zooms.md), which requires format 7 and version 0.2.183 or later. For format 6 the receiving studio, room importer and backup reader need 0.2.181 or later. The writer uses the earliest applicable format once the last operator hold is removed. Starting a restored list always needs review. Files do not contain a live release, a scheduled start or permission to shut down. An older worker cannot start a list containing an operator hold.
 
 ## Local checks
 

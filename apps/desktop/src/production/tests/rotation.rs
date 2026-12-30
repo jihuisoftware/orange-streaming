@@ -71,21 +71,22 @@ fn room_events(room: i64, session: &str) -> Vec<Value> {
 #[test]
 #[ignore = "packaged worker and an isolated profile, no camera or broadcaster account"]
 fn color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_programme_clock() {
-    exercise_tour(false)
+    exercise_tour("color-tour", "填入配色示例", 5, "0.2.168", "Color")
 }
 
 #[test]
 #[ignore = "packaged worker, isolated recording, no camera or platform"]
 fn slide_tour_executes_all_eight_slides_only_after_confirmation() {
-    exercise_tour(true)
+    exercise_tour("slide-tour", "填入滑动示例", 9, "0.2.175", "Slide")
 }
 
-fn exercise_tour(slide: bool) {
-    let (case, button, count, minimum) = if slide {
-        ("slide-tour", "填入滑动示例", 9usize, "0.2.175")
-    } else {
-        ("color-tour", "填入配色示例", 5usize, "0.2.168")
-    };
+#[test]
+#[ignore = "packaged worker, disposable local recording and no platform"]
+fn zoom_tour_executes_all_four_corner_moves_after_confirmation() {
+    exercise_tour("zoom-tour", "填入缩放示例", 5, "0.2.183", "Zoom")
+}
+
+fn exercise_tour(case: &str, button: &str, count: usize, minimum: &str, name: &str) {
     let (dir, mut editor, mut p) = prepare(case);
     let storage = dir.join("saved-tour");
     fs::create_dir(&storage).unwrap();
@@ -150,12 +151,7 @@ fn exercise_tour(slide: bool) {
         );
     }
     println!(
-        "{} {}",
-        if slide {
-            "Slide tour evidence"
-        } else {
-            "Color tour evidence"
-        },
+        "{name} tour evidence {}",
         json!({"version":env!("CARGO_PKG_VERSION"),"takes":takes,"requires_confirmation":true,"sealed":true,"no_destinations":true})
     );
 }

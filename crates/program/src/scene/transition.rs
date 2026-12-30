@@ -48,9 +48,13 @@ pub enum Effect {
     RevealRight,
     RevealUp,
     RevealDown,
+    GrowBottomLeft,
+    ShrinkBottomLeft,
+    GrowBottomRight,
+    ShrinkBottomRight,
 }
 impl Effect {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 32] = [
         Self::Cut,
         Self::Dissolve,
         Self::FadeBlack,
@@ -79,7 +83,20 @@ impl Effect {
         Self::RevealRight,
         Self::RevealUp,
         Self::RevealDown,
+        Self::GrowBottomLeft,
+        Self::ShrinkBottomLeft,
+        Self::GrowBottomRight,
+        Self::ShrinkBottomRight,
     ];
+    pub fn is_zoom(self) -> bool {
+        matches!(
+            self,
+            Self::GrowBottomLeft
+                | Self::ShrinkBottomLeft
+                | Self::GrowBottomRight
+                | Self::ShrinkBottomRight
+        )
+    }
     pub fn is_slide(self) -> bool {
         matches!(
             self,
@@ -153,6 +170,10 @@ impl Effect {
             Self::RevealRight => "向右移出",
             Self::RevealUp => "向上移出",
             Self::RevealDown => "向下移出",
+            Self::GrowBottomLeft => "从左下放大",
+            Self::ShrinkBottomLeft => "向左下缩小",
+            Self::GrowBottomRight => "从右下放大",
+            Self::ShrinkBottomRight => "向右下缩小",
         }
     }
 }
@@ -306,6 +327,10 @@ mod tests {
                         assert_eq!(p[3], 255);
                         continue;
                     }
+                    Effect::GrowBottomLeft if i >= 4 && i % 4 < 2 => [0, 180, 40, 255],
+                    Effect::GrowBottomRight if i >= 4 && i % 4 >= 2 => [0, 180, 40, 255],
+                    Effect::ShrinkBottomLeft if i < 4 || i % 4 >= 2 => [0, 180, 40, 255],
+                    Effect::ShrinkBottomRight if i < 4 || i % 4 < 2 => [0, 180, 40, 255],
                     Effect::WipeRight
                     | Effect::PushRight
                     | Effect::CoverRight

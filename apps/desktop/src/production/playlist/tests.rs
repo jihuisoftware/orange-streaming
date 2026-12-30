@@ -403,6 +403,44 @@ fn operator_hold_is_versioned_and_cannot_authorize_an_automatic_shutdown() {
 }
 
 #[test]
+fn zoom_tour_checks_version_and_retains_only_the_necessary_reader() {
+    let scenes = orange_program::scene::Deck::default().scenes;
+    let mut p = Panel::default();
+    assert!(p.zoom_tour(&scenes[..1]).is_err());
+    p.zoom_tour(&scenes).unwrap();
+    let snap = preset::Preset::snapshot(&p, &scenes).unwrap();
+    assert!(p.zoom_tour(&scenes).is_err());
+    assert!(p.review.is_none());
+    assert_eq!(p.entries.len(), 5);
+    assert!(p.entries[1..].iter().all(|e| e.transition.effect.is_zoom()));
+    let bytes = include_bytes!("../../../../../assets/templates/ZoomTour.orange-playlist");
+    let expected = preset::Preset::parse(bytes).unwrap();
+    assert_eq!(expected, snap);
+    assert_eq!(expected.minimum_room_reader(), "0.2.183");
+    assert_eq!(expected.minimum_with_cards(), "0.2.183");
+    let mut wire = serde_json::to_value(snap).unwrap();
+    assert_eq!(wire["version"], 7);
+    for v in [1, 2, 3, 4, 5, 6, 8] {
+        wire["version"] = v.into();
+        assert!(preset::Preset::parse(&serde_json::to_vec(&wire).unwrap()).is_err());
+    }
+    wire["version"] = 7.into();
+    wire["items"][1]["entry"]["transition"]["effect"] = "grow_unknown".into();
+    assert!(preset::Preset::parse(&serde_json::to_vec(&wire).unwrap()).is_err());
+    p.entries[0].hold = Hold::Operator {};
+    let minimum = |panel: &Panel| {
+        preset::Preset::snapshot(panel, &scenes)
+            .unwrap()
+            .minimum_room_reader()
+    };
+    assert_eq!(minimum(&p), "0.2.183");
+    for item in &mut p.entries[1..] {
+        item.transition = Transition::default();
+    }
+    assert_eq!(minimum(&p), "0.2.181");
+}
+
+#[test]
 fn slide_tour_is_versioned_without_upgrading_earlier_presets() {
     use orange_program::scene::{Deck, transition::Effect};
     let deck = Deck::default();

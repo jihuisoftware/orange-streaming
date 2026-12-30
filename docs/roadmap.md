@@ -406,11 +406,13 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Dual-output quick trial](dual-trial.md) exercises landscape and portrait RTMP on loopback while recording locally. An optional 22-second rehearsal reconnects either publisher once and checks all four recordings, including the uninterrupted peer and main programme. No platform settings or physical inputs are required.
 
+**0.2.183** · [Corner zooms](corner-zooms.md) keep one live composition stationary as the other grows or shrinks. The same lower-left and lower-right anchors work in rehearsal, manual takes and scene playlists. Format 7 preserves the four effects across room transfers.
+
 ## 已有基础与缺口
 
 | 能力 | 现有基础 | 需要补齐 |
 |---|---|---|
-| 节目输入 | 本机 RTMP 转推、整屏角色、无角色场景、图文和媒体、Windows 窗口与设备采集、指定来源中断保护、同房间预览与后台共用视频采集、透明形象混播、抠像、调色、旋转镜像、圆角边框、淡化、擦除、推移、开合和圆形转场 | 摄像头实机共享与拔插验收、真实幕布调试、复杂场景性能与 macOS 来源 |
+| 节目输入 | 本机 RTMP 转推、整屏角色、无角色场景、图文和媒体、Windows 窗口与设备采集、指定来源中断保护、同房间预览与后台共用视频采集、透明形象混播、抠像、调色、旋转镜像、圆角边框、淡化、擦除、推移、开合、圆形和角落缩放转场 | 摄像头实机共享与拔插验收、真实幕布调试、复杂场景性能与 macOS 来源 |
 | 音频 | 按键语音识别、WASAPI 监听、四路调音与延迟、讲话压低、麦克风基础降噪、输出限幅、推流与录制独立选源、逐路监听、输入时钟校正、采集图层画面延迟、测试信号 MP4 偏差图 | 真实麦克风与回环验证、监听回声与拔插实测、真实设备时差和长播漂移校准 |
 | 输出 | 本机开播检查、可选画幅与帧率、目标码率、Windows 软件和硬件 H.264 编码器选择、RTMP/RTMPS、每路重连与监测、FLV 与分片 MP4 录制、滚动保留和中断恢复、本机紧急备用与静音、结束确认、脱敏诊断 | 更多硬件编码器和驱动验收、实体慢盘和写满验收、平台侧质量与长播 |
 | 互动与运营 | 多轮对话、节目单、商品资料、人工审核、评论采集器、本机真人接管与交还角色 | 真实麦克风和模型的交接联调、真实授权频道的评论与观看验证 |

@@ -18,7 +18,7 @@ The arrow describes the travel of the **moving** picture. Cover brings the new p
 3. Make the take using the standard controls. To return, [recall the previous layout](scene-recall.md) for preview and choose **向右移出**. The second transition slides the close-up back toward the right.
 4. For a recording-only demonstration, open **场景轮播** on an empty list and click **填入滑动示例**. The first step cuts to the second saved scene. Four pairs of slides alternate the first two saved layouts, with a two-second hold after each transition. Review the sources and confirm the playlist separately.
 
-The built-in example adapts to local scene IDs. Importing [SlideTour.orange-playlist](../assets/templates/SlideTour.orange-playlist) checks the original two default layouts by content. A playlist containing a slide uses format 5 unless it also has an [operator hold](operator-holds.md), which requires format 6. Format 5 supports slides, including when it contains a palette, linked card or audio fade. Format 5 playlists, backups and room transfers require 0.2.175 or newer. Removing the last slide lets the writer choose the earlier format required by the remaining entries. Unrecognized effects and inconsistent version numbers are rejected before replacement.
+The built-in example adapts to local scene IDs. Importing [SlideTour.orange-playlist](../assets/templates/SlideTour.orange-playlist) checks the original two default layouts by content. A playlist containing a slide uses format 5. An [operator hold](operator-holds.md) raises the minimum to format 6 and a [corner zoom](corner-zooms.md) raises it to format 7. Format 5 supports slides, including when it contains a palette, linked card or audio fade. Format 5 playlists, backups and room transfers require 0.2.175 or newer. Removing the last slide lets the writer choose the earlier format required by the remaining entries. Unrecognized effects and inconsistent version numbers are rejected before replacement.
 
 ## Timing and rendering
 
@@ -34,7 +34,7 @@ Use a fresh Windows PowerShell session and the matching portable directory. The 
 cargo test --locked -p orange-program -- scene::transition
 cargo test --locked -p orange-streaming --bin orange-streaming -- slide_tour_is_versioned transition_rehearsal_preserves new_effects_survive_room
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.183/orange-media-worker.exe).Path
 $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

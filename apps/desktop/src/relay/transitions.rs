@@ -112,6 +112,14 @@ impl Panel {
                 }
             });
         self.colors.show(ui, &mut self.effect);
+        if self.effect.is_zoom() {
+            ui.weak(match self.effect {
+                Effect::GrowBottomLeft | Effect::GrowBottomRight => {
+                    "新场景从所选角落放大，逐渐盖住原场景。原场景保持原位。"
+                }
+                _ => "原场景向所选角落缩小，露出保持原位的新场景。",
+            });
+        }
         if self.effect.is_slide() {
             ui.weak(match self.effect {
                 Effect::CoverLeft | Effect::CoverRight | Effect::CoverUp | Effect::CoverDown => {

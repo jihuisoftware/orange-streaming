@@ -1,5 +1,7 @@
 # Orange Streaming
 
+**0.2.183 development preview** · [Rehearse four corner zooms](docs/corner-zooms.md) and [test a single publisher reconnect](docs/dual-trial.md#rehearse-one-reconnect). Build a matching desktop and workers with `cargo xtask package-portable`. Open `target/portable-0.2.183/orange-streaming.exe` on Windows.
+
 **Windows 0.2.182 beta** · [Start here and verify packages](docs/windows-beta.md) · [Mixer memories](docs/mix-memories.md) · [Recording folder changes](docs/recording-relocation.md) · [Publishing windows](docs/publishing-windows.md) · [Poll runoffs](docs/audience-polls.md) · [Guided answers](docs/guided-answers.md)
 
 Orange Streaming is a Rust desktop studio for live production, local recording and multi-destination streaming. Windows x64 is in beta. The macOS build is in development. Ordinary broadcasts run without an avatar, OBS or an AI service.

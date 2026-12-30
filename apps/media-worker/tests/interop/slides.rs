@@ -3,7 +3,7 @@
 use super::*;
 use orange_program::scene::Rect;
 
-const QUADS: [[[u8; 3]; 4]; 2] = [
+pub(super) const QUADS: [[[u8; 3]; 4]; 2] = [
     [
         [212, 36, 41],
         [211, 162, 53],

@@ -4,6 +4,8 @@ mod motion;
 mod slides;
 #[path = "ticker.rs"]
 mod ticker;
+#[path = "zoom.rs"]
+mod zoom;
 use super::media::amplitude;
 use super::pattern::{start_executable, wait_exit};
 use super::*;
@@ -133,7 +135,7 @@ fn check_capture(
 ) -> Value {
     let fps = u64::from(rate.fps());
     let colored = starts.iter().any(|(e, _)| e.palette().is_some());
-    let detailed = colored || starts.iter().any(|(e, _)| e.is_slide());
+    let detailed = colored || starts.iter().any(|(e, _)| e.is_slide() || e.is_zoom());
     let origin_frame = (origin * fps + 500) / 1000;
     let steps = fps * 4 / 5;
     let video = packets(path, "v");
@@ -209,6 +211,8 @@ fn check_capture(
                     if detailed {
                         let expected_pixel = if effect.is_slide() {
                             slides::colour_at(effect, u, v, eased, n)
+                        } else if effect.is_zoom() {
+                            zoom::colour_at(effect, u, v, eased, n)
                         } else {
                             colour_at(effect, (u, v), aspect, t, old, new)
                         };
@@ -311,7 +315,7 @@ fn check_capture(
         } else {
             0.
         };
-        if effect.is_slide() {
+        if effect.is_slide() || effect.is_zoom() {
             assert!(regions[0] > 500 && regions[3] > 500);
         }
         if colored {
@@ -349,7 +353,11 @@ fn spatial_transitions_and_white_fade_match_the_rendered_outputs() {
     let added: Vec<_> = Effect::ALL
         .into_iter()
         .filter(|e| {
-            *e != Effect::Cut && !EFFECTS.contains(e) && e.palette().is_none() && !e.is_slide()
+            *e != Effect::Cut
+                && !EFFECTS.contains(e)
+                && e.palette().is_none()
+                && !e.is_slide()
+                && !e.is_zoom()
         })
         .collect();
     assert_eq!(added.len(), 11);
@@ -385,7 +393,7 @@ fn exercise(effects: &[Effect], rate: Rate) {
     let scenes = [0, 1].map(|index| {
         let mut scene = Scene::new(index as u32 + 1, format!("场景 {}", index + 1));
         scene.background = COLORS[index];
-        if effects.iter().any(|e| e.is_slide()) {
+        if effects.iter().any(|e| e.is_slide() || e.is_zoom()) {
             slides::markers(&mut scene, index);
         }
         scene.add(Input::Media { clip: bed.clone() }).unwrap();
@@ -440,6 +448,9 @@ fn exercise(effects: &[Effect], rate: Rate) {
         assert_eq!(mid["scene"]["pending"], true);
         assert_eq!(mid["scene"]["version"], n);
         assert_eq!(admin(&addr, request.clone())["accepted"], n + 1);
+        if effect.is_zoom() {
+            assert_eq!(mid["scene"]["transition"]["effect"], json!(effect));
+        }
         if let Some(mut p) = effect.palette() {
             assert_eq!(mid["scene"]["transition"]["effect"], json!(effect));
             let mut different = request.clone();
@@ -488,6 +499,23 @@ fn exercise(effects: &[Effect], rate: Rate) {
             "{events:?}"
         );
     }
+    if effects.iter().any(|e| e.is_zoom()) {
+        assert_eq!(journal.lost, 0);
+        assert_eq!(journal.recordings.len(), 1);
+        assert!(journal.recordings[0].complete);
+        assert_eq!(journal.outputs.len(), 2);
+        for output in &journal.outputs {
+            assert_eq!(output.connections.total, 1);
+            assert_eq!(output.retries, 0);
+            assert!(output.interruptions.is_empty());
+            assert!(
+                output
+                    .minutes
+                    .iter()
+                    .all(|m| m.skipped_frames == 0 && m.lagged_packets == 0)
+            );
+        }
+    }
     let recording = Path::new(&journal.recordings[0].path);
     let local = packets(recording, "v");
     let proof = std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").map(|base| {
@@ -528,7 +556,9 @@ fn exercise(effects: &[Effect], rate: Rate) {
             rate,
         );
     }
-    if effects.iter().any(|e| e.is_slide()) {
+    if effects.iter().any(|e| e.is_zoom()) {
+        eprintln!("Corner zoom evidence {report}");
+    } else if effects.iter().any(|e| e.is_slide()) {
         eprintln!("Slide transition evidence {report}");
     } else if effects.iter().any(|e| e.palette().is_some()) {
         eprintln!("Palette transition evidence {report}");

@@ -41,7 +41,9 @@ fn requires_new_effect(t: Transition) -> bool {
 
 impl Preset {
     fn version_for(items: &[Reference]) -> u8 {
-        if items.iter().any(|i| i.entry.hold.operator()) {
+        if items.iter().any(|i| i.entry.transition.effect.is_zoom()) {
+            7
+        } else if items.iter().any(|i| i.entry.hold.operator()) {
             6
         } else if items.iter().any(|i| i.entry.transition.effect.is_slide()) {
             5
@@ -91,6 +93,9 @@ impl Preset {
         }
     }
     pub(crate) fn minimum_room_reader(&self) -> &'static str {
+        if self.version == 7 {
+            return "0.2.183";
+        }
         if self.version == 6 {
             return "0.2.181";
         }
@@ -377,6 +382,12 @@ impl Panel {
             include_bytes!("../../../../../assets/templates/SlideTour.orange-playlist"),
         )
     }
+    pub(super) fn zoom_tour(&mut self, scenes: &[Scene]) -> Result<(), &'static str> {
+        self.install_tour(
+            scenes,
+            include_bytes!("../../../../../assets/templates/ZoomTour.orange-playlist"),
+        )
+    }
     fn install_tour(&mut self, scenes: &[Scene], bytes: &[u8]) -> Result<(), &'static str> {
         let [first, second, ..] = scenes else {
             return Err("请先保存两个场景");
@@ -442,9 +453,12 @@ impl Panel {
             .entries
             .iter()
             .any(|e| e.transition.effect.palette().is_some());
+        let zooms = self.entries.iter().any(|e| e.transition.effect.is_zoom());
         let slides = self.entries.iter().any(|e| e.transition.effect.is_slide());
         let manual = self.entries.iter().any(|e| e.hold.operator());
-        if manual {
+        if zooms {
+            ui.weak("含角落缩放转场的轮播、房间包和备份需要 0.2.183 或更新版本。");
+        } else if manual {
             ui.weak("含手动切场的轮播、房间包和备份需要 0.2.181 或更新版本。");
         } else if slides {
             ui.weak("含覆盖或移出转场的轮播、房间包和备份需要 0.2.175 或更新版本。");
@@ -460,6 +474,7 @@ impl Panel {
         } else if !manual
             && !colored
             && !slides
+            && !zooms
             && self
                 .entries
                 .iter()

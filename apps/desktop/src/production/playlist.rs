@@ -645,6 +645,13 @@ impl Panel {
                     .unwrap_or("已填入滑动示例。可在转场预演中逐项查看。")
                     .into();
             }
+            if self.entries.is_empty()
+                && ui.add_enabled(scenes.len()>=2,egui::Button::new("填入缩放示例"))
+                    .on_hover_text("用前两个已保存场景演示从左下、右下放大和缩回，共五项。请先核对布局和设备。")
+                    .clicked()
+            {
+                self.note=self.zoom_tour(scenes).err().unwrap_or("已填入缩放示例。可在转场预演中逐项查看。").into();
+            }
         });
         if !self.entries.is_empty() {
             ui.horizontal_wrapped(|ui| {

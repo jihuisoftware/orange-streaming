@@ -56,6 +56,10 @@ Publish both orientations and record a clean copy. Check [frame timing](parallel
 
 An operator can [change the recording directory](recording-relocation.md) without a scene change. The first accepted keyframe starts the new file. Earlier audio packets still finish the previous file. The view and audio routing remain fixed.
 
+## 0.2.183 Scale one scene from a corner
+
+[Corner zooms](corner-zooms.md) bring the complete next picture in from either lower corner or shrink the current picture back toward that anchor. Rehearse both orientations before applying the effect. The built-in five-step tour creates a draft and uses playlist format 7.
+
 ## 0.2.175 Slide one scene over another
 
 [Cover and reveal transitions](slide-transitions.md) move the top scene while the lower scene stays in place. A soft shadow falls only on the lower layer. Both scenes keep rendering throughout the transition. Version 5 playlists carry these effects between editors.
