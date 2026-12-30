@@ -221,6 +221,18 @@ fn receive(path: &Path, back: Option<&Path>, expect_edits: bool) -> Value {
             .iter()
             .all(|scene| scene.bindings().is_empty())
     );
+    let cameras = checked
+        .deck
+        .scenes
+        .iter()
+        .flat_map(|scene| &scene.layers)
+        .filter(|l| matches!(l.input, Input::Capture { .. }))
+        .collect::<Vec<_>>();
+    assert_eq!(cameras.len(), 2);
+    assert!(cameras.iter().all(|l| l.capture_size == Some([1280, 720])
+        && l.video_delay_ms == 120
+        && l.masks.len() == 1
+        && l.needs_capture()));
     assert_eq!(checked.presenter.confirm_voice.len(), 1);
     assert!(
         checked
@@ -265,7 +277,7 @@ fn receive(path: &Path, back: Option<&Path>, expect_edits: bool) -> Value {
     json!({"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"version":env!("CARGO_PKG_VERSION"),
         "sha256":format!("{:x}",Sha256::digest(&bytes)),"bytes":bytes.len(),
         "scenes":desk.editor.saved_scenes().len(),"actor_digest":actor,
-        "rebind_voices":checked.presenter.confirm_voice.len(),"seen_edits":expect_edits,"output_started":desk.production.busy()})
+        "rebind_captures":2,"rebind_voices":checked.presenter.confirm_voice.len(),"seen_edits":expect_edits,"output_started":desk.production.busy()})
 }
 
 #[cfg(windows)]

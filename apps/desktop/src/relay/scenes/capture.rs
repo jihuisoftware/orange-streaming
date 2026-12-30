@@ -235,6 +235,29 @@ impl Panel {
             self.list.retain(|c| Some(&c.target) == target.as_ref());
         }
     }
+    pub(super) fn verified_picture(
+        &self,
+        scene: &Scene,
+        id: u32,
+        target: &Target,
+    ) -> Option<([u32; 2], Option<u64>)> {
+        if !self.inputs.bound_to(id, target) || self.frames.issues.contains_key(&id) {
+            return None;
+        }
+        // Read only the existing subscription. The review cannot open a
+        // second camera or accept a stale picture from the delay queue.
+        let sample = self.inputs.sample_for(scene);
+        let image = sample.frames.get(&id)?;
+        let instance = sample.instances.get(&id).copied();
+        if sample.issues.contains_key(&id)
+            || self.frames.frames.get(&id)?.dimensions() != image.dimensions()
+            || self.frames.instances.get(&id).copied() != instance
+        {
+            return None;
+        }
+        Some(([image.width(), image.height()], instance))
+    }
+
     pub fn sample(&mut self, ui: &mut egui::Ui, scene: &Scene, sample: u64) {
         let bindings = scene.bindings();
         self.inputs.sync_in(bindings, self.scope.as_ref());

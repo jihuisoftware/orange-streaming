@@ -467,6 +467,13 @@ pub(super) fn fixture(store: &ImageStore) -> Scene {
         .unwrap();
     let camera = scene.layers.last_mut().unwrap();
     camera.video_delay_ms = 120;
+    camera.capture_size = Some([1280, 720]);
+    camera.masks.push(Rect {
+        x: 50,
+        y: 20,
+        w: 250,
+        h: 120,
+    });
     camera.landscape.bounds = Rect {
         x: 78,
         y: 720,

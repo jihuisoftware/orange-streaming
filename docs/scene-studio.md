@@ -207,6 +207,10 @@ Mac 本机构建选择回环复验时另建独立的 `rooms` 目录。结果文�
 
 在编辑器底部展开「检测 MP4 音画同步」，选择使用本软件色条和测试音录制的文件，可快检前 120 秒或逐帧检测最多 24 小时。参见[媒体测试和校准片](native-media.md)。
 
+## Check all capture layers in a room
+
+Use the [capture binding list](capture-bindings.md) to navigate missing inputs and reuse a checked preview on selected layers in other scenes. Review the camera settings, inherited masks and interruption rules before confirming. A selection changes only the local draft. Check each preview separately before taking it.
+
 ## 检查并选择采集来源
 
 「窗口采集自检」会单独打开测试色条，在放大前后分别检查运动。添加采集图层后点击「选择窗口」「选择显示器」或「选择摄像头」，再选中实际来源。选择过程中可取消。解除所有预览绑定后，撤销不会重新打开设备。[操作、授权和实机验收](native-capture.md)
@@ -229,7 +233,7 @@ node tools/test-support/native-handoff.mjs verify rehearsal $exchange
 第二组把两个独立房间移交到临时资料目录，再备份并还原到新的空目录。删除测试源后从恢复的列表启动，核对开播前和核对轮播前均未自行切场。接回后台并逐帧复核横竖屏与本机录像。每次复验需要新的空目录。
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.186/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.187/orange-media-worker.exe).Path
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/restore-playlists-098).FullName
 cargo test --locked -p orange-streaming --bin orange-streaming production::tests::rooms::restored_playlists_require_confirmation_then_follow_the_transferred_media -- --ignored --exact --nocapture

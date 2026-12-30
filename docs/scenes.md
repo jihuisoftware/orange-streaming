@@ -516,6 +516,10 @@ Windows 工作台和媒体进程使用同一个房间内的视频来源时，由
 - 备用解码器报错时使用内置暂停画面。解码队列未能交付新块时，最多保留约 500 ms 的上一帧，按累计遮挡的节目时间计算。持续出块的静止视频不受影响。读取永久失败需要操作员重新选择可用副本。此检测不包括播放器已有的预读数据。
 - [设置方法](../packaging/windows/studio.md#自定义静音备用场景) · [接收端验证](studio-output.md#备用场景验证)
 
+## Review local device bindings
+
+The [capture binding list](capture-bindings.md) uses the selected preview as the source of a reviewed change to a set of existing layers. It does not copy scene geometry or write native device identifiers into the portable format. Use the same feature to find missing inputs after a room handoff.
+
 ## Locking the source dimensions
 
 [Lock a reviewed capture](native-capture.md#lock-the-reviewed-capture-size) before taking a scene. The optional layer field stores width and height in capture pixels and requires loss protection. The screen layout, media dimensions and programme resolution remain independent. A changed source cannot reuse delayed pixels to appear healthy. Scene and layout transfers preserve the numbers and require fresh device binding.

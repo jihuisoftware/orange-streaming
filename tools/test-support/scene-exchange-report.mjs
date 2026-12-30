@@ -24,6 +24,9 @@ const reports = ["send","edit","verify"].map(stage => {
     const camera = data.scene.layers[7];
     assert.equal(camera.input.source,"camera");
     assert.equal(camera.video_delay_ms,120);
+    assert.deepEqual(camera.capture_size,[1280,720]);
+    assert.equal(camera.input.standby_on_loss,true);
+    assert.deepEqual(camera.masks,[{x:50,y:20,w:250,h:120}]);
     assert.ok(!("target" in camera.input));
     assert.deepEqual(data.actors.map(a=>a.id),actors);
     const images = actors.map((id,index) => ["wide","tall"].map((name,k)=>{

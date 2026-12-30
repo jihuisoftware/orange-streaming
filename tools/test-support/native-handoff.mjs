@@ -59,6 +59,8 @@ function check(step) {
     assert.equal(room.scenes, 4);
     assert.equal(room.output_started, false);
     assert.equal(room.rebind_voices, 1);
+    assert.equal(room.rebind_captures, 2);
+    assert.deepEqual(scene.scene.layers[7].capture_size,[1280,720]);
     assert.equal(room.seen_edits, step === "verify");
     const sender = {send:"send", edit:"send", verify:"edit"}[step];
     assert.equal(room.sha256, digest(join(root, "room", sender, "room.orange-room")));

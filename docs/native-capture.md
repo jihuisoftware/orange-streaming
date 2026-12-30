@@ -20,6 +20,10 @@
 4. 点击「解除绑定」停止使用当前图层的来源。点击「解除全部预览绑定」可移除此编辑器内所有场景、隐藏层与锁定层的采集绑定。撤销和重做不恢复已经解除的设备。预览和实际播出的来源分别控制。若正在直播，请在中控确认切场或下播，其他订阅者也释放后设备才能停止。
 5. 关闭窗口或移交模板后需要重新绑定。场景与素材包只保留来源类型、布局、延迟及中断保护设置。设备和系统标识不会进入这些文件。
 
+## Reuse a local input across scenes
+
+[Review capture bindings](capture-bindings.md) in the studio or a local Windows room. Start with one verified preview, select the missing layers individually and confirm before applying. Camera limits follow the reviewed source. Crop, placement and per-layer picture delay remain local to each destination.
+
 ## Lock the reviewed capture size
 
 Select a bound window, display or camera in the independent studio or Windows room editor. Check the preview, [source masks](source-masks.md), crop and both canvases. For example, choose **锁定采集尺寸 1280 × 720**. This enables loss protection and keeps it on until the lock is removed. The button requires a frame from the current binding. An edit to a draft only affects the programme after a take.
@@ -36,7 +40,7 @@ The lock checks the image delivered by the capture pipeline before delay, crop, 
 ```powershell
 cargo test --workspace --locked -- capture_size exported_capture_is_layout_only transfer_has_no_source_names
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.186-capture-size/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.187/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --test interop -- capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames --ignored --nocapture --test-threads=1
 if ($LASTEXITCODE) { throw 'Capture size test failed' }

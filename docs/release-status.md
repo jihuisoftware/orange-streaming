@@ -1,8 +1,10 @@
-# Orange Streaming · 0.2.186 交付状态
+# Orange Streaming · 0.2.187 交付状态
 
 2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
-[Windows 0.2.186](windows-beta.md) includes [four live layout memories](layout-memories.md), [combined movement and fading](live-placement.md#move-and-fade-on-the-same-frame) and [package verification for saved rooms and queued shows](booking-checks.md). The unsigned test packages retain schema 26. Mac builds include an [AAC timing check](parallel-encoding.md#apple-encoder-timing) that still requires native verification.
+[Windows 0.2.187](windows-beta.md) includes [capture binding review](capture-bindings.md), [size locks](native-capture.md#lock-the-reviewed-capture-size), [comment holds](comment-hold.md), [maintenance overlap checks](node-maintenance.md#compare-overlapping-shows) and [explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4). The unsigned packages retain team schema 26. Confirm compatibility before rollback. New size locks and MP4 metadata require matching readers. Native Mac playback verification remains open.
+
+Windows 0.2.186 includes [four live layout memories](layout-memories.md), [combined movement and fading](live-placement.md#move-and-fade-on-the-same-frame) and [package verification for saved rooms and queued shows](booking-checks.md). The unsigned test packages retain schema 26. Mac builds include an [AAC timing check](parallel-encoding.md#apple-encoder-timing) that still requires native verification.
 
 Windows 0.2.185 adds [on-screen replies](live-cards.md#reply-on-screen-without-speech), [three independent loudness meters](mix-loudness.md), [input monitoring](native-capture.md#check-an-input-under-the-overlays), [single-visit playlist adjustments](live-hold-timing.md) and a preview that adapts to the available workspace. The unsigned beta keeps team database schema 26.
 

@@ -53,13 +53,24 @@ function check(phase,received,playlist=false) {
         assert.equal(profile.voice.id,"");
     }
     const images = new Set(), clips = new Set();
+    let slots = 0;
     for (const {layers} of manifest.deck.scenes) {
-        for (const {input} of layers) {
+        for (const layer of layers) {
+            const {input} = layer;
             if (input.kind === "image") images.add(input.digest);
             if (input.kind === "media") clips.add(input.clip.file.digest);
-            if (input.kind === "capture") assert.ok(!("target" in input));
+            if (input.kind === "capture") {
+                slots++;
+                assert.ok(!("target" in input));
+                assert.equal(input.source,"camera");
+                assert.equal(input.standby_on_loss,true);
+                assert.deepEqual(layer.capture_size,[1280,720]);
+                assert.deepEqual(layer.masks,[{x:50,y:20,w:250,h:120}]);
+                assert.equal(layer.video_delay_ms,120);
+            }
         }
     }
+    assert.equal(slots,2);
     assert.equal(images.size,2);
     assert.equal(clips.size,1);
     for (const digest of [...manifest.actors,...Array.from(images).sort(),...clips]) {
@@ -111,6 +122,7 @@ assert.deepEqual(original,edited);
 const result = {
     version:send.version, stages:[send,edit,verify].map(({os,arch}) => ({os,arch})),
     mac_native_edit:edit.os==="macos",sha256:[send.sha256,verify.sha256],playlist,
+    capture_slots:2, capture_size:[1280,720], masks_per_camera:1, device_bindings:0,
     sizes:[send.bytes,verify.bytes], scenes:4, distinct_images:2, distinct_media:1, bundled_actors:1,
     changed:["opening","text","portrait_camera_crop","landscape_avatar_x"],
 };

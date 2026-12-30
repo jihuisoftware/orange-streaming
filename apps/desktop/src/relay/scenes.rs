@@ -25,7 +25,9 @@ mod motion;
 mod placement;
 use placement::arrange::{Group, Outcome};
 pub(crate) use placement::live::Diagram;
+mod rebind;
 mod recall;
+pub(crate) use rebind::inventory as capture_inventory;
 mod replace;
 mod reuse;
 #[cfg(test)]
@@ -66,6 +68,7 @@ pub(crate) struct Editor {
     crop: placement::crop::Panel,
     reuse: Option<orange_program::scene::reuse::Selection>,
     replacement: Option<replace::Panel>,
+    bindings: Option<rebind::Panel>,
     motion: motion::Timeline,
     masks: masks::Panel,
     start: Instant,
@@ -105,6 +108,7 @@ impl Editor {
             crop: Default::default(),
             reuse: None,
             replacement: None,
+            bindings: None,
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -160,6 +164,7 @@ impl Editor {
             && !self.crop.active()
             && self.reuse.is_none()
             && self.replacement.is_none()
+            && self.bindings.is_none()
             && (self.preview.is_some() || self.deck.current().mask_count() == 0)
             && self.capture.frames.issues.is_empty()
             && self
@@ -197,6 +202,7 @@ impl Editor {
         self.crop = Default::default();
         self.reuse = None;
         self.replacement = None;
+        self.bindings = None;
         self.media.stop();
         self.host.stop();
         self.capture = Default::default();
@@ -232,6 +238,7 @@ impl Editor {
     fn release_bindings(&mut self) {
         self.reuse = None;
         self.replacement = None;
+        self.bindings = None;
         for deck in std::iter::once(&mut self.deck)
             .chain(std::iter::once(&mut self.saved))
             .chain(self.undo.iter_mut())
@@ -291,6 +298,7 @@ impl Editor {
         self.crop = Default::default();
         self.reuse = None;
         self.replacement = None;
+        self.bindings = None;
     }
 
     #[cfg(windows)]
@@ -303,7 +311,7 @@ impl Editor {
         self
     }
     pub(crate) fn browsing(&self, ctx: &egui::Context) -> bool {
-        self.board.active(ctx)
+        self.board.active(ctx) || self.bindings.is_some()
     }
     pub fn pending(&self) -> bool {
         self.saved != self.deck
@@ -313,6 +321,7 @@ impl Editor {
             || self.crop.active()
             || self.reuse.is_some()
             || self.replacement.is_some()
+            || self.bindings.is_some()
             || self.media.transferring()
             || self.media.audition.pending()
     }
@@ -398,7 +407,7 @@ impl Editor {
             && !self.placement.active()
             && self.saved == self.deck
             && self.deck.current().validate().is_ok();
-        if self.reuse.is_none() && self.replacement.is_none() {
+        if self.reuse.is_none() && self.replacement.is_none() && self.bindings.is_none() {
             self.media
                 .bundles(ui, &mut self.deck, exportable, ready, &self.host);
         }
@@ -432,6 +441,35 @@ impl Editor {
                 }
             });
         }
+        if let Some(panel) = &mut self.bindings {
+            match panel.show(ui, &self.deck, self.layer, &self.capture) {
+                rebind::Action::Stay => {
+                    ui.add_enabled_ui(false, |ui| {
+                        self.preview_scene(ui, &before, canvas_before, bottom)
+                    });
+                    return;
+                }
+                rebind::Action::Close => self.bindings = None,
+                rebind::Action::Locate((scene, id)) => {
+                    self.deck.selected = scene;
+                    self.select_top();
+                    self.layer = Some(id);
+                    self.capture.cancel();
+                    // Layer numbers are local to each scene. Never mark
+                    // the new preview ready with a previous scene's frame.
+                    self.capture.frames = Default::default();
+                    self.preview = None;
+                    self.render_error = None;
+                }
+                rebind::Action::Apply(next) => {
+                    self.bindings = None;
+                    self.deck = next;
+                }
+            }
+            self.save_draft(ui, &before, false, save);
+            ui.ctx().request_repaint();
+            return;
+        }
         if let Some(panel) = &mut self.replacement {
             match panel.show(ui, &self.deck, self.media.image_store()) {
                 replace::Action::Review => {
@@ -443,6 +481,7 @@ impl Editor {
                 replace::Action::Cancel => self.replacement = None,
                 replace::Action::Apply(deck) => {
                     self.replacement = None;
+                    self.bindings = None;
                     self.deck = deck;
                     if self.deck.current() != before.current() {
                         self.preview = None;
@@ -481,6 +520,24 @@ impl Editor {
         }
         ui.horizontal_wrapped(|ui| {
             ui.strong("场景草稿");
+            if self
+                .deck
+                .scenes
+                .iter()
+                .flat_map(|s| &s.layers)
+                .any(|l| matches!(l.input, Input::Capture { .. }))
+                && ui
+                    .add_enabled(
+                        !self.pending() && !self.media.busy() && self.error.is_empty(),
+                        egui::Button::new("采集绑定清单…"),
+                    )
+                    .clicked()
+            {
+                self.board.close();
+                self.capture.cancel();
+                self.bindings = Some(rebind::Panel::open(&self.deck, self.layer, &self.capture));
+                ui.ctx().request_repaint();
+            }
             if replace::available(&self.deck)
                 && ui
                     .add_enabled(

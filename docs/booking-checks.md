@@ -57,7 +57,7 @@ Use a disposable PostgreSQL cluster and a matching packaged service. The fixture
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.186/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.187/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_saved_package_check_is_read_only_and_scoped postgres_queued_check_uses_frozen_packages_and_current_nodes --exact --ignored --test-threads=1 --nocapture
 ```
 
@@ -98,7 +98,7 @@ Run `cargo test --locked --workspace` for the protocol, desktop controls and loc
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path -LiteralPath target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.177/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.186/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path -LiteralPath target/portable-0.2.187/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_membership_revocation_and_draft_isolation --exact --ignored --test-threads=1 --nocapture
 ```
 

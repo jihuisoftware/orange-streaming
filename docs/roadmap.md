@@ -216,7 +216,7 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.118** · [Recording timing checks](recording-timing.md) support local review after an interrupted or completed show. The desktop flags large intervals, reversed or duplicate timestamps, missing audio and unusual differences in track endings. Operators can prioritize affected segments for playback. Real capture and platform acceptance remain open.
 
-**Development preview** · [Explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4) carries the packet timeline into recording review. Legacy Orange recordings can be saved as separate copies with the same encoded media and a rebuilt index.
+**0.2.187** · [Explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4) carries the packet timeline into recording review. Legacy Orange recordings can be saved as separate copies with the same encoded media and a rebuilt index.
 
 **0.2.119** · [Media layer fades](media-fades.md) follow the playback clock of a full file or a selected excerpt. Separate sound and picture settings travel with the scene and apply to rehearsal, recording and publication. Hardware and platform gates remain open.
 
@@ -226,7 +226,9 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.122** · [On-air timer controls](live-timers.md) let an operator pause a single clock, review a new reading or restart an unlinked clock. A countdown linked to an automatic take or playlist uses the same frame deadline for the display and the action. Physical acceptance remains open.
 
-**Development preview** · [Capture size locks](native-capture.md#lock-the-reviewed-capture-size) protect reviewed crops and masks. The worker checks the incoming picture on admission and before per-layer delay. A changed size can trigger silent standby even when a healthy device is still delivering new frames.
+**0.2.187** · [Capture binding review](capture-bindings.md) lists every local capture requirement. Operators can navigate to a layer and use an active preview for compatible, unbound layers in other scenes. Device identities stay local. The handoff fixtures now check dimensions, masks and loss protection as well as the absence of native bindings.
+
+**0.2.187** · [Capture size locks](native-capture.md#lock-the-reviewed-capture-size) protect reviewed crops and masks. The worker checks the incoming picture on admission and before per-layer delay. A changed size can trigger silent standby even when a healthy device is still delivering new frames.
 
 **0.2.123** · [Source masks](source-masks.md) cover selected regions in preview, recording and native composition. They travel with a layer and follow crop, rotation, motion and canvas changes. They do not change original assets. Verification on physical sources remains open.
 
@@ -388,7 +390,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.185** · [Live hold timing](live-hold-timing.md) lets an operator extend or shorten one fixed playlist visit in a studio or local Windows room. The worker retains the preloaded scene, card timing and reviewed duration for the next round.
 
-**Development preview** · [Hold incoming comments](comment-hold.md) by phrase or review every new question from one source. The studio and Windows room desks keep held messages outside the answer queue and the programme until a separate operator decision.
+**0.2.187** · [Hold incoming comments](comment-hold.md) by phrase or review every new question from one source. The studio and Windows room desks keep held messages outside the answer queue and the programme until a separate operator decision.
 
 **0.2.185** · [On-screen replies](live-cards.md#reply-on-screen-without-speech) let operators respond to a selected question with approved facts or custom text. The source stays linked for moderation and withdrawal in both the studio and Windows scene rooms.
 
@@ -398,7 +400,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Node maintenance checks](node-maintenance.md) show current playout, transfers and the next 24 hours of bookings on the team's registered routes. The desk suggests distinct eligible spare nodes for sending shows. Only the existing transfer workflow can change a publisher.
 
-**Development preview** · [Overlapping shows](node-maintenance.md#compare-overlapping-shows) compare demand on the same spare nodes throughout the next 24 hours. Inspect the maximum shortfall and the shows involved, then compare the proposed live transfers with the best possible reassignment for that interval.
+**0.2.187** · [Overlapping shows](node-maintenance.md#compare-overlapping-shows) compare demand on the same spare nodes throughout the next 24 hours. Inspect the maximum shortfall and the shows involved, then compare the proposed live transfers with the best possible reassignment for that interval.
 
 **0.2.186** · [Layout memories](layout-memories.md) let an operator return to a wide shot, close-up or presenter inset with a single reviewed change. Each shot includes both position and picture strength.
 
@@ -424,7 +426,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Encoder timing and frame preparation](parallel-encoding.md#native-frame-preparation) separate dispatch and codec time by output. Windows x64 uses an optional vectorised NV12 conversion with a portable fallback. The programme still rejects late pictures, even after a cover or a scene change.
 
-**Development preview** · [Intel Mac video input](parallel-encoding.md#native-frame-preparation) can use the same video-range NV12 conversion directly in a two-plane Core Video buffer. The [native receiver checks](native-playlists.md#independent-mac-receiver-tools) provision their decoder independently of the desktop application.
+**0.2.187** · [Intel Mac video input](parallel-encoding.md#native-frame-preparation) can use the same video-range NV12 conversion directly in a two-plane Core Video buffer. The [native receiver checks](native-playlists.md#independent-mac-receiver-tools) provision their decoder independently of the desktop application.
 
 [Dual-output quick trial](dual-trial.md) exercises landscape and portrait RTMP on loopback while recording locally. An optional 22-second rehearsal reconnects either publisher once and checks all four recordings, including the uninterrupted peer and main programme. No platform settings or physical inputs are required.
 

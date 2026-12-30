@@ -206,6 +206,12 @@ impl Header {
             self.video.bitrate_kbps,
             devices
         ));
+        if devices > 0 {
+            ui.collapsing("核对待绑定的采集图层", |ui| {
+                ui.weak("接收端需要重新绑定设备。尺寸锁定要求 0.2.187 或更新版本。");
+                crate::relay::scenes::capture_inventory(ui, &self.deck);
+            });
+        }
         ui.collapsing("核对场景与素材", |ui| {
             for scene in &self.deck.scenes {
                 ui.label(format!(
