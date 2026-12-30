@@ -140,6 +140,18 @@ export class NativeDiagnostics {
                 }
             }
         }
+        // Plain integer counters only. Bind each measurement to its own
+        // job and source so an unrelated diagnostic cannot inherit it.
+        if (this.#job.endsWith("storage") || this.#job === "app") {
+            const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})$/);
+            if (picture) {
+                const [parts, skips, lag, missed, late, dispatch, encode] = picture[1].split(" ");
+                const file = this.#job === "app" ? "apps/desktop/src/production/tests/deferred.rs"
+                    : "apps/media-worker/tests/interop/storage_volume.rs";
+                this.#observations.set(file,
+                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us`);
+            }
+        }
         // Publish only bounded numeric observations from these two fixtures.
         // A missing counter (-1) must remain distinguishable from zero.
         if (this.#job === "receivers") {
@@ -215,7 +227,7 @@ export class NativeDiagnostics {
             // to job logs can retrieve the same details from check annotations.
             const source = file ? ` at ${file}:${row}` : "";
             const extra = file?.startsWith("apps/desktop/src/production/tests/rotation/")
-                ? this.#observations.get(file.split("/").pop()) : null;
+                ? this.#observations.get(file.split("/").pop()) : this.#observations.get(file);
             return `::error ${position}title=${title}::${title}${point}${source} (${reason})${extra ? " · " + extra : ""}`;
         });
     }

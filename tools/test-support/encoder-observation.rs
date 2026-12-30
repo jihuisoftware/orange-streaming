@@ -1,0 +1,40 @@
+//! Numeric context for a failed rollover or deferred publishing check.
+//! No room names, destination IDs, recording paths or free text.
+use serde_json::Value;
+
+pub(super) fn report(snapshot: &Value) {
+    let destinations = snapshot["destinations"].as_array().into_iter().flatten();
+    let max = |field: &str| {
+        destinations
+            .clone()
+            .filter_map(|d| d["quality"][field].as_u64())
+            .max()
+    };
+    let lanes = snapshot["programme"]["encoder_health"]
+        .as_array()
+        .into_iter()
+        .flatten();
+    let cost = |lane: &&Value| {
+        let peak = &lane["timing"]["peak"];
+        peak["dispatch_us"]
+            .as_u64()
+            .unwrap_or_default()
+            .saturating_add(peak["encode_us"].as_u64().unwrap_or_default())
+    };
+    // Keep dispatch time and encoding time from the same slowest frame.
+    let peak = lanes
+        .clone()
+        .max_by_key(cost)
+        .map(|lane| &lane["timing"]["peak"]);
+    let metric = |number: Option<u64>| number.and_then(|n| i64::try_from(n).ok()).unwrap_or(-1);
+    eprintln!(
+        "Picture delivery {} {} {} {} {} {} {}",
+        metric(snapshot["recording"]["parts"].as_u64()),
+        metric(max("skipped_frames")),
+        metric(max("lagged_packets")),
+        metric(lanes.clone().filter_map(|v| v["skipped"].as_u64()).max()),
+        metric(lanes.filter_map(|v| v["timing"]["late"].as_u64()).max()),
+        metric(peak.and_then(|v| v["dispatch_us"].as_u64())),
+        metric(peak.and_then(|v| v["encode_us"].as_u64()))
+    );
+}

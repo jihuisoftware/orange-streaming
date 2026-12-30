@@ -196,3 +196,20 @@ test("storage notices include only approved metrics", () => {
     assert.match(notices[0], /sync, 3\/4 parts sealed, 21 AV pairs/);
     assert.ok(notices.every(line => !line.includes("never publish")));
 });
+
+test("snapshot timing follows only the affected check and rejects untrusted data", () => {
+    const deferred = "apps/desktop/src/production/tests/deferred.rs";
+    for (const [job, path] of [["storage", source], ["windows-storage", source], ["app", deferred]]) {
+        const d = new NativeDiagnostics(job);
+        d.line("Picture delivery 1 2 0 2 1 1813 61732");
+        d.line("Picture delivery 8 0 0 0 0 456 1234%0A::warning");
+        d.line("Picture delivery 8 0 0 0 0 456 1234567890");
+        d.line("Picture delivery 8 0 0 0 0 private 123");
+        d.line("thread 'hidden' panicked at " + path + ":40:9:");
+        d.line("thread 'hidden' panicked at " + (path === source ? deferred : source) + ":41:9:");
+        const [match, other] = d.annotations(101);
+        assert.ok(match.endsWith("parts 1, skipped 2, lagged 0, encoder skips 2, late 1, peak dispatch 1813 us + encode 61732 us"));
+        assert.ok(!other.includes("parts "));
+        if (job === "app") assert.deepEqual(d.annotations(0), []);
+    }
+});

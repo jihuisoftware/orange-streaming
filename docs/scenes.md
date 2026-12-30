@@ -62,6 +62,8 @@ Check [independent encoder recovery](recording-encoder-recovery.md) with a publi
 
 Publish both orientations and record a clean copy. Check [frame timing](parallel-encoding.md), then inspect the recordings and receiver timestamps. Confirm that the clean copy never carries the public overlay.
 
+When checking both canvases on Intel Macs, note the selected VideoToolbox input format. Compare the [per-encoder timing](parallel-encoding.md#native-frame-preparation), recording part count and destination skip counters when turning outputs on and off. Repeat under storage pressure and verify the recovered recording separately.
+
 ## 0.2.178 Watch a connected platform
 
 [Per-target platform checks](platform-watch.md) run through the existing read-only comment connection. They work without a presenter and cannot change scenes, mixer settings, media connections or saved viewing checks.

@@ -18,6 +18,12 @@ sh tools/test-support/playlist-checks.sh receivers "$PWD/target/playlist-receive
 
 The script compares Cargo's ignored test inventory against all three groups and checks the pass count. Each run writes `inventory.txt` and `tests.log`. A missing tool, omitted test or missing report fails the corresponding check. The local worker and receivers use synthetic media and loopback addresses. No platform account or input device is needed.
 
+## Independent Mac receiver tools
+
+The [native workflow](../.github/workflows/native.yml) runs the system media checks before looking for the independent decoders. The [tool check](../tools/test-support/mac-receiver-tools.sh) accepts an existing FFmpeg and FFprobe directory after checking RTMP, AVC, AAC, PCM and scaled RGB output. To check a local installation without installing anything, run `sh tools/test-support/mac-receiver-tools.sh --check /absolute/path/to/bin`.
+
+If the hosted Mac lacks those tools, the job downloads the pinned [FFmpeg 9.1 source](https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz), checks its SHA-256 before extraction and builds the receiver tools under the runner's temporary directory. The build excludes external dependencies, documentation and the player. The step has a 15-minute limit. A download, checksum, compile or capability failure fails the job. No FFmpeg binary enters the application bundle. Both playlist and timer receiver groups are still required.
+
 ## Session and recording deadlines
 
 Run the [timer script](../tools/test-support/timer-checks.sh) with the packaged worker and fresh absolute directories. The local group runs cancellation, idle expiry, input reconnection and pause without external decoders. The receiver group requires FFmpeg and FFprobe. It verifies an unattended end of the whole programme, a recording-only deadline while both destinations continue and a recording deadline before a late external input. The script checks the complete ignored test inventory and rejects missing or unassigned cases.

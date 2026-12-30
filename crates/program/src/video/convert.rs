@@ -21,26 +21,47 @@ pub fn nv12(rgba: &[u8], w: usize, h: usize, out: &mut [u8]) -> Result<(), &'sta
     {
         return Err(BAD);
     }
-    #[cfg(target_arch = "x86_64")]
-    let use_avx2 = std::is_x86_feature_detected!("avx2");
     let (y, uv) = out.split_at_mut(n);
     for ((src, dst), chroma) in rgba
         .chunks_exact(8 * w)
         .zip(y.chunks_exact_mut(2 * w))
         .zip(uv.chunks_exact_mut(w))
     {
-        let (top, bottom) = src.split_at(4 * w);
         let (above, below) = dst.split_at_mut(w);
-        #[cfg(target_arch = "x86_64")]
-        if use_avx2 {
-            // SAFETY: checked CPU support and matching full rows.
-            unsafe {
-                avx2::rows(top, bottom, above, below, chroma);
-            }
-            continue;
-        }
-        rows(top, bottom, above, below, chroma);
+        nv12_pair(src, above, below, chroma)?;
     }
+    Ok(())
+}
+
+/// Write the visible part of two luma rows and one interleaved chroma
+/// row. The caller can supply independently pitched, noncontiguous planes.
+/// No destination is touched on a shape error.
+#[inline]
+pub fn nv12_pair(
+    rgba: &[u8],
+    above: &mut [u8],
+    below: &mut [u8],
+    chroma: &mut [u8],
+) -> Result<(), &'static str> {
+    let w = above.len();
+    if w == 0
+        || !w.is_multiple_of(2)
+        || below.len() != w
+        || chroma.len() != w
+        || w.checked_mul(8) != Some(rgba.len())
+    {
+        return Err("invalid NV12 row pair");
+    }
+    let (top, bottom) = rgba.split_at(4 * w);
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx2") {
+        // SAFETY: CPU feature, input and all three output widths checked above.
+        unsafe {
+            avx2::rows(top, bottom, above, below, chroma);
+        }
+        return Ok(());
+    }
+    rows(top, bottom, above, below, chroma);
     Ok(())
 }
 

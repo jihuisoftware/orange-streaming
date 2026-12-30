@@ -9,12 +9,9 @@ use objc2_core_media::{
     kCMVideoCodecType_H264,
 };
 use objc2_core_video::{
-    CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
-    CVPixelBufferGetDataSize, CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType,
-    CVPixelBufferGetWidth, CVPixelBufferIsPlanar, CVPixelBufferLockBaseAddress,
-    CVPixelBufferLockFlags, CVPixelBufferPool, CVPixelBufferUnlockBaseAddress,
+    CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferPool, kCVImageBufferYCbCrMatrix_ITU_R_601_4,
     kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
-    kCVPixelFormatType_32BGRA,
+    kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange as NV12,
 };
 use objc2_video_toolbox::*;
 use orange_program::video::{Encoder, Profile};
@@ -24,6 +21,7 @@ use std::{
     time::Duration,
 };
 mod audio;
+mod pixels;
 pub use audio::AudioEncoder;
 
 const ID: &str = "00000000000000000000000061766331";
@@ -107,6 +105,7 @@ pub struct VideoEncoder {
     pool: Option<CFRetained<CVPixelBufferPool>>,
     width: usize,
     height: usize,
+    format: u32,
     header: Bytes,
     sample: u64,
     refresh: bool,
@@ -126,12 +125,24 @@ impl VideoEncoder {
         if profile.encoder.as_deref().is_some_and(|key| key != ID) {
             return Err("请重新选择本机视频编码器".into());
         }
+        // Prefer the shared AVX2 conversion on Intel. Select a format only
+        // after its pool, compression properties and first IDR all work.
+        #[cfg(target_arch = "x86_64")]
+        if std::is_x86_feature_detected!("avx2")
+            && let Ok(encoder) = Self::open(w, h, profile, NV12)
+        {
+            return Ok(encoder);
+        }
+        Self::open(w, h, profile, kCVPixelFormatType_32BGRA)
+    }
+
+    fn open(w: u32, h: u32, profile: &Profile, format: u32) -> Result<Self> {
         let mut raw = ptr::null_mut();
         // All properties are set before the first frame. No reordered frames:
         // the wire format uses a zero composition offset and decode time = PTS.
         let session = unsafe {
             // Ask VideoToolbox to negotiate a source pool for the exact
-            // packed input format that this encoder writes.
+            // input format that this encoder writes.
             let source = CFDictionary::from_slices(
                 &[
                     kCVPixelBufferPixelFormatTypeKey,
@@ -139,7 +150,7 @@ impl VideoEncoder {
                     kCVPixelBufferHeightKey,
                 ],
                 &[
-                    &*CFNumber::new_i32(kCVPixelFormatType_32BGRA as i32),
+                    &*CFNumber::new_i32(format as i32),
                     &*CFNumber::new_i32(w as i32),
                     &*CFNumber::new_i32(h as i32),
                 ],
@@ -169,6 +180,13 @@ impl VideoEncoder {
                 )
             };
             set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(true))?;
+            if format == NV12 {
+                // Do not label the limited-range BT.601 conversion as BT.709.
+                set(
+                    kVTCompressionPropertyKey_YCbCrMatrix,
+                    kCVImageBufferYCbCrMatrix_ITU_R_601_4,
+                )?;
+            }
             // Ask for immediate frame delivery on encoders that support it.
             // The programme dispatch deadline remains shared by all outputs.
             let _ = VTSessionSetProperty(
@@ -199,6 +217,7 @@ impl VideoEncoder {
             // No compression properties change after preparation.
             pool: unsafe { session.0.pixel_buffer_pool() },
             session,
+            format,
             width: w as usize,
             height: h as usize,
             header: Bytes::new(),
@@ -206,6 +225,9 @@ impl VideoEncoder {
             refresh: false,
             step: profile.rate.samples() as u64,
         };
+        if format == NV12 && encoder.pool.is_none() {
+            return Err("no NV12 pool available".into());
+        }
         // The SPS/PPS only exist after a real sample is encoded. Discard this
         // frame, then explicitly request another IDR for programme sample zero.
         let first = encoder.encode(&vec![0; w as usize * h as usize * 4], 0, true)?;
@@ -225,46 +247,12 @@ impl VideoEncoder {
                 // still retain an older buffer after its callback returns.
                 CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut raw))
             } else {
-                CVPixelBufferCreate(
-                    None,
-                    w,
-                    h,
-                    kCVPixelFormatType_32BGRA,
-                    None,
-                    NonNull::from(&mut raw),
-                )
+                CVPixelBufferCreate(None, w, h, self.format, None, NonNull::from(&mut raw))
             };
             check(status, "创建视频画面")?;
             let buffer = CFRetained::from_raw(NonNull::new(raw).ok_or("missing pixel buffer")?);
-            if CVPixelBufferGetWidth(&buffer) != w
-                || CVPixelBufferGetHeight(&buffer) != h
-                || CVPixelBufferGetPixelFormatType(&buffer) != kCVPixelFormatType_32BGRA
-                || CVPixelBufferIsPlanar(&buffer)
-            {
-                return Err("invalid encoder source buffer layout".into());
-            }
-            let flags = CVPixelBufferLockFlags::empty();
-            check(CVPixelBufferLockBaseAddress(&buffer, flags), "锁定视频画面")?;
-            let pitch = CVPixelBufferGetBytesPerRow(&buffer);
-            let dst = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
-            if dst.is_null()
-                || pitch < 4 * w
-                || pitch > 65536
-                || pitch * h > CVPixelBufferGetDataSize(&buffer)
-            {
-                CVPixelBufferUnlockBaseAddress(&buffer, flags);
-                return Err("invalid video row pitch".into());
-            }
-            // Address only visible row bytes while the buffer is exclusively
-            // locked. Leave any allocator-defined padding untouched.
-            for (y, row) in rgba.chunks_exact(w * 4).enumerate() {
-                let dest = std::slice::from_raw_parts_mut(dst.add(pitch * y), w * 4);
-                orange_program::video::convert::bgra_row(row, dest);
-            }
-            check(
-                CVPixelBufferUnlockBaseAddress(&buffer, flags),
-                "释放视频画面",
-            )?;
+            // SAFETY: the fresh pool lease is exclusively ours until encode().
+            pixels::fill(&buffer, self.format, w, h, rgba)?;
             Ok(buffer)
         }
     }
@@ -317,6 +305,11 @@ impl VideoEncoder {
     }
     #[cfg(test)]
     pub(super) fn has_source_pool(&self) -> bool {
+        eprintln!(
+            "\n::notice title=VideoToolbox input::{} source, pool {}",
+            if self.format == NV12 { "420v" } else { "BGRA" },
+            self.pool.is_some()
+        );
         self.pool.is_some()
     }
     pub fn header(&self) -> Result<Message> {

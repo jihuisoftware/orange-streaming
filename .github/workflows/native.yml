@@ -362,15 +362,8 @@ jobs:
       # them independent of FFmpeg provisioning on the hosted runner.
       - name: Locate tools for the independent receiver checks
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            brew install ffmpeg
-          fi
-          bin=$(command -v ffmpeg)
-          test -x "${bin%/*}/ffprobe"
-          echo "FFMPEG_BIN=${bin%/*}" >> "$GITHUB_ENV"
+        timeout-minutes: 15
+        run: sh tools/test-support/mac-receiver-tools.sh
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

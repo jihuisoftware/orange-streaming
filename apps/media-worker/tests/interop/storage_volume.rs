@@ -2,6 +2,8 @@
 //! Never fill a host filesystem. The full-volume case requires a new,
 //! verified, bounded Mac disk image. Other hosts only cross a high reserve.
 use super::*;
+#[path = "../../../../tools/test-support/encoder-observation.rs"]
+mod observation;
 use crate::pattern::start_executable;
 use orange_program::recording::{Fault, MIB, recovery};
 use orange_sessions::storage::available;
@@ -68,6 +70,7 @@ fn writing(snapshot: &Value, run: u64) -> bool {
     r["run"] == run && r["state"] == "recording" && r["duration_ms"].as_u64().unwrap_or(0) > 7350
 }
 fn links(snapshot: &Value) -> Vec<u64> {
+    observation::report(snapshot);
     let targets = snapshot["destinations"].as_array().unwrap();
     assert_eq!(targets.len(), 2);
     targets

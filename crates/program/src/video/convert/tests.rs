@@ -173,3 +173,72 @@ fn compare_native_frame_conversion() {
         );
     }
 }
+
+#[test]
+fn nv12_pairs_respect_independent_plane_pitches_and_offsets() {
+    for (w, h) in [
+        (2, 2),
+        (6, 4),
+        (18, 36),
+        (540, 960),
+        (960, 540),
+        (720, 1280),
+        (1280, 720),
+        (1080, 1920),
+        (1920, 1080),
+    ] {
+        let input = fixture(w, h);
+        let mut expected = vec![0; w * h * 3 / 2];
+        reference(&input, w, h, &mut expected);
+        let (yp, cp) = (w + 13, w + 23);
+        let mut y = vec![0xad; 5 + yp * h];
+        let mut c = vec![0x73; 9 + cp * h / 2];
+        for (i, src) in input.chunks_exact(8 * w).enumerate() {
+            let (upper, lower) = y[5 + i * 2 * yp..].split_at_mut(yp);
+            nv12_pair(
+                src,
+                &mut upper[..w],
+                &mut lower[..w],
+                &mut c[9 + i * cp..][..w],
+            )
+            .unwrap();
+        }
+        assert_eq!(&y[..5], &[0xad; 5]);
+        assert_eq!(&c[..9], &[0x73; 9]);
+        for (plane, stride, ref_rows, pad) in [
+            (&y[5..], yp, &expected[..w * h], 0xad),
+            (&c[9..], cp, &expected[w * h..], 0x73),
+        ] {
+            for (row, reference) in plane.chunks_exact(stride).zip(ref_rows.chunks_exact(w)) {
+                assert_eq!(&row[..w], reference);
+                assert!(row[w..].iter().all(|v| *v == pad));
+            }
+        }
+    }
+}
+
+#[test]
+fn nv12_pair_invalid_layout_is_atomic() {
+    for (input, first, second, uv) in [
+        (0, 0, 0, 0),
+        (24, 3, 3, 3),
+        (31, 4, 4, 4),
+        (32, 4, 2, 4),
+        (32, 4, 4, 2),
+        (32, 2, 4, 4),
+    ] {
+        let mut a = [13; 4];
+        let mut b = [14; 4];
+        let mut c = [15; 4];
+        assert!(
+            nv12_pair(
+                &[0; 32][..input],
+                &mut a[..first],
+                &mut b[..second],
+                &mut c[..uv]
+            )
+            .is_err()
+        );
+        assert_eq!((a, b, c), ([13; 4], [14; 4], [15; 4]));
+    }
+}

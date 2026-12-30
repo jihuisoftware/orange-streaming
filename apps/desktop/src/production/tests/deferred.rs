@@ -2,6 +2,8 @@
 //! Listeners stay passive until the corresponding operator confirmation.
 //! No external address, capture device or third-party player is required.
 use super::*;
+#[path = "../../../../../tools/test-support/encoder-observation.rs"]
+mod observation;
 mod reconnect;
 mod schedule;
 
@@ -406,6 +408,7 @@ fn record_then_select_routes_without_restarting_the_programme() {
     );
     onward.idle(1);
     let end = review_state(&main, 4, duration(&only) + 2500);
+    observation::report(&end);
     assert_eq!(end["session_id"], session);
     assert_eq!(end["recording"]["run"], local["recording"]["run"]);
     assert_eq!(end["recording"]["parts"], 1);
