@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Reusable prompter files and Pet Street tour (0.2.183 development preview)
+
+[Source d95acee](https://github.com/jihuisoftware/orange-streaming/commit/d95aceece5d9ec580eb5ebb90a29b93540633488) · [How to use the tour](prompter.md#present-the-pet-street-tour) · [Companion manuscript](../assets/templates/PetStreet.orange-prompt) · [Playback measurements](evidence/windows-0.2.183-prompter-files.json)
+
+- Save an explicit .orange-prompt file with text, reading settings and scene links, or exchange UTF-8 TXT. The desk reviews the incoming script and checks scene fingerprints again at confirmation. A mismatch allows text-only loading. Existing filenames are protected. Both formats contain readable text. Loading never starts playback or follows a live scene automatically.
+- The Pet Street tour followed all four confirmed scene visits. Both local RTMP receivers and the simultaneous recording each decoded 1,278 frames at 25 fps. The public cards appeared on schedule, the audio stayed silent and the private guide phrases were absent from the worker snapshots and diagnostic export. A separate two-scene check reloaded a saved file before switching the programme.
+- Windows passed 1,153 default Rust tests, ten additional packaged worker cases, 14 Node tests, formatting and strict Clippy. Both Apple targets passed cross-target Clippy. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52657147663) was pending when inspected. Native file dialogs, real platforms and Mac hardware remain unverified.
+- Run `target/portable-0.2.183-prompter-files/orange-streaming.exe` with the rest of its folder. The beta MSI remains at 0.2.182.
+
 ## 2026-12-30 · Presenter teleprompter (0.2.183 development preview)
 
 [Source 4fa6e6a](https://github.com/jihuisoftware/orange-streaming/commit/4fa6e6af9b9fb02af7669b6014faae5e33ef1726) · [Operator guide](prompter.md) · [Recorded and received frames](evidence/windows-0.2.183-prompter.json)

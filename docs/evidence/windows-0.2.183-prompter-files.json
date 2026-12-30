@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "version": "0.2.183",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "d95aceece5d9ec580eb5ebb90a29b93540633488",
+  "portable": "target/portable-0.2.183-prompter-files",
+  "build": "Reusable prompter files and Pet Street companion script development preview",
+  "sha256": {
+    "orange-media-worker.exe": "acc35cf9f9081325b3705bceb75bfd028b22c2bbc792bb8f1e361e252d3cfb9b",
+    "orange-avatar-worker.exe": "1b8ef5bf1080f02814b710bdd134e978229f960ff8ea932023764c3da8c0f0e6",
+    "orange-streaming.exe": "f99a819c82ad0102aba01eab8f88fa9e6c213cefa85e8a2fff94e33a8386d3fd",
+    "orange-team-server.exe": "92b050149b46ebd344359e91c74f4c6f4758708bf9f0e2185b3f32eaf688696e",
+    "portable.json": "1f2672b5f177f8572b92e9d5e00a716d77c276091d904aacc4b1d367ad01f3f8",
+    "studio.md": "ec5817265bc356da8d729dcc191edca1feaa26a0cc8352ddc66348e81134aa91"
+  },
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52657147663",
+  "scope": "Windows programme output with synthetic signals, the shipped static Pet Street room and local loopback only. No real platform, capture device, Pet Street app connection or native Mac acceptance. The file codec, background task cancellation and editor confirmation were exercised without automating native OS file picker dialogs.",
+  "method": "Prepared two layouts, exported the linked manuscript, cleared the reader, loaded the file through the review step and took a scene after first changing only preview. Checked two independent receivers and a simultaneous recording with FFmpeg. The Pet Street run installed the shipped room and read its companion file. At each confirmed playlist take the local reader had to show the matching paragraph and the output had to show the approved public card at the expected time. Verified the four private text samples were absent from snapshots and history exports. No narration was enabled. Separate desk tests covered confirmation and cancellation, text-only loading after scene edits, format errors, file collisions, stale results and manual navigation.",
+  "studio": {
+    "connections_kept": true,
+    "cut_48k": 92160,
+    "diagnostics_clean": true,
+    "file_round_trip": true,
+    "preview_held": true,
+    "recording": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "tall": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    },
+    "version": "0.2.183",
+    "wide": {
+      "after": 47,
+      "before": 48,
+      "max_channel_spread": 0,
+      "origin_ms": 0,
+      "peak_pcm": 0
+    }
+  },
+  "windows_room": {
+    "clean_export": true,
+    "connections_kept": true,
+    "cut_48k": 65280,
+    "recording": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    },
+    "script_copied": true,
+    "tall": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    },
+    "version": "0.2.183",
+    "wide": {
+      "after": 30,
+      "before": 34,
+      "origin_ms": 0
+    }
+  },
+  "pet_street": {
+    "applied_48k": [
+      84480,
+      650880,
+      1313280,
+      1975680
+    ],
+    "audio": {
+      "landscape": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2454528
+      },
+      "portrait": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2454528
+      },
+      "recording": {
+        "before_and_during_peak": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            0
+          ]
+        ],
+        "samples": 2454528
+      }
+    },
+    "confirmation_required": true,
+    "due_48k": [
+      132480,
+      698880,
+      1361280,
+      2023680
+    ],
+    "events": [
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 计时结束 · 50160 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 显示 · 42160 ms",
+      "轮播 #1 · 第 1 轮 · 第 4 项 · 已安排 · 41160 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 计时结束 · 38360 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 显示 · 28360 ms",
+      "轮播 #1 · 第 1 轮 · 第 3 项 · 已安排 · 27360 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 计时结束 · 24560 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 显示 · 14560 ms",
+      "轮播 #1 · 第 1 轮 · 第 2 项 · 已安排 · 13560 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 计时结束 · 10760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 显示 · 2760 ms",
+      "轮播 #1 · 第 1 轮 · 第 1 项 · 已安排 · 1760 ms"
+    ],
+    "fps": 25,
+    "guide_sections": 4,
+    "local": {
+      "before_during_after": [
+        [
+          38,
+          528,
+          41
+        ],
+        [
+          2,
+          520,
+          8
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1278,
+      "origin_48k": 0,
+      "portrait": false
+    },
+    "lost": 0,
+    "os": "windows",
+    "recording_continued": true,
+    "retries": 0,
+    "room": 2,
+    "spoken": false,
+    "stale_dismiss_rejected": true,
+    "tall": {
+      "before_during_after": [
+        [
+          5,
+          290,
+          3
+        ],
+        [
+          0,
+          285,
+          0
+        ],
+        [
+          0,
+          297,
+          0
+        ],
+        [
+          0,
+          289,
+          0
+        ]
+      ],
+      "frames": 1278,
+      "origin_48k": 0,
+      "portrait": true
+    },
+    "text_redacted": true,
+    "version": "0.2.183",
+    "wide": {
+      "before_during_after": [
+        [
+          38,
+          528,
+          41
+        ],
+        [
+          2,
+          520,
+          8
+        ],
+        [
+          0,
+          528,
+          0
+        ],
+        [
+          0,
+          528,
+          0
+        ]
+      ],
+      "frames": 1278,
+      "origin_48k": 0,
+      "portrait": false
+    }
+  },
+  "poll_rehearsal": {
+    "aggregate": {
+      "choices": 4,
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "inputs": 0
+    },
+    "applied_48k": 94080,
+    "destinations": 0,
+    "early_finish": true,
+    "one_recording": true,
+    "operator_buttons": 14,
+    "os": "windows",
+    "preview_after_vote": 2,
+    "programme_after_operator_take": 2,
+    "programme_after_vote": 1,
+    "real_chat": false,
+    "review_before_both_cards": true,
+    "starts_48k": [
+      69120,
+      109440
+    ],
+    "template": "PetStreet.orange-room",
+    "version": "0.2.183"
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1153,
+      "failed": 0,
+      "ignored": 388,
+      "threads": 2
+    },
+    "additional": 10,
+    "worker_groups": [
+      {
+        "cases": [
+          "prompter_tracks_only_live_takes_and_never_enters_the_programme"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "windows_room_prompt_reads_a_local_copy_and_waits_for_the_take"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "shipped_pet_street_room_times_four_cards_after_confirmed_takes"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "studio_recall_stays_in_preview_until_explicit_return",
+          "live_scene_overview_changes_only_the_preview_until_an_explicit_take"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "rehearse_a_poll_without_destinations_and_end_it_early"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "zoom_tour_executes_all_four_corner_moves_after_confirmation"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "manual_and_moderated_cards_share_the_programme_clock",
+          "muting_a_viewer_retires_exactly_their_live_comment_card",
+          "rehearsal_card_records_only_after_review_and_dies_on_pause"
+        ],
+        "passed": 3
+      }
+    ],
+    "node": 14,
+    "documentation_paths": 491,
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "recording_only": {
+      "passed": true,
+      "duration_ms": 10069,
+      "mean_fps": 25.029070612565885,
+      "pairs": 9
+    }
+  }
+}
