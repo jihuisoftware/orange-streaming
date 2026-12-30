@@ -2,6 +2,10 @@
 
 本文描述场景与采集的开发目标。Windows 0.2.0 内测版已接入窗口及显示器画面、静态图文、测试信号与本地录像。0.2.1 增加摄像头和三路节目混音，实机验收仍在进行。0.2.2 接入本地视频、音乐和独立播放控制。0.2.3 增加 2D、GLB、VRM 透明角色图层，已用本地录像核对插播、打断和切场。多画幅真人交接、设备恢复与长播仍待实测。逐项实测结果见[开发进度](progress.md)。
 
+## Private presenter notes
+
+[Link sections of a local script](prompter.md) to saved scenes for a human presenter. The reader follows confirmed programme visits, including returns to the same shot. Changing the draft preview or preparing a take leaves the current section unchanged.
+
 ## 第一场演示直播
 
 0.2.4 增加角色语音与素材独立调音。节目麦克风和角色语音可触发素材音量自动降低。系统声音单独控制，默认不采集。麦克风的自动压低触发逻辑目前仅用模拟输入验证。

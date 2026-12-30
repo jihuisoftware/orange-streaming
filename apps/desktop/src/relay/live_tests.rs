@@ -2,6 +2,7 @@
 use super::{Action, Canvas, Manager, Snapshot};
 mod mix_memory;
 mod placement;
+mod prompter;
 mod reconnect;
 use crate::production::tests::path;
 use eframe::egui::{self, Event, PointerButton};

@@ -166,6 +166,9 @@ impl Draft {
             rundown: &self.plan.sheet,
         })
     }
+    pub(super) fn prompt_source(&self) -> Option<(&str, &Rundown)> {
+        (!self.damaged && !self.dirty).then_some((&self.plan.opening, &self.plan.sheet))
+    }
     pub(super) fn studio_materials(&self) -> &[orange_program::materials::Card] {
         if self.damaged || self.dirty {
             &[]

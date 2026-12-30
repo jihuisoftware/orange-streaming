@@ -245,6 +245,18 @@ struct Snapshot {
     source_error: Option<String>,
     destinations: Vec<Output>,
 }
+impl Snapshot {
+    fn prompt_feed(&self) -> crate::production::prompter::Feed<'_> {
+        crate::production::prompter::Feed::read(
+            self.session_id.as_deref(),
+            &self.scene,
+            self.mode == "scene"
+                && self.source == "publishing"
+                && self.received.elapsed() <= Duration::from_secs(3)
+                && self.standby.and_then(standby::Status::clock_gate).is_some(),
+        )
+    }
+}
 #[derive(Deserialize)]
 struct Picture {
     #[serde(default)]
@@ -730,6 +742,7 @@ type Job = (Action, Option<(String, u64)>);
 
 pub struct Relay {
     planner: crate::production::capacity::Planner,
+    prompter: crate::production::prompter::Panel,
     timer: crate::production::end_timer::Panel,
     media_desk: crate::production::media_desk::Panel,
     layer_mix: crate::production::scene_levels::Panel,
@@ -801,6 +814,7 @@ impl Relay {
         self.playlist.list.revert();
     }
     pub fn cancel_input(&mut self) {
+        self.prompter.dismiss();
         self.switching.leave();
         self.card_deck.cancel_review();
         self.playlist.list.clear_review();
@@ -858,6 +872,7 @@ impl Relay {
         Self {
             preflight: Default::default(),
             planner: Default::default(),
+            prompter: Default::default(),
             timer: Default::default(),
             media_desk: crate::production::media_desk::Panel::expanded(),
             layer_mix: Default::default(),
@@ -1050,7 +1065,23 @@ impl Relay {
         } else {
             interval
         });
-        ui.heading("直播中控");
+        ui.horizontal_wrapped(|ui| {
+            ui.heading("直播中控");
+            self.prompter.button(ui);
+        });
+        let feed = self.snapshot.as_ref().filter(|_| !self.closing).map_or(
+            crate::production::prompter::Feed::Waiting,
+            Snapshot::prompt_feed,
+        );
+        self.prompter.show(
+            ui.ctx(),
+            room.id,
+            self.scenes
+                .as_ref()
+                .map_or(&[][..], scenes::Editor::saved_layouts),
+            Some((&room.opening, &room.rundown)),
+            feed,
+        );
         ui.add_space(8.0);
         if self.closing {
             ui.label("正在结束本场并等待场次记录收尾…");

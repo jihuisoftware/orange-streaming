@@ -21,6 +21,7 @@ pub(crate) mod mix_memory;
 pub(crate) mod monitor;
 pub(crate) mod playlist;
 pub(crate) mod preload;
+pub(crate) mod prompter;
 mod publication;
 pub(crate) mod record_keep;
 mod record_live;
@@ -145,6 +146,7 @@ pub(crate) struct Panel {
     saved_targets: saved_targets::Local,
     review: Option<Review>,
     planner: capacity::Planner,
+    prompter: prompter::Panel,
     timer: end_timer::Panel,
     record_timer: end_timer::Panel,
     media_desk: media_desk::Panel,
@@ -312,6 +314,7 @@ impl Panel {
             active: None,
             review: None,
             planner: Default::default(),
+            prompter: Default::default(),
             timer: Default::default(),
             record_timer: Default::default(),
             media_desk: Default::default(),
@@ -350,6 +353,7 @@ impl Panel {
     }
     pub fn bind_room(&mut self, id: i64, path: &std::path::Path) {
         self.planner = Default::default();
+        self.prompter = Default::default();
         self.timer = Default::default();
         self.record_timer = Default::default();
         self.room_id = id;
@@ -569,6 +573,7 @@ impl Panel {
             }
         }
         ui.toggle_value(&mut self.open, "录制与推流");
+        self.prompter.button(ui);
         if self.unsaved_cards() {
             ui.weak("卡组未保存");
         }
@@ -762,6 +767,17 @@ impl Panel {
             self.chat.tick(&status.snapshot, run);
             self.chat.status_summary(ui);
         }
+        let prompt_feed = state
+            .as_ref()
+            .filter(|_| self.active.as_ref().is_some_and(|run| !run.stopping()))
+            .map_or(prompter::Feed::Waiting, prompter::Feed::studio);
+        self.prompter.show(
+            ui.ctx(),
+            self.room_id,
+            editor.saved_layouts(),
+            self.host.prompt_source(),
+            prompt_feed,
+        );
         editor.live_output(self.busy());
         if !self.busy() && !self.external && self.host.visible {
             let mut visible = true;

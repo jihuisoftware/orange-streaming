@@ -127,6 +127,9 @@ impl Editor {
             self.preview.as_ref()?.pixels.as_chunks::<4>().0,
         ))
     }
+    pub(crate) fn saved_layouts(&self) -> &[Scene] {
+        &self.saved.scenes
+    }
     pub fn saved_scenes(&self) -> Vec<Scene> {
         self.saved.scenes.clone()
     }
