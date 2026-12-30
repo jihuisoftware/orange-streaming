@@ -295,13 +295,19 @@ fn selected_window_resize_hide_restore_close_and_record() {
 #[test]
 #[ignore = "dedicated non-activating colour window, Windows Graphics Capture, two local FFmpeg receivers"]
 fn protected_window_mutes_both_canvases_and_holds_until_manual_return() {
-    protected_loss(false);
+    protected_loss(false, false);
 }
 #[test]
 #[ignore = "dedicated test window, silent backup clip and two local receivers"]
 fn protected_window_uses_silent_loop_until_manual_return() {
-    protected_loss(true);
+    protected_loss(true, false);
 }
+#[test]
+#[ignore = "dedicated non-activating test window, packaged worker and loopback RTMP"]
+fn capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames() {
+    protected_loss(false, true);
+}
+
 fn quality_events(report: &str) -> Vec<Value> {
     assert!(!report.contains(CLASS));
     let series = report
@@ -342,7 +348,7 @@ fn quality_events(report: &str) -> Vec<Value> {
     }
     series
 }
-fn protected_loss(custom: bool) {
+fn protected_loss(custom: bool, size_lock: bool) {
     use super::{
         profiles::{ID, config, finish, wait, worker},
         standby::{check_cover, evidence, switch},
@@ -371,6 +377,27 @@ fn protected_loss(custom: bool) {
         .unwrap();
     // Only the portrait programme needs this window. Losing it must also protect landscape.
     scene.layers[1].landscape.visible = false;
+    let mut preview = orange_capture::Inputs::default();
+    let mut reviewed = [0; 2];
+    let mut resized = [0; 2];
+    if size_lock {
+        // The OS can scale the requested window dimensions. Lock the exact
+        // delivered frame from the shared preview, as the desk does.
+        let scope = orange_capture::Scope::new(CONTROL_KEY, worker());
+        preview.sync_in(scene.bindings(), Some(&scope));
+        preview.wait_ready(Duration::from_secs(5)).unwrap();
+        let frame = preview.sample();
+        let (w, h) = frame.frames[&2].dimensions();
+        reviewed = [w, h];
+        scene.layers[1].capture_size = Some(reviewed);
+        scene.layers[1].video_delay_ms = 200;
+        scene.layers[1].masks.push(Rect {
+            x: 350,
+            y: 350,
+            w: 300,
+            h: 300,
+        });
+    }
     let spec = Profile {
         resolution: Resolution::P540,
         rate: Rate::Fps30,
@@ -426,6 +453,30 @@ fn protected_loss(custom: bool) {
     });
     assert_eq!(live["scene"]["capture_sources"][0]["standby_on_loss"], true);
     assert_eq!(live["standby"]["active"], false);
+    if size_lock {
+        assert_eq!(
+            live["scene"]["capture_sources"][0]["capture_size"],
+            json!(reviewed)
+        );
+        assert_eq!(
+            live["scene"]["capture_instances"]["2"],
+            preview.sample().instances[&2]
+        );
+        let mut wrong = scene.clone();
+        wrong.id = 8;
+        wrong.layers[1].capture_size = Some([reviewed[0] + 1, reviewed[1]]);
+        let rejected = admin(
+            &addr,
+            json!({"command":"take_scene","session_id":ID,"expected":0,"scene":wrong,"captures":wrong.bindings()}),
+        );
+        assert!(
+            rejected["error"].is_string() && rejected["accepted"].is_null(),
+            "{rejected}"
+        );
+        let unchanged = admin(&addr, json!({"command":"snapshot"}));
+        assert_eq!(unchanged["scene"]["version"], 0);
+        assert_eq!(unchanged["standby"]["active"], false);
+    }
     let (_, mut feed) = super::listening::subscribe(&addr, CONTROL_KEY, ID);
     use orange_program::monitor_feed::Block;
     for _ in 0..34 {
@@ -438,11 +489,18 @@ fn protected_loss(custom: bool) {
         );
     }
     let hide = Instant::now();
-    window.change(2);
+    window.change(if size_lock { 1 } else { 2 });
     let on = wait(&addr, |s| {
-        s["standby"]["active"] == true && s["standby"]["pending"] == false
+        s["standby"]["active"] == true
+            && s["standby"]["pending"] == false
+            && (!size_lock || s["scene"]["capture_health"][0]["problem"] == "size_mismatch")
     });
     let hide_ms = hide.elapsed().as_millis();
+    if size_lock {
+        let (w, h) = preview.sample().frames[&2].dimensions();
+        resized = [w, h];
+        assert_ne!(resized, reviewed);
+    }
     assert_eq!(on["standby"]["custom_backup"], custom);
     assert_eq!(on["standby"]["backup_missing"], false);
     let start = on["standby"]["sample_48k"].as_u64().unwrap();
@@ -451,7 +509,16 @@ fn protected_loss(custom: bool) {
     assert_eq!(on["standby"]["trigger"], loss);
     assert!(on["scene"]["capture_issues"]["2"].is_string());
     assert_eq!(on["scene"]["capture_health"][0]["available"], false);
-    assert_eq!(on["scene"]["capture_health"][0]["problem"], "hidden");
+    if size_lock {
+        assert_eq!(on["scene"]["capture_health"][0]["problem"], "size_mismatch");
+        assert_eq!(
+            on["scene"]["capture_issues"]["2"],
+            orange_program::scene::capture::SIZE_CHANGED
+        );
+        assert!(on["scene"]["capture_delays"]["2"].is_null());
+    } else {
+        assert_eq!(on["scene"]["capture_health"][0]["problem"], "hidden");
+    }
     assert!(!on.to_string().contains(CLASS));
     let restore = json!({"command":"set_standby","expected":1,"session_id":ID,"active":false,"scene_version":0});
     assert_eq!(
@@ -473,7 +540,7 @@ fn protected_loss(custom: bool) {
     }
     assert!(silence >= 18);
     drop(feed);
-    window.change(3);
+    window.change(if size_lock { 4 } else { 3 });
     let resumed = wait(&addr, |s| {
         s["standby"]["blocked_by"].is_null() && s["scene"]["capture_issues"]["2"].is_null()
     });
@@ -508,7 +575,13 @@ fn protected_loss(custom: bool) {
         s["recording"]["duration_ms"].as_u64().unwrap_or_default() * 48 > end + 60000
     });
     let file = finish(&mut process, &addr, root, &spec);
-    let out = evidence(if custom { "loop" } else { "window" });
+    let out = evidence(if size_lock {
+        "size-lock"
+    } else if custom {
+        "loop"
+    } else {
+        "window"
+    });
     let mut result = json!({"on":on["standby"],"after_window_returns":resumed["standby"],"off":off["standby"],"hide_to_observation_ms":hide_ms,"silent_monitor_blocks":silence});
     for (i, sink) in sinks.iter_mut().enumerate() {
         wait_exit(sink);
@@ -520,6 +593,37 @@ fn protected_loss(custom: bool) {
         }
     }
     result["recording"] = check(&file, end - start);
+    if size_lock {
+        for (path, key) in [(&file, "recording"), (&root.join("net1.flv"), "portrait")] {
+            let raw = decode(
+                path,
+                &[
+                    "-an",
+                    "-vf",
+                    "scale=16:16:flags=area",
+                    "-pix_fmt",
+                    "rgb24",
+                    "-f",
+                    "rawvideo",
+                ],
+            );
+            let frames = raw.as_chunks::<768>().0;
+            let first = result[key]["start_frame"].as_u64().unwrap() as usize;
+            assert!(
+                frames[..first]
+                    .iter()
+                    .all(|p| p[408..411].iter().all(|v| *v < 40))
+            );
+        }
+        result["size_guard"] = json!({"expected":reviewed,"resized":resized,"problem":on["scene"]["capture_health"][0]["problem"]});
+        eprintln!(
+            "Size guard evidence {}",
+            json!({"expected":reviewed,"resized":resized,"mismatch_rejected":true,
+            "manual_return_required":true,"mask_checked":true,"delay_ms":200,"silent_monitor_blocks":silence,
+            "landscape":result["landscape"],"portrait":result["portrait"],"recording":result["recording"],
+            "cover_sample":start,"return_sample":end,"observation_ms":hide_ms})
+        );
+    }
     let mut diag = vec![];
     orange_sessions::export(&data, 1, ID, &mut diag).unwrap();
     let diag = String::from_utf8(diag).unwrap();

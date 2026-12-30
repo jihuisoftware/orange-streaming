@@ -516,6 +516,10 @@ Windows 工作台和媒体进程使用同一个房间内的视频来源时，由
 - 备用解码器报错时使用内置暂停画面。解码队列未能交付新块时，最多保留约 500 ms 的上一帧，按累计遮挡的节目时间计算。持续出块的静止视频不受影响。读取永久失败需要操作员重新选择可用副本。此检测不包括播放器已有的预读数据。
 - [设置方法](../packaging/windows/studio.md#自定义静音备用场景) · [接收端验证](studio-output.md#备用场景验证)
 
+## Locking the source dimensions
+
+[Lock a reviewed capture](native-capture.md#lock-the-reviewed-capture-size) before taking a scene. The optional layer field stores width and height in capture pixels and requires loss protection. The screen layout, media dimensions and programme resolution remain independent. A changed source cannot reuse delayed pixels to appear healthy. Scene and layout transfers preserve the numbers and require fresh device binding.
+
 ## 0.2.13 指定采集来源中断保护
 
 场景内的摄像头、窗口、显示器图层可单独勾选「来源中断时整场切备用并静音」。默认值为关闭，沿用只替换缺失图层的行为。只有开启保护才在场景清单写入 `standby_on_loss`，原有场景无需迁移。该字段可随场景包移交，原生句柄、设备标识和进程信息仍不随包传输。已开启的场景包需要 0.2.13 或更新版本。

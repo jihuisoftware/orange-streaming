@@ -224,6 +224,8 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.122** · [On-air timer controls](live-timers.md) let an operator pause a single clock, review a new reading or restart an unlinked clock. A countdown linked to an automatic take or playlist uses the same frame deadline for the display and the action. Physical acceptance remains open.
 
+**Development preview** · [Capture size locks](native-capture.md#lock-the-reviewed-capture-size) protect reviewed crops and masks. The worker checks the incoming picture on admission and before per-layer delay. A changed size can trigger silent standby even when a healthy device is still delivering new frames.
+
 **0.2.123** · [Source masks](source-masks.md) cover selected regions in preview, recording and native composition. They travel with a layer and follow crop, rotation, motion and canvas changes. They do not change original assets. Verification on physical sources remains open.
 
 **0.2.124** · [Asset-free layouts](asset-free-layouts.md) let creators exchange one or more scene designs without the original media, copy, asset identities or device bindings. The recipient chooses local replacements and checks both layouts before taking the new scenes live. Native Mac migration remains unverified.

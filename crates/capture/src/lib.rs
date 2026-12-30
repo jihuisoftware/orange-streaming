@@ -269,6 +269,29 @@ impl Inputs {
             })
             .collect();
     }
+    /// The desk must never approve a previous binding's last frame.
+    pub fn bound_to(&self, id: u32, target: &Target) -> bool {
+        self.slots
+            .get(&id)
+            .is_some_and(|(bound, _)| bound == target)
+    }
+    pub fn sample_for(&self, scene: &orange_program::scene::Scene) -> Snapshot {
+        let mut snapshot = self.sample();
+        scene.enforce_capture_sizes(&mut snapshot.frames, &mut snapshot.issues);
+        snapshot
+    }
+    pub fn check_sizes(&self, scene: &orange_program::scene::Scene) -> Result<(), &'static str> {
+        if scene
+            .layers
+            .iter()
+            .any(|l| l.capture_size.is_some() && l.needs_capture())
+            && let Some(error) = self.sample_for(scene).issues.values().next()
+        {
+            return Err(*error);
+        }
+        Ok(())
+    }
+
     pub fn sample(&self) -> Snapshot {
         let mut result = Snapshot::default();
         let mut seen = HashMap::new();
@@ -440,5 +463,63 @@ mod tests {
         }
         other.lock().unwrap().heartbeat = Some(Instant::now());
         assert_eq!(inputs.sample().frames[&3].width(), 25);
+    }
+
+    #[test]
+    fn capture_size_rejects_a_live_resize_on_a_healthy_producer_and_clears_on_return() {
+        use orange_program::scene::{
+            Input, Scene,
+            capture::{SIZE_CHANGED, health::Problem},
+        };
+        let target = Target::Display {
+            handle: 7,
+            device: "private".into(),
+        };
+        let src = Source::default();
+        let inputs = Inputs {
+            scope: None,
+            slots: BTreeMap::from([(1, (target.clone(), src.clone()))]),
+        };
+        assert!(inputs.bound_to(1, &target));
+        assert!(!inputs.bound_to(
+            1,
+            &Target::Display {
+                handle: 8,
+                device: "private".into()
+            }
+        ));
+        let mut scene = Scene::new(3, "test".into());
+        scene
+            .add(Input::Capture {
+                source: Kind::Display,
+                standby_on_loss: true,
+                stretch: true,
+                target: Some(target),
+            })
+            .unwrap();
+        scene.layers[0].capture_size = Some([64, 32]);
+        let mut tracker = quality::Tracker::default();
+        for w in [64, 66, 66, 64] {
+            *src.lock().unwrap() = Latest {
+                instance: Some(42),
+                heartbeat: Some(Instant::now()),
+                frame: Some(Arc::new(RgbaImage::new(w, 32))),
+                ..Default::default()
+            };
+            assert_eq!(
+                inputs.check_sizes(&scene),
+                if w == 64 { Ok(()) } else { Err(SIZE_CHANGED) }
+            );
+            let snap = inputs.sample_for(&scene);
+            assert_eq!(snap.frames.contains_key(&1), w == 64);
+            assert_eq!(inputs.sample().frames[&1].width(), w);
+            tracker.sample(&scene, &snap);
+            let r = tracker.readings().next().unwrap();
+            assert_eq!(r.available, w == 64);
+            assert_eq!(r.problem, (w != 64).then_some(Problem::SizeMismatch));
+        }
+        let reading = tracker.readings().next().unwrap();
+        assert_eq!((reading.interruptions, reading.recoveries), (1, 1));
+        assert_eq!(reading.producer_changes, 0);
     }
 }

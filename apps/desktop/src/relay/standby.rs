@@ -216,10 +216,12 @@ impl Panel {
         if let Some(loss) = state.blocked_by {
             ui.colored_label(
                 ui.visuals().error_fg_color,
-                format!(
-                    "{} 暂无画面。请等待来源恢复、重新绑定并切场，或切到可用的场景。",
-                    loss.description()
-                ),
+                super::scenes::size_warning(&s.scene, loss).unwrap_or_else(|| {
+                    format!(
+                        "{} 暂无画面。请等待来源恢复、重新绑定并切场，或切到可用的场景。",
+                        loss.description()
+                    )
+                }),
             );
         } else if let Some(loss) = state.trigger {
             ui.label(format!(

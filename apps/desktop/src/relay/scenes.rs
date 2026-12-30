@@ -9,9 +9,9 @@ use orange_program::{
 use std::time::{Duration, Instant};
 mod audition;
 mod capture;
-pub(crate) use capture::on_air_health;
 #[cfg(windows)]
 pub(super) use capture::timing_status;
+pub(crate) use capture::{on_air_health, size_warning};
 mod board;
 #[cfg(test)]
 pub(crate) use board::tests::press as choose_in_editor;
@@ -985,7 +985,7 @@ impl Editor {
                     return;
                 }
                 self.capture
-                    .controls(ui, (scene.id, layer.id), &mut layer.input);
+                    .controls(ui, (scene.id, layer.id), layer);
                 if matches!(layer.input,Input::Capture{..}){
                     ui.horizontal_wrapped(|ui|{
                         ui.label("画面延迟");

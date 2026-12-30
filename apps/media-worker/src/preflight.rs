@@ -222,6 +222,11 @@ pub fn inspect(raw: &str) -> Report {
             r.add("采集", Failed, "采集图层没有对应来源，请重新选择");
             return r;
         }
+        for layer in scene.layers.iter().filter(|l| l.needs_capture()) {
+            if let Some([w, h]) = layer.capture_size {
+                r.add("采集尺寸锁定",Warning,format!("图层 #{} 要求 {w} × {h}。启动和每帧按实际采集尺寸核对，请先检查预览和遮挡。",layer.id));
+            }
+        }
         if scene.guards_capture() {
             r.add(
                 "来源中断保护",

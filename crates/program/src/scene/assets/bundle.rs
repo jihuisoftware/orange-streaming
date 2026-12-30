@@ -315,6 +315,7 @@ mod tests {
             })
             .unwrap();
         scene.layers[0].landscape.bounds.w = 650;
+        scene.layers[0].capture_size = Some([1280, 720]);
         let path = dir.path().join("capture.orange-scene");
         store.export_scene(&scene, &path).unwrap();
         let bytes = fs::read(&path).unwrap();
@@ -322,6 +323,7 @@ mod tests {
         assert!(!text.contains("monitor-private") && !text.contains("987654321"));
         let mut restored = store.import_scene(&path).unwrap();
         assert_eq!(restored.layers[0].landscape.bounds.w, 650);
+        assert_eq!(restored.layers[0].capture_size, Some([1280, 720]));
         assert!(matches!(
             restored.layers[0].input,
             Input::Capture {

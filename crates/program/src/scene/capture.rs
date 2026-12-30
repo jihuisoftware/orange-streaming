@@ -103,6 +103,7 @@ impl Target {
         }
     }
 }
+pub const SIZE_CHANGED: &str = "采集尺寸与已锁定的尺寸不符，请恢复原尺寸或重新核对画面";
 pub type Bindings = BTreeMap<u32, Target>;
 pub type Frames = BTreeMap<u32, Arc<image::RgbaImage>>;
 
@@ -124,6 +125,34 @@ impl Loss {
     }
 }
 impl Scene {
+    /// Remove a mismatched picture before it can enter any delay queue.
+    /// Duplicate layers may request different widths for one camera. Compare
+    /// each lock to its own feed, then suppress all peers of a failed lock.
+    pub fn enforce_capture_sizes(
+        &self,
+        frames: &mut Frames,
+        issues: &mut BTreeMap<u32, &'static str>,
+    ) {
+        for l in &self.layers {
+            let Some([w, h]) = l.capture_size else {
+                continue;
+            };
+            if !l.needs_capture()
+                || !frames
+                    .get(&l.id)
+                    .is_some_and(|image| image.dimensions() != (w, h))
+            {
+                continue;
+            }
+            for peer in &self.layers {
+                if (l.id == peer.id || l.shares_capture(peer)) && frames.remove(&peer.id).is_some()
+                {
+                    issues.insert(peer.id, SIZE_CHANGED);
+                }
+            }
+        }
+    }
+
     pub fn capture_guard(
         &self,
         canvases: &[crate::canvas::Canvas],
@@ -138,11 +167,27 @@ impl Scene {
             else {
                 return None;
             };
-            if frames.contains_key(&l.id)
-                || !canvases.iter().any(|&c| {
-                    let layout = l.layout(c);
+            if frames
+                .get(&l.id)
+                .is_some_and(|f| l.capture_size.is_none_or(|[w, h]| f.dimensions() == (w, h)))
+            {
+                return None;
+            }
+            let visible = |layer: &super::Layer| {
+                canvases.iter().any(|&c| {
+                    let layout = layer.layout(c);
                     layout.visible && layout.opacity != 0
                 })
+            };
+            // A locked portrait layer can protect another occurrence of
+            // the same input even when only landscape is being sent.
+            if !(visible(l)
+                || (l.capture_size.is_some()
+                    && l.needs_capture()
+                    && self
+                        .layers
+                        .iter()
+                        .any(|p| visible(p) && l.shares_capture(p))))
             {
                 return None;
             }
@@ -205,6 +250,28 @@ impl Scene {
     }
 }
 impl super::Layer {
+    pub(super) fn validate_capture_size(&self) -> Result<(), &'static str> {
+        if let Some([w, h]) = self.capture_size
+            && (!matches!(
+                self.input,
+                Input::Capture {
+                    standby_on_loss: true,
+                    ..
+                }
+            ) || !(1..=8192).contains(&w)
+                || !(1..=8192).contains(&h)
+                || w * h > 36_000_000)
+        {
+            return Err("锁定尺寸仅适用于启用中断保护的采集图层，请重新核对尺寸");
+        }
+        Ok(())
+    }
+
+    fn shares_capture(&self, other: &Self) -> bool {
+        matches!((&self.input,&other.input),
+            (Input::Capture{target:Some(a),..},Input::Capture{target:Some(b),..}) if a.same_source(b))
+    }
+
     pub fn needs_capture(&self) -> bool {
         matches!(self.input, Input::Capture { .. })
             && [self.landscape, self.portrait]
@@ -397,5 +464,131 @@ mod mac_identity_tests {
         };
         assert!(id("first", 25).same_source(&id("first", 30)));
         assert!(!id("first", 25).same_source(&id("other", 25)));
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+    use crate::canvas::Canvas::{Landscape, Portrait};
+    use image::RgbaImage;
+
+    fn camera(group: &str, max_width: u16) -> Input {
+        Input::Capture {
+            source: Kind::Camera,
+            stretch: false,
+            standby_on_loss: true,
+            target: Some(Target::Camera {
+                group: group.into(),
+                stream: "primary".into(),
+                max_width,
+                fps: 25,
+            }),
+        }
+    }
+
+    #[test]
+    fn capture_size_is_opt_in_serializable_and_requires_standby() {
+        let mut scene = Scene::new(9, "test".into());
+        scene.add(camera("private-device", 1280)).unwrap();
+        assert!(
+            !serde_json::to_string(&scene)
+                .unwrap()
+                .contains("capture_size")
+        );
+        for size in [
+            [0, 20],
+            [400, 0],
+            [8193, 20],
+            [8000, 8000],
+            [u32::MAX, u32::MAX],
+        ] {
+            scene.layers[0].capture_size = Some(size);
+            assert!(scene.validate().is_err());
+        }
+        scene.layers[0].capture_size = Some([1280, 720]);
+        scene.validate().unwrap();
+        let raw = serde_json::to_string(&scene).unwrap();
+        assert!(!raw.contains("private-device"));
+        let mut saved: Scene = serde_json::from_str(&raw).unwrap();
+        assert!(saved.bindings().is_empty());
+        assert_eq!(saved.layers[0].capture_size, Some([1280, 720]));
+        saved.bind(scene.bindings()).unwrap();
+        assert_eq!(scene, saved);
+        if let Input::Capture {
+            standby_on_loss, ..
+        } = &mut saved.layers[0].input
+        {
+            *standby_on_loss = false;
+        }
+        assert!(saved.validate().is_err());
+        saved.layers[0].input = Input::Solid { rgb: [0; 3] };
+        assert!(saved.validate().is_err());
+    }
+
+    #[test]
+    fn capture_size_blocks_peer_views_before_delay_without_crossing_device_identity() {
+        let mut scene = Scene::new(3, "test".into());
+        scene.add(camera("same", 640)).unwrap();
+        scene.add(camera("same", 1280)).unwrap();
+        scene.add(camera("other", 640)).unwrap();
+        scene.layers[0].capture_size = Some([16, 8]);
+        scene.layers[0].landscape.visible = false;
+        scene.layers[0].video_delay_ms = 400;
+        scene.layers[1].video_delay_ms = 400;
+        if let Input::Capture {
+            standby_on_loss, ..
+        } = &mut scene.layers[1].input
+        {
+            *standby_on_loss = false;
+        }
+        scene.validate().unwrap();
+        let frames = |h| {
+            Frames::from([
+                (1, Arc::new(RgbaImage::new(16, h))),
+                (2, Arc::new(RgbaImage::new(32, 16))),
+                (3, Arc::new(RgbaImage::new(16, 9))),
+            ])
+        };
+        let mut initial = frames(8);
+        let mut issues = BTreeMap::new();
+        scene.enforce_capture_sizes(&mut initial, &mut issues);
+        assert!(issues.is_empty() && initial.len() == 3);
+        let mut history = crate::scene::timing::History::default();
+        history.apply(
+            &scene,
+            0,
+            crate::video::Rate::Fps25,
+            &mut initial,
+            &BTreeMap::new(),
+        );
+        let mut changed = frames(9);
+        for canvas in [Landscape, Portrait] {
+            assert_eq!(scene.capture_guard(&[canvas], &changed).unwrap().layer, 1);
+        }
+        scene.enforce_capture_sizes(&mut changed, &mut issues);
+        assert_eq!(
+            issues,
+            BTreeMap::from([(1, SIZE_CHANGED), (2, SIZE_CHANGED)])
+        );
+        history.apply(
+            &scene,
+            1920,
+            crate::video::Rate::Fps25,
+            &mut changed,
+            &BTreeMap::new(),
+        );
+        assert_eq!(changed.keys().copied().collect::<Vec<_>>(), [3]);
+        assert!(history.status.is_empty());
+        assert_eq!(
+            scene.capture_guard(&[Landscape], &changed).unwrap().layer,
+            1
+        );
+        assert!(scene.capture_guard(&[Portrait], &frames(8)).is_none());
+        scene.layers[0].portrait.visible = false;
+        let mut hidden = frames(9);
+        scene.enforce_capture_sizes(&mut hidden, &mut BTreeMap::new());
+        assert_eq!(hidden.len(), 3);
+        assert!(scene.capture_guard(&[Landscape], &hidden).is_none());
     }
 }

@@ -56,7 +56,7 @@ function validate(events){
         const r=e.reading;
         assert.equal(r.kind,"window");
         assert.equal(typeof r.available,"boolean");
-        assert.ok([null,"waiting","hidden","resizing","timeout","reconnecting","closed","permission","unavailable"].includes(r.problem));
+        assert.ok([null,"waiting","hidden","resizing","size_mismatch","timeout","reconnecting","closed","permission","unavailable"].includes(r.problem));
         assert.equal(r.problem===null,r.available);
         for(const k of fields)assert.ok(Number.isSafeInteger(r[k])&&r[k]>=0,k);
         assert.ok(r.updates<=r.available_polls && r.available_polls<=r.polls);
@@ -92,7 +92,19 @@ function standby(mode){
     assert.deepEqual(events,report.capture_health);
     const rows=validate(events);
     assert.equal(rows.length,1);
-    assert.ok(events.some(e=>e.change==="interrupted"&&e.reading.problem==="hidden"));
+    if(mode==="size-lock"){
+        const lock=report.size_guard;
+        for(const pair of [lock.expected,lock.resized]){
+            assert.ok(Array.isArray(pair)&&pair.length===2&&pair.every(v=>Number.isInteger(v)&&v>=1&&v<=8192));
+        }
+        assert.notDeepEqual(lock.expected,lock.resized);
+        assert.equal(lock.problem,"size_mismatch");
+        assert.ok(events.some(e=>e.change==="interrupted"));
+        assert.deepEqual(report.on.blocked_by,{scene:6,layer:2,source:"window"});
+        assert.equal(report.after_window_returns.blocked_by,null);
+    }else{
+        assert.ok(events.some(e=>e.change==="interrupted"&&e.reading.problem==="hidden"));
+    }
     assert.ok(events.some(e=>e.change==="recovered"&&e.reading.available));
     assert.ok(report.after_window_returns.active && !report.off.active);
     const video={};
@@ -103,6 +115,10 @@ function standby(mode){
     }
     return {summary:rows[0],hide_to_observation_ms:Number(report.hide_to_observation_ms),
         silent_blocks:Number(report.silent_monitor_blocks),manual_return:true,video};
+}
+if(process.argv[3]==="--size-only"){
+    console.log(JSON.stringify({version,size_lock:standby("size-lock")}));
+    process.exit(0);
 }
 const switched=validate(read(join(root,"window-quality.json")));
 assert.equal(switched.length,2);
@@ -127,4 +143,4 @@ const video_packets=Number(execFileSync(ffprobe,["-v","error","-select_streams",
 assert.ok(video_packets>0);
 console.log(JSON.stringify({version,os:"windows",source:"dedicated synthetic test window",
     physical_camera:false,public_stream:false,video_packets,switched,shared,delay,
-    builtin:standby("window"),custom:standby("loop")},null,2));
+    builtin:standby("window"),custom:standby("loop"),size_lock:standby("size-lock")},null,2));

@@ -30,6 +30,34 @@ pub(super) struct Panel {
     choosing: Option<((u32, u32), Kind)>,
     error: Option<&'static str>,
 }
+fn size_controls(
+    ui: &mut egui::Ui,
+    actual: Option<[u32; 2]>,
+    locked: &mut Option<[u32; 2]>,
+    guard: &mut bool,
+) {
+    ui.add_enabled_ui(locked.is_none(), |ui| {
+        ui.checkbox(guard, "来源中断时整场切备用并静音");
+    });
+    if let Some([w, h]) = *locked {
+        ui.horizontal_wrapped(|ui| {
+            ui.strong(format!("已锁定采集尺寸 {w} × {h}"));
+            if ui.button("解除尺寸锁定").clicked() {
+                *locked = None;
+            }
+        });
+        ui.weak("尺寸不符时拒绝切入。播出中尺寸变化将切备用并静音。解锁后仍保留中断保护。");
+    } else if let Some([w, h]) = actual {
+        ui.push_id((w, h), |ui| {
+            if ui.button(format!("锁定采集尺寸 {w} × {h}")).clicked() {
+                *guard = true;
+                *locked = Some([w, h]);
+            }
+        });
+        ui.weak("建议在裁剪、遮挡后锁定。只核对采集画面尺寸，不能检测同尺寸的内容变化。");
+    }
+}
+
 impl Panel {
     pub fn cancel(&mut self) {
         self.scanning = None;
@@ -69,7 +97,13 @@ impl Panel {
             ctx.request_repaint();
         });
     }
-    pub fn controls(&mut self, ui: &mut egui::Ui, id: (u32, u32), input: &mut Input) {
+    pub fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: (u32, u32),
+        layer: &mut orange_program::scene::Layer,
+    ) {
+        let input = &mut layer.input;
         let Input::Capture {
             source,
             stretch,
@@ -111,7 +145,14 @@ impl Panel {
             }
             ui.checkbox(stretch, "拉伸填满");
         });
-        ui.checkbox(standby_on_loss, "来源中断时整场切备用并静音");
+        let current = target
+            .as_ref()
+            .filter(|t| self.inputs.bound_to(id.1, t) && !self.frames.issues.contains_key(&id.1))
+            .and_then(|_| self.frames.frames.get(&id.1))
+            .map(|f| [f.width(), f.height()]);
+        ui.push_id(("input-size", id), |ui| {
+            size_controls(ui, current, &mut layer.capture_size, standby_on_loss)
+        });
         if *standby_on_loss {
             ui.weak("横竖屏同时保护。隐藏或缩放窗口导致暂时缺帧也可能触发。确认来源恢复或切到可用场景后，需手动恢复节目。");
         }
@@ -197,7 +238,7 @@ impl Panel {
     pub fn sample(&mut self, ui: &mut egui::Ui, scene: &Scene, sample: u64) {
         let bindings = scene.bindings();
         self.inputs.sync_in(bindings, self.scope.as_ref());
-        self.frames = self.inputs.sample();
+        self.frames = self.inputs.sample_for(scene);
         self.quality.sample(scene, &self.frames);
         self.timing.apply(
             scene,
@@ -244,6 +285,27 @@ impl Panel {
             ui.weak("采集绑定仅在本次工作台中有效，不随场景包保存。修改预览后，正在播出的来源持续到切场或结束。");
         }
     }
+}
+
+pub(crate) fn size_warning(
+    scene: &serde_json::Value,
+    loss: orange_program::scene::capture::Loss,
+) -> Option<String> {
+    if scene["id"] != loss.scene
+        || scene["capture_issues"][loss.layer.to_string()]
+            != orange_program::scene::capture::SIZE_CHANGED
+    {
+        return None;
+    }
+    let lock = scene["capture_sources"]
+        .as_array()?
+        .iter()
+        .find(|v| v["layer"] == loss.layer)?;
+    let [w, h]: [u32; 2] = serde_json::from_value(lock["capture_size"].clone()).ok()?;
+    Some(format!(
+        "{} · 采集尺寸已变化。请恢复到 {w} × {h}，或在预览中解锁、核对遮挡并重新锁定后切场。",
+        loss.description()
+    ))
 }
 
 pub(crate) fn on_air_health(ui: &mut egui::Ui, scene: &serde_json::Value) {
@@ -620,9 +682,8 @@ mod tests {
                 ..Default::default()
             },
             |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| {
-                    picker.controls(ui, (1, 1), &mut scene.layers[0].input)
-                });
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| picker.controls(ui, (1, 1), &mut scene.layers[0]));
             },
         );
         assert!(picker.scanning.is_none() && picker.choosing.is_none());
@@ -645,5 +706,67 @@ mod tests {
             assert!(picker.choosing.is_none());
             assert!(tx.send(Err("stale")).is_err());
         }
+    }
+
+    #[test]
+    fn capture_size_buttons_arm_loss_protection_and_keep_it_after_unlock() {
+        let ctx = egui::Context::default();
+        let state = std::cell::Cell::new((None, false));
+        let draw = |events| {
+            let (mut locked, mut guard) = state.get();
+            let out = ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        size_controls(ui, Some([320, 180]), &mut locked, &mut guard)
+                    });
+                },
+            );
+            state.set((locked, guard));
+            out
+        };
+        let click = |label: &str| {
+            draw(vec![]);
+            let frame = draw(vec![]);
+            let p = frame
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.job.text == label => {
+                        Some(t.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            for pressed in [true, false] {
+                draw(vec![
+                    egui::Event::PointerMoved(p),
+                    egui::Event::PointerButton {
+                        pos: p,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]);
+            }
+        };
+        click("锁定采集尺寸 320 × 180");
+        assert_eq!(state.get(), (Some([320, 180]), true));
+        click("来源中断时整场切备用并静音");
+        assert_eq!(state.get(), (Some([320, 180]), true));
+        click("解除尺寸锁定");
+        assert_eq!(state.get(), (None, true));
+        let loss = orange_program::scene::capture::Loss {
+            scene: 1,
+            layer: 3,
+            source: Kind::Window,
+        };
+        let mut s = serde_json::json!({"id":1,"capture_sources":[{"layer":3,"capture_size":[320,180]}],"capture_issues":{"3":orange_program::scene::capture::SIZE_CHANGED}});
+        assert!(size_warning(&s, loss).unwrap().contains("320 × 180"));
+        s["id"] = 2.into();
+        assert!(size_warning(&s, loss).is_none());
     }
 }

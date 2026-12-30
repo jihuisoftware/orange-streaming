@@ -137,6 +137,9 @@ pub struct Layer {
     /// Source-relative blackouts. The original file and capture frames stay intact.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub masks: Vec<Rect>,
+    /// Reviewed acquisition dimensions, before delay, effects, crop or layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_size: Option<[u32; 2]>,
     #[serde(default, skip_serializing_if = "motion::Tracks::empty")]
     pub motion: motion::Tracks,
     /// Per acquisition layer, shared by both canvases.
@@ -229,6 +232,7 @@ impl Scene {
             overlay: false,
             ticker: None,
             masks: Vec::new(),
+            capture_size: None,
             motion: Default::default(),
             video_delay_ms: 0,
             id,
@@ -303,6 +307,7 @@ impl Scene {
             }
             layer.motion.validate()?;
             layer.validate_masks()?;
+            layer.validate_capture_size()?;
             if layer.video_delay_ms > crate::mix::MAX_MS
                 || (layer.video_delay_ms != 0 && !matches!(layer.input, Input::Capture { .. }))
             {

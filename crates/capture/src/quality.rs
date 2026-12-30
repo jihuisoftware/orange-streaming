@@ -18,6 +18,7 @@ fn problem(message: &str) -> Problem {
         "等待第一帧" => Problem::Waiting,
         "窗口已隐藏或最小化" | "所选窗口已隐藏或最小化" => Problem::Hidden,
         "来源尺寸变更中" => Problem::Resizing,
+        orange_program::scene::capture::SIZE_CHANGED => Problem::SizeMismatch,
         "采集超时，等待恢复" => Problem::Timeout,
         "摄像头中断，正在重连原设备" => Problem::Reconnecting,
         "采集来源已关闭，请重新选择"

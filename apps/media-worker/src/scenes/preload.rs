@@ -224,6 +224,7 @@ impl Switcher {
         prepared
             .inputs
             .wait_ready_while(Duration::from_secs(5), &valid)?;
+        prepared.inputs.check_sizes(&prepared.scene)?;
         if let Some(feed) = &prepared.host {
             // A dormant renderer has an old neutral pose. Refresh just that
             // renderer, without changing the pose of an on-air presenter.

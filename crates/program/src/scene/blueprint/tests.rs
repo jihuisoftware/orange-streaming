@@ -100,6 +100,7 @@ fn sample() -> Scene {
         })
         .unwrap();
     scene.layers[6].video_delay_ms = 110;
+    scene.layers[6].capture_size = Some([960, 540]);
     scene.add(Input::Pattern).unwrap();
     scene.tone = true;
     scene
@@ -175,6 +176,7 @@ fn transfer_has_no_source_names_identifiers_messages_cues_or_device_handles() {
     assert_eq!(result.layers[2].portrait, source.layers[2].portrait);
     assert_eq!(result.masks_for(&result.layers[3]), [Rect::FULL]);
     assert_eq!(result.layers[6].video_delay_ms, 110);
+    assert_eq!(result.layers[6].capture_size, Some([960, 540]));
     assert!(result.layers[0].locked);
     assert_eq!(result.layers[0].ticker, source.layers[0].ticker);
     assert!(matches!(&result.layers[0].input,Input::Text{text,..} if text=="local title"));

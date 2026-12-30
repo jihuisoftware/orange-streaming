@@ -163,6 +163,8 @@ struct Item {
     motion: Tracks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     masks: Vec<Rect>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    capture_size: Option<[u32; 2]>,
     video_delay_ms: u16,
     locked: bool,
 }
@@ -540,6 +542,7 @@ impl Page {
                 dest.overlay = layer.overlay;
                 dest.ticker = layer.ticker;
                 dest.masks.clone_from(&layer.masks);
+                dest.capture_size = layer.capture_size;
                 dest.video_delay_ms = layer.video_delay_ms;
                 dest.locked = layer.locked;
             }
@@ -577,6 +580,7 @@ impl Blueprint {
                     landscape: l.landscape,
                     portrait: l.portrait,
                     masks: l.masks.clone(),
+                    capture_size: l.capture_size,
                     motion: l.motion.clone(),
                     overlay: l.overlay,
                     ticker: l.ticker,

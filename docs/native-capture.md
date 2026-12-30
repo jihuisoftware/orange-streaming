@@ -20,6 +20,31 @@
 4. 点击「解除绑定」停止使用当前图层的来源。点击「解除全部预览绑定」可移除此编辑器内所有场景、隐藏层与锁定层的采集绑定。撤销和重做不恢复已经解除的设备。预览和实际播出的来源分别控制。若正在直播，请在中控确认切场或下播，其他订阅者也释放后设备才能停止。
 5. 关闭窗口或移交模板后需要重新绑定。场景与素材包只保留来源类型、布局、延迟及中断保护设置。设备和系统标识不会进入这些文件。
 
+## Lock the reviewed capture size
+
+Select a bound window, display or camera in the independent studio or Windows room editor. Check the preview, [source masks](source-masks.md), crop and both canvases. For example, choose **锁定采集尺寸 1280 × 720**. This enables loss protection and keeps it on until the lock is removed. The button requires a frame from the current binding. An edit to a draft only affects the programme after a take.
+
+The lock checks the image delivered by the capture pipeline before delay, crop, scaling, masks or animation. It does not check a device's advertised mode or a window's outer coordinates. Changing the output canvas does not change the lock. A window can reflow, a page can scroll, or a source can be rescaled to the same delivered dimensions. Review the content separately. Use emergency standby immediately if sensitive content might be visible.
+
+- A mismatch blocks an ordinary local start or take. Preloading assets alone does not open the device. The worker checks again during activation and at the frame boundary. A supervised show configured to start covered keeps its existing standby policy.
+- A mismatch suppresses every view of the same bound source in that scene before the video delay queue. Two camera layers with different limits can have separate locks. Each lock compares its own delivered image. If the protected source contributes to any selected output, an in-show mismatch triggers silent standby on all canvases, the recording and the monitor. Both sides of a transition are checked.
+- Restore the original size, or choose **解除尺寸锁定** in the draft, inspect the new picture, check every mask, lock the revised size and take the updated scene. Unlocking leaves ordinary loss protection on. A recovered source still requires manual programme return. A layer hidden on both canvases does not hold a lock on another visible layer.
+- The optional `capture_size` pair travels in scene and layout files without a device identifier. Rebind explicitly on the receiving host. Use matching desktop and worker builds. Older readers can reject scenes with this field. Scenes without a lock retain their existing behaviour.
+
+### Verify with generated input
+
+```powershell
+cargo test --workspace --locked -- capture_size exported_capture_is_layout_only transfer_has_no_source_names
+$env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.186-capture-size/orange-media-worker.exe).Path
+$env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+cargo test --workspace --locked --test interop -- capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames --ignored --nocapture --test-threads=1
+if ($LASTEXITCODE) { throw 'Capture size test failed' }
+node tools/test-support/video-input-report.mjs $env:ORANGE_TEST_NATIVE_EVIDENCE --size-only
+```
+
+The Windows test uses a dedicated colour window. The test reads the delivered dimensions from the shared preview because desktop scaling can change the requested size. It checks a refused take, resizes the masked window with a 200 ms delay configured, checks both local receivers and the MP4, and confirms recovery waits for the operator. It never selects a user's application window, desktop or camera.
+
 ## Windows 窗口还原
 
 采集中的窗口被隐藏或最小化后，程序清除该来源的最新画面，释放旧采集会话和帧池。窗口重新可见时，程序核对原窗口身份和当前尺寸，再为同一个来源建立新会话。若原窗口已关闭，请重新选择。即使新开的窗口同名，程序也不会按标题自动接入。受保护的图层触发整场备用后，请先检查恢复的画面，再手动确认返回节目。

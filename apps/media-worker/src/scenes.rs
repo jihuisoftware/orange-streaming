@@ -117,6 +117,7 @@ impl Prepared {
             prepared
                 .inputs
                 .wait_ready(std::time::Duration::from_secs(5))?;
+            prepared.inputs.check_sizes(&prepared.scene)?;
         }
         let mut prepared = prepared;
         if let Some(key) = prepared.scene.host() {
@@ -165,7 +166,7 @@ impl Prepared {
     }
     fn sample_inputs(&mut self, sample: u64, track: bool) {
         self.motion_origin.get_or_insert(sample);
-        self.sampled = self.inputs.sample();
+        self.sampled = self.inputs.sample_for(&self.scene);
         if track {
             self.quality.observe(&self.scene, &self.sampled, sample);
         }
@@ -722,7 +723,7 @@ impl Switcher {
         }
         let next = state.pending.take()?;
         if !next.players.ready()
-            || !next.inputs.sample().issues.is_empty()
+            || !next.inputs.sample_for(&next.scene).issues.is_empty()
             || next
                 .host
                 .as_ref()
@@ -813,6 +814,9 @@ impl Switcher {
                     let mut item = json!({"layer":l.id,"kind":source});
                     if *standby_on_loss {
                         item["standby_on_loss"] = true.into();
+                    }
+                    if let Some(size) = l.capture_size {
+                        item["capture_size"] = json!(size);
                     }
                     Some(item)
                 } else {

@@ -155,7 +155,9 @@ pub(super) fn status(ui: &mut egui::Ui, s: &Value) {
     {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            format!("{} · 等待来源恢复，或切入可用场景。", loss.description()),
+            crate::relay::scenes::size_warning(&s["scene"], loss).unwrap_or_else(|| {
+                format!("{} · 等待来源恢复，或切入可用场景。", loss.description())
+            }),
         );
     } else if s["scene"]["pending"] == true {
         ui.weak("请等待切场完成后再恢复。");
