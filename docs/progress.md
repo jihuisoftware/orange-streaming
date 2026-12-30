@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Corner zoom transitions (0.2.183 development preview)
+
+[Source cbba9d3](https://github.com/jihuisoftware/orange-streaming/commit/cbba9d34c4c28affe04656e3a42ed7b6b0121c8b) · [Instructions](corner-zooms.md) · [Receiver and recording measurements](evidence/windows-0.2.183-corner-zooms.json)
+
+- Grow a close-up from either lower corner or shrink the outgoing shot back into that corner. Rehearsal, manual takes and playlists use the same clock and compositor on both canvases. Select **填入缩放示例** in an empty playlist to create a five-step draft. Zoom playlists require format 7 and version 0.2.183. Older playlists retain their minimum reader.
+- Two local RTMP receivers and a simultaneous portrait recording each decoded 145 frames at 25 fps and 176 frames at 30 fps. Across the four zooms at both rates, 442,740 RGB grid locations outside the edges had a maximum channel error of 4 on a 0–255 scale. The shared tone stayed within 0.42% of its reference amplitude at 72 sampled windows. The desk waited for operator confirmation. Each 800 ms transition took 38,400 samples, with 96,000 samples between completion and the next trigger.
+- Windows passed 1,129 default Rust tests, 16 packaged worker cases, 14 Node tests, formatting and strict Clippy. Both Apple architectures passed cross-target Clippy. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52644881323) was pending when checked. Hardware, real channels, signing and native Mac acceptance remain open.
+- Run `target/portable-0.2.183/orange-streaming.exe` with its complete folder. The Windows beta MSI remains at 0.2.182.
+
 ## 2026-12-30 · Single-output reconnect rehearsal (0.2.182 development preview)
 
 [Source e5fb571](https://github.com/jihuisoftware/orange-streaming/commit/e5fb571f468463415260cc25bde942369ec4dc1d) · [Instructions](dual-trial.md#rehearse-one-reconnect) · [Measurements](evidence/windows-0.2.182-reconnect-trial.json)
