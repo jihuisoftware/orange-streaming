@@ -3,6 +3,8 @@
 use super::*;
 use tokio::sync::mpsc;
 
+#[path = "hold.rs"]
+mod hold;
 #[path = "moderation.rs"]
 mod moderation;
 #[path = "shortlist.rs"]

@@ -42,6 +42,15 @@ impl Inbox {
             .filter(|(_, n, _)| *n == number)
             .map(|(_, _, serial)| serial)
     }
+    pub(in crate::production::chat) fn held_for(&self, serial: u64, now: i64) -> usize {
+        self.author(serial, now).map_or(0, |author| {
+            self.hold
+                .rows
+                .iter()
+                .filter(|row| row.key.author == author)
+                .count()
+        })
+    }
     // Return the affected questions, shortlist entries and selection number.
     pub(in crate::production::chat) fn mute_impact(
         &self,
@@ -94,7 +103,8 @@ impl Inbox {
     pub(in crate::production::chat) fn unmute(&mut self, number: u64) {
         self.muted.0.retain(|_, entry| entry.number != number);
     }
-    pub(in crate::production::chat) fn reset_mutes(&mut self) {
+    pub(in crate::production::chat) fn reset_local_filters(&mut self) {
+        self.hold = Default::default();
         self.muted.0.clear();
     }
 }

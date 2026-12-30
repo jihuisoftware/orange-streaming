@@ -6,6 +6,10 @@
 
 [Create a new example room](starter-rooms.md) for a Pet Street tour, a product demonstration or a two-layout transition rehearsal. Inspect the wide and tall compositions before creating a copy. Starting output and confirming any playlist remain separate actions.
 
+## Review comments before selection
+
+Use [comment holds](comment-hold.md) to rehearse the moderation path in a local recording. Releasing a row only makes it available for selection. Check a separate confirmation before a question, reply or presenter voice reaches the programme.
+
 ## Private presenter notes
 
 [Link sections of a local script](prompter.md) to saved scenes for a human presenter. Save the script separately as an `.orange-prompt` file to restore the links in a matching room. The reader follows confirmed programme visits, including returns to the same shot. Changing the draft preview or preparing a take leaves the current section unchanged.

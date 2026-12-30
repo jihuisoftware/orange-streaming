@@ -384,6 +384,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.185** · [Live hold timing](live-hold-timing.md) lets an operator extend or shorten one fixed playlist visit in a studio or local Windows room. The worker retains the preloaded scene, card timing and reviewed duration for the next round.
 
+**Development preview** · [Hold incoming comments](comment-hold.md) by phrase or review every new question from one source. The studio and Windows room desks keep held messages outside the answer queue and the programme until a separate operator decision.
+
 **0.2.185** · [On-screen replies](live-cards.md#reply-on-screen-without-speech) let operators respond to a selected question with approved facts or custom text. The source stays linked for moderation and withdrawal in both the studio and Windows scene rooms.
 
 **0.2.181** · [Operator holds](operator-holds.md) let a presenter finish a product demonstration or audience Q&A before advancing a scene playlist. The worker waits for a new confirmation on each visit, including after the desk reconnects.

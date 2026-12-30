@@ -156,7 +156,7 @@ impl Source {
         self.watch_stopped = false;
         let room = self.room();
         if self.inbox.room != room {
-            self.inbox.reset_mutes();
+            self.inbox.reset_local_filters();
             self.inbox.room = room;
             self.cleared = 0;
         }
@@ -176,7 +176,7 @@ impl Source {
         self.code = None;
         self.status = message;
         self.inbox.clear();
-        self.inbox.reset_mutes();
+        self.inbox.reset_local_filters();
         self.last = None;
         self.note.clear();
     }

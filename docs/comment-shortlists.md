@@ -4,6 +4,8 @@ An operator can save a place for a viewer's question before choosing how to answ
 
 Use [多人同问](repeated-questions.md) to find repeated questions across the current queue or the shortlist. Open an original comment to take an action.
 
+In the independent studio or a Windows scene room, [hold incoming comments](comment-hold.md) before they reach this queue. Held rows cannot be shortlisted until released.
+
 ## Working the queue
 
 1. In the independent studio or a [Windows room](room-comments.md), open **观众评论**. Choose **加入候选** on a YouTube or Twitch message. In the team console use the same button on a pending YouTube comment while the show is sending.

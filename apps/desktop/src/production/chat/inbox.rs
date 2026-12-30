@@ -1,4 +1,5 @@
 //! Per-broadcast moderation queue. Raw provider IDs never leave this module.
+mod hold;
 mod muting;
 mod pace;
 mod votes;
@@ -32,6 +33,7 @@ pub(super) struct Inbox {
     votes: Option<votes::Ballots>,
     pub pace: pace::Pace,
     muted: muting::Muted,
+    pub hold: hold::Hold,
     pub room: String,
     pub pending: VecDeque<Row>,
     pub accepted: u64,
@@ -91,6 +93,7 @@ impl Inbox {
     pub fn clear(&mut self) {
         self.end_poll();
         self.pending.clear();
+        self.hold.rows.clear();
         if let Some((_, number, _)) = self.selected.take() {
             self.withdraw = Some(number);
         }
@@ -101,6 +104,7 @@ impl Inbox {
     pub fn expire(&mut self, now: i64) {
         let before = self.pending.len();
         self.pending.retain(|p| p.at >= now - MAX_AGE);
+        self.discarded += self.hold.remove(|k| k.at < now - MAX_AGE);
         self.discarded += (before - self.pending.len()) as u64;
     }
     fn remove(&mut self, check: impl Fn(Identity) -> bool) {
@@ -112,6 +116,7 @@ impl Inbox {
     fn remove_questions(&mut self, check: impl Fn(Identity) -> bool) {
         let before = self.pending.len();
         self.pending.retain(|row| !check(row.key));
+        self.discarded += self.hold.remove(&check);
         self.discarded += (before - self.pending.len()) as u64;
         if let Some((k, number, _)) = self.selected
             && check(k)
@@ -119,6 +124,21 @@ impl Inbox {
             self.selected = None;
             self.withdraw = Some(number);
         }
+    }
+    fn offer(&mut self, row: Row) -> bool {
+        if self.hold.matches(&row.text) {
+            return self.hold.push(row);
+        }
+        if self.pending.len() >= MAX_PENDING {
+            // Only ordinary traffic yields to a new arrival.
+            let Some(index) = self.pending.iter().position(|r| r.priority.is_none()) else {
+                return false;
+            };
+            self.pending.remove(index);
+            self.discarded += 1;
+        }
+        self.pending.push_back(row);
+        true
     }
     pub fn apply(&mut self, mut events: Vec<Event>, start: i64, now: i64) {
         self.expire(now);
@@ -177,18 +197,7 @@ impl Inbox {
                         // re-admit a throttled item from a subsequent page.
                         self.discarded += 1;
                     } else {
-                        if self.pending.len() >= MAX_PENDING {
-                            // The shortlist uses the same 80-row budget and expiry
-                            // path. Only ordinary traffic yields to a new arrival.
-                            self.discarded += 1;
-                            let Some(index) =
-                                self.pending.iter().position(|row| row.priority.is_none())
-                            else {
-                                continue;
-                            };
-                            self.pending.remove(index);
-                        }
-                        self.pending.push_back(Row {
+                        let row = Row {
                             serial: self.accepted,
                             priority: None,
                             screen_reply: false,
@@ -197,8 +206,12 @@ impl Inbox {
                             author,
                             text,
                             at,
-                        });
-                        self.accepted += 1;
+                        };
+                        if self.offer(row) {
+                            self.accepted += 1;
+                        } else {
+                            self.discarded += 1;
+                        }
                     }
                 }
                 Event::Remove(id) => {

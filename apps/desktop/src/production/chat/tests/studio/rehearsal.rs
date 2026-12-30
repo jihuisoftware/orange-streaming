@@ -4,7 +4,21 @@ use super::*;
 #[test]
 #[ignore = "packaged local recording, built-in avatar and Mandarin synthesis"]
 fn local_rehearsal_withdraws_reviews_and_records_only_approved_speech() {
-    let (dir, editor, mut panel, asset) = setup_offline("practice-voice");
+    speech(false)
+}
+
+#[test]
+#[ignore = "isolated studio, generated comments and local Mandarin presenter"]
+fn comment_hold_rehearsal_releases_only_one_approved_voice() {
+    speech(true)
+}
+
+fn speech(held_review: bool) {
+    let (dir, editor, mut panel, asset) = setup_offline(if held_review {
+        "held-voice"
+    } else {
+        "practice-voice"
+    });
     begin(&mut panel, &editor);
     let run = panel.active.as_ref().unwrap();
     let initial = wait(run, |s| {
@@ -20,12 +34,32 @@ fn local_rehearsal_withdraws_reviews_and_records_only_approved_speech() {
     });
     let ctx = egui::Context::default();
     ctx.style_mut(|st| st.animation_time = 0.);
-    for label in [
-        "模拟评论排练 · 0 条待选",
-        "模拟提问 · 小猫",
-        "加入候选",
-        "人工拟答",
-    ] {
+    click(&ctx, &mut panel, "模拟评论排练 · 0 条待选");
+    if held_review {
+        click(&ctx, &mut panel, "评论暂存");
+        click(&ctx, &mut panel, "评论包含的词，最多 32 字");
+        super::manual::draw(&ctx, &mut panel, vec![egui::Event::Text("小猫".into())]);
+        click(&ctx, &mut panel, "添加暂存词");
+    }
+    click(&ctx, &mut panel, "模拟提问 · 小猫");
+    if held_review {
+        assert!(panel.chat.rows().is_empty());
+        assert!(panel.chat.shortlist().is_empty());
+        assert_eq!(panel.chat.sources[&0].inbox.hold.rows.len(), 1);
+        for label in ["移入待选…", "取消暂存操作", "略过暂存…", "确认略过暂存"]
+        {
+            click(&ctx, &mut panel, label);
+        }
+        assert!(panel.chat.sources[&0].inbox.hold.rows.is_empty());
+        assert!(panel.chat.rows().is_empty());
+        for label in ["模拟提问 · 小猫", "移入待选…", "确认移入待选", "评论暂存"]
+        {
+            click(&ctx, &mut panel, label);
+        }
+        assert_eq!(panel.chat.rows().len(), 1);
+        assert_eq!(panel.chat.number, 0);
+    }
+    for label in ["加入候选", "人工拟答"] {
         click(&ctx, &mut panel, label);
     }
     let first = held(&mut panel, 1);
@@ -92,7 +126,7 @@ fn local_rehearsal_withdraws_reviews_and_records_only_approved_speech() {
     assert_eq!(count, 2);
     eprintln!(
         "Rehearsal speech evidence {}",
-        json!({"output":output,"approved_start_sample":at,
+        json!({"held_review":held_review,"output":output,"approved_start_sample":at,
         "questions":count,"withdrawn":1,"stale_review_rejected":true,
         "platform_answers":log.answers.len(),"destinations":log.outputs.len(),"lost":log.lost})
     );

@@ -73,23 +73,34 @@ enum Scenario {
     Recording,
     Practice,
     PracticeReply,
+    HeldReply,
     Chat,
     Reply,
     Runoff,
     Rotation,
 }
 fn exercise_graphics(scenario: Scenario) {
+    let held_review = matches!(scenario, Scenario::HeldReply);
     let runoff = matches!(scenario, Scenario::Runoff);
     let live = matches!(
         scenario,
-        Scenario::Chat | Scenario::Reply | Scenario::Runoff | Scenario::Rotation
+        Scenario::Chat
+            | Scenario::HeldReply
+            | Scenario::Reply
+            | Scenario::Runoff
+            | Scenario::Rotation
     );
     let practice = matches!(scenario, Scenario::Practice | Scenario::PracticeReply);
-    let reply = matches!(scenario, Scenario::Reply | Scenario::PracticeReply);
+    let reply = matches!(
+        scenario,
+        Scenario::Reply | Scenario::PracticeReply | Scenario::HeldReply
+    );
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if runoff {
+    let dir = home.join(if held_review {
+        "graphics-held-reply"
+    } else if runoff {
         "graphics-runoff"
     } else if rotation {
         "graphics-rotation"
@@ -279,8 +290,30 @@ fn exercise_graphics(scenario: Scenario) {
     let feeds = live.then(|| (desk.feed(1, ""), desk.feed(2, "")));
     if let Some((y, t)) = &feeds {
         y(Message::Remove("missing".into()));
-        t(text("private-row"));
-        desk.click(&run, "观众评论 · 1 条");
+        if held_review {
+            for label in [
+                "观众评论 · 0 条",
+                "目标 2 · Twitch",
+                "评论暂存",
+                "先暂存所有新评论",
+            ] {
+                desk.click(&run, label);
+            }
+            t(text("private-deleted"));
+            desk.click(&run, "移入待选…");
+            t(Message::Remove("private-deleted".into()));
+            t(text("private-row"));
+            desk.click(&run, "移入待选…");
+            desk.click(&run, "取消暂存操作");
+            assert!(run.snapshot().card["id"].is_null());
+            for label in ["移入待选…", "确认移入待选", "评论暂存"] {
+                desk.click(&run, label);
+            }
+            assert!(run.snapshot().card["id"].is_null());
+        } else {
+            t(text("private-row"));
+            desk.click(&run, "观众评论 · 1 条");
+        }
         if reply {
             for label in [
                 "回复上屏",
@@ -513,7 +546,7 @@ fn exercise_graphics(scenario: Scenario) {
         } else {
             "Room graphics evidence"
         },
-        json!({"reply":reply,"inputs":inputs,"counts":counts,"poll":result.card["poll"],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
+        json!({"held_review":held_review,"reply":reply,"inputs":inputs,"counts":counts,"poll":result.card["poll"],"recording_first":true,"start_samples":marks,"first_hidden_sample":through(&off),"events":events.len(),"outputs":outputs,"scene_version_unchanged":true,"redacted":true})
     );
 }
 
@@ -552,4 +585,10 @@ fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_saved_deck_reopens_rotates_and_clears() {
     exercise_graphics(Scenario::Rotation);
+}
+
+#[test]
+#[ignore = "two fixture chat feeds, packaged worker, clean profile and loopback RTMP"]
+fn room_comment_hold_releases_a_reply_and_keeps_poll_votes_independent() {
+    exercise_graphics(Scenario::HeldReply);
 }

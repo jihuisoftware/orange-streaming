@@ -85,7 +85,7 @@ impl Source {
         let Some(practice) = self.practice.as_mut() else {
             return;
         };
-        ui.weak("仅本机录像，不连接平台。问题进入待选列表。确认上屏或批准播报后才进入节目。请用虚构内容排练。");
+        ui.weak("仅本机录像，不连接平台。问题按本路规则进入待选或暂存列表。确认上屏或批准播报后才进入节目。请用虚构内容排练。");
         ui.horizontal_wrapped(|ui| {
             ui.label("模拟观众");
             for n in 1..=3 {

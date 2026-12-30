@@ -4,6 +4,8 @@ Practice moderation, question graphics and presenter replies with three simulate
 
 Try the [repeated question rehearsal](repeated-questions.md#local-rehearsal) with two different simulated viewers and the same example.
 
+Use [comment holds](comment-hold.md) to send selected phrases to a separate review list before trying any card or speech action.
+
 ## Record a question
 
 1. Select a native scene and a recording folder. Leave every output destination empty. In the independent studio, a local rehearsal that omits all saved destinations also works. A session with reserved destinations, including **先录像，手动开始推流**, cannot use simulated comments.

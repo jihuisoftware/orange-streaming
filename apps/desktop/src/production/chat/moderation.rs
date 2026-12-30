@@ -1,6 +1,8 @@
 //! Operator-only controls shared by independent and Windows room desks.
 //! Bind confirmation to the original row, source epoch and live connection.
+mod holds;
 use super::{Desk, RowId, Source, Value, connection, egui, now};
+pub(super) use holds::Ticket;
 
 #[derive(PartialEq, Eq)]
 pub(super) struct Review {
@@ -35,6 +37,9 @@ impl Desk {
         }
     }
     pub(super) fn refresh_mute(&mut self, s: &Value, stopping: bool) {
+        for src in self.sources.values_mut() {
+            src.refresh_hold(s, stopping);
+        }
         if self
             .mute_review
             .as_ref()
@@ -88,6 +93,15 @@ impl Desk {
     pub(super) fn moderate(&mut self, ui: &mut egui::Ui, s: &Value) -> bool {
         self.refresh_mute(s, false);
         if self.mute_review.is_none()
+            && let Some(source) = self.sources.get_mut(&self.focused)
+            && source.connected()
+            && source.hold_panel(ui, s)
+        {
+            self.page = 0;
+            ui.ctx().request_repaint();
+            return true;
+        }
+        if self.mute_review.is_none()
             && let Some(row) = self.selected_viewer(s)
             && ui
                 .push_id(("mute-answer", row.target, row.serial), |ui| {
@@ -108,6 +122,7 @@ impl Desk {
             self.note = CHANGED.into();
             return true;
         };
+        let held = inbox.held_for(row.serial, now());
         let mut confirm = false;
         let mut cancel = false;
         ui.push_id(("mute-review",row.target,row.serial,review.epoch,review.link),|ui|{
@@ -117,6 +132,7 @@ impl Desk {
                     ui.label(format!("{} · {}",r.author,r.text));
                 }
                 ui.label(format!("移除 {pending} 条待选评论，含 {ranked} 条候选。关联的评论卡将请求撤下。"));
+                if held>0{ui.label(format!("同时移除 {held} 条暂存评论。"));}
                 if let Some(n)=selection{
                     ui.colored_label(ui.visuals().warn_fg_color,format!("如选答 #{n} 仍在处理，将请求取消。已经发出的音画无法收回。"));
                 }
