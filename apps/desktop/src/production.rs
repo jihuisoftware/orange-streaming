@@ -939,28 +939,6 @@ impl Panel {
                     }
                 });
             }
-            self.host.standby_settings(ui);
-            self.backup.show(ui, || Some(editor.saved_scenes()));
-            self.transition_preview.show(
-                ui,
-                editor,
-                &self.profile,
-                &mut self.transition,
-                &mut self.playlist,
-                true,
-            );
-            self.playlist
-                .show(ui, editor, None, true, self.card_deck.saved_cards());
-            self.card_deck.show(
-                ui,
-                self.profile.resolution,
-                self.host.studio_materials(),
-                None,
-                false,
-            );
-            if self.host.enabled {
-                self.speaker.prepare_model(ui);
-            }
         }
         ui.add_space(6.);
         ui.separator();
@@ -1012,6 +990,33 @@ impl Panel {
             #[cfg(windows)]
             if self.manage_saved_targets(ui) {
                 return;
+            }
+        }
+        // Keep both basic output choices above optional production tools.
+        // A short dock must expose the first destination as well as recording.
+        if !self.external {
+            ui.separator();
+            self.host.standby_settings(ui);
+            self.backup.show(ui, || Some(editor.saved_scenes()));
+            self.transition_preview.show(
+                ui,
+                editor,
+                &self.profile,
+                &mut self.transition,
+                &mut self.playlist,
+                true,
+            );
+            self.playlist
+                .show(ui, editor, None, true, self.card_deck.saved_cards());
+            self.card_deck.show(
+                ui,
+                self.profile.resolution,
+                self.host.studio_materials(),
+                None,
+                false,
+            );
+            if self.host.enabled {
+                self.speaker.prepare_model(ui);
             }
         }
         self.preflight_settings(ui, editor);

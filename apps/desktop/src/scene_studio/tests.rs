@@ -809,7 +809,15 @@ fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() 
         for item in output.shapes {
             match item.shape {
                 egui::Shape::Text(t) => {
-                    let rect = t.visual_bounding_rect().intersect(item.clip_rect);
+                    let bounds = t.visual_bounding_rect();
+                    // Fonts have different ink heights. Require the complete
+                    // action label to fit, even on the compact layout.
+                    if matches!(t.galley.job.text.as_str(), "选择录像目录…" | "添加推流目标")
+                        && !item.clip_rect.contains_rect(bounds)
+                    {
+                        continue;
+                    }
+                    let rect = bounds.intersect(item.clip_rect);
                     if rect.is_positive() {
                         labels.insert(t.galley.job.text.clone(), rect);
                     }
@@ -825,6 +833,7 @@ fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() 
     for (w, h) in [
         (1120., 740.),
         (720., 530.),
+        (720., 480.),
         (920., 630.),
         (1600., 900.),
         (1120., 740.),
@@ -848,7 +857,15 @@ fn dock_resize_keeps_preview_and_output_separate_and_compact_sources_editable() 
         );
         assert!((canvas.aspect_ratio() - 16. / 9.).abs() < 0.02);
         assert!(text.contains_key("场景预览"));
-        assert!(text.contains_key("添加推流目标"), "{w}: {text:?}");
+        for action in ["选择录像目录…", "添加推流目标"] {
+            let rect = text
+                .get(action)
+                .unwrap_or_else(|| panic!("missing {action} at {w}x{h}: {text:?}"));
+            assert!(
+                rect.right() <= w && rect.bottom() <= h,
+                "clipped {action} at {w}x{h}: {rect:?}"
+            );
+        }
     }
     let mut click = |label: &str| {
         frame(1120., 740., vec![]);

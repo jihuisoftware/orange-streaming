@@ -1192,7 +1192,8 @@ impl Editor {
             } else {
                 455.
             };
-            let viewport_limit = (ui.ctx().content_rect().height() - 355.).clamp(160., 455.);
+            // Preserve space for the compact toolbar in short docked windows.
+            let viewport_limit = (ui.ctx().content_rect().height() - 355.).clamp(112., 455.);
             viewport_limit.min(height) / size.y
         } else {
             1.5
@@ -1202,7 +1203,8 @@ impl Editor {
         } else {
             ui.available_width()
         };
-        let scale = (available / size.x).clamp(0.1, cap);
+        // The portrait height cap may be below the usual 10% floor.
+        let scale = (available / size.x).clamp(0.1_f32.min(cap), cap);
         let offset = if self.host.independent {
             ((available - size.x * scale) * if self.compare_clean { 1. } else { 0.5 }).max(0.)
         } else {

@@ -126,6 +126,33 @@ fn live_text_single_pass_restarts_without_resetting_the_layer_track() {
     for step in [0, 4800, 42000, 96000, 240000] {
         assert!(draw(&mut a, late + step) == draw(&mut r, step));
     }
-    assert_eq!(a.finished_tickers(late + 96000).next(), None);
-    assert_eq!(b.finished_tickers(late + 96000).next(), Some(1));
+    // The selected system font determines the width of the replacement.
+    // Verify the millisecond boundary on both layouts without assuming
+    // that two glyphs leave a 360-pixel viewport in exactly two seconds.
+    let pass = |canvas| {
+        let layer = &scene.layers[0];
+        let Input::Text { size, .. } = layer.input else {
+            unreachable!()
+        };
+        let ms = layer
+            .ticker
+            .unwrap()
+            .first_pass_ms(
+                "直播",
+                size,
+                canvas,
+                layer.layout(canvas).bounds,
+                Resolution::P720,
+            )
+            .unwrap();
+        u64::from(ms) * 48
+    };
+    let wide = pass(Canvas::Landscape);
+    let tall = pass(Canvas::Portrait);
+    assert!(tall < wide);
+    assert_eq!(a.finished_tickers(late + tall).next(), None);
+    for (mixer, elapsed) in [(&a, wide), (&b, tall)] {
+        assert_eq!(mixer.finished_tickers(late + elapsed - 48).next(), None);
+        assert_eq!(mixer.finished_tickers(late + elapsed).next(), Some(1));
+    }
 }

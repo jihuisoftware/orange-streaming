@@ -11,6 +11,7 @@ test -x "$ORANGE_TEST_MEDIA_WORKER"
 prefix=production::tests::rotation::
 controls='color_tour_requires_confirmation_and_applies_the_saved_palette_on_the_programme_clock
 slide_tour_executes_all_eight_slides_only_after_confirmation
+zoom_tour_executes_all_four_corner_moves_after_confirmation
 operator_can_hold_advance_and_abort_without_leaking_a_late_load
 a_full_list_invalidates_route_review_and_obeys_the_session_timer
 finish::operator_reviews_cancels_then_ends_at_the_last_timed_hold
@@ -69,6 +70,7 @@ cat "$log"
 grep -Fq "test result: ok. $# passed; 0 failed;" "$log"
 if [ "$mode" = controls ]; then
     echo 'Orange check > control reports' >&2
+    grep -Fq 'Zoom tour evidence {' "$log"
     test -s "$home/playlist-controls/verified.json"
     test -s "$home/playlist-full/verified.json"
 else
