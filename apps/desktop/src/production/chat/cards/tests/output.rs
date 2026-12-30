@@ -106,6 +106,25 @@ pub(crate) fn card_pixels(
     (frames, counts)
 }
 
+// This fixture runs at 25 fps. The next operator action may be accepted
+// less than 200 ms after expiry. Check every intervening programme frame
+// and leave the new card's first frame to its own visibility checks.
+fn expired_frames(first: u64, second: u64) -> impl ExactSizeIterator<Item = u64> {
+    let expiry = first + 3 * 48000;
+    assert!(second > expiry);
+    assert_eq!((second - expiry) % 1920, 0);
+    (0..((second - expiry) / 1920) as usize).map(move |i| expiry + i as u64 * 1920)
+}
+
+#[test]
+fn expiry_samples_stop_before_a_newly_approved_card() {
+    assert_eq!(
+        expired_frames(74880, 222720).collect::<Vec<_>>(),
+        [218880, 220800]
+    );
+    assert!(expired_frames(74880, 232320).any(|at| at == 228480));
+}
+
 fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
     let (frames, counts) = card_pixels(file, portrait, origin);
     let mut samples = vec![];
@@ -120,9 +139,19 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
         assert_eq!(counts(at, !upper), [0, 0]);
         samples.push(found);
     }
+    let gap = expired_frames(marks[0], marks[1]);
+    let checked = gap.len();
+    for at in gap {
+        for upper in [true, false] {
+            assert_eq!(
+                counts(at, upper),
+                [0, 0],
+                "graphic after expiry at {at}, upper={upper}, portrait={portrait}"
+            );
+        }
+    }
     let quiet = [
         marks[0] - 9600,
-        marks[0] + 153600,
         marks[1] + 148800,
         marks[2] - 9600,
         marks[3] - 9600,
@@ -132,13 +161,13 @@ fn inspect(file: &Path, portrait: bool, origin: u64, marks: [u64; 4]) -> Value {
         // The second card is still pinned at 3.1 s because the controller
         // renews it. The fourth has no renewal and must disappear.
         let visible = counts(at, true)[0] + counts(at, false)[0];
-        if i == 2 {
+        if i == 1 {
             assert!(visible > 10);
         } else {
             assert_eq!(visible, 0, "unexpected graphic {i} {at}");
         }
     }
-    json!({"portrait":portrait,"frames":frames,"origin_sample":origin,"text_and_accent_pixels":samples,"quiet_checks":5,"renewed_after_three_seconds":true})
+    json!({"portrait":portrait,"frames":frames,"origin_sample":origin,"text_and_accent_pixels":samples,"quiet_checks":4+checked,"expiry_frames":checked,"renewed_after_three_seconds":true})
 }
 
 #[test]

@@ -12,10 +12,18 @@ Open **Orange Streaming 独立工作台** or run `orange-streaming.exe --scene-s
 
 The product is fictional. Check the facts, card wording and scene text before any public use. The Pet Street example has static art and works offline. No app link, chat connection or automatic reply is configured.
 
+## Preview the sample product
+
+These are the first scene's built-in previews. The same layers put the product beside the headline in landscape and below it in portrait, leaving the lower area for a separately approved card.
+
+| Landscape | Portrait |
+| --- | --- |
+| ![Wide product layout with a teal cup at the right](evidence/windows-0.2.184-product-wide.png) | ![Tall product layout with a teal cup below the title](evidence/windows-0.2.184-product-tall.png) |
+
 ## Create and open a copy
 
 1. Choose **房间管理 → 从示例新建…** or **房间移交**. Select a room under **从内置示例新建**. Click the scene names to compare the wide and tall previews. The stills show the scene before any timed card or transition. Return to the list to compare another example.
-2. Inspect the cards, scene order, holds and new room name. A previously used title gets a suggested suffix. You can change it. Click **校验并创建新房间**. Wait for the new room number. The original room stays open.
+2. Expand **房间内容与轮播详情** to inspect cards, scene order and holds. Check the new room name. A previously used title gets a suggested suffix. You can change it. Click **校验并创建新房间**. Wait for the new room number. The original room stays open.
 3. Choose **在房间管理中打开…**. Save any temporary prompter text before leaving the previous room. Review the switch and select **确认切换**. If an output or unsaved edits prevent switching, finish that work or use **新窗口打开**.
 4. Choose a recording folder and MP4. Confirm that there are no destinations. Check the show settings and start recording. Open **场景轮播**, review the list and confirm it separately. For linked information cards, check and approve the public text. Leave narration off for silent rehearsal.
 5. End the show and inspect the file in **场次与录像**. Configuration changes in the new room do not modify the embedded example. Editing scenes or cards can invalidate the saved playlist references. Recheck them and save a new list.
