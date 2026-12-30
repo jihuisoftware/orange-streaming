@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Four live layout memories (0.2.185 development preview)
+
+[Source 1bc7f7f](https://github.com/jihuisoftware/orange-streaming/commit/1bc7f7f8d83330fdc49e3c2a3f191def9dd073a4) · [Operator guide](layout-memories.md) · [Windows results](evidence/windows-0.2.185-layout-memory.json)
+
+- Open **现场布局 → 本次出场的布局记忆** to save and recall A through D. Each slot holds the destination and strength of every adjustable view. A reattached desk can recall the same shots. A scene change clears all four slots. Saving, replacing and clearing leave the output alone.
+- The studio fixture saved the opening layout, reattached, saved a dimmed inset and switched between them. The 147-frame recording showed the expected position and brightness. A Windows room restored both canvases without reconnecting either receiver. Separate tests covered stale revisions, a standby cancellation and a strength-only recall.
+- At 25 and 30 fps the worker saved a moving layout, interrupted it with A, then recalled B instantly. Across both receivers and a clean recording, 17,744 checks on 615 decoded frames found a maximum channel error of 3. The two following scene visits had no saved slots. Independent 2D, GLB and VRM regression cases checked movement, fading and presenter continuity.
+- Windows passed 1,187 workspace tests with 406 ignored by default. Thirteen additional worker and desktop cases passed. The packaged recording check measured 25.01 fps over 10.112 seconds. Formatting, strict Windows workspace Clippy and cross-target Clippy for affected crates on both Mac architectures passed.
+- Run `target/portable-0.2.185-layout-memory/orange-streaming.exe` for this unsigned preview. The beta installer is unchanged. The [native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52684346198) was pending at report time. Physical devices, external platforms, endurance, installation and native Mac operation remain open.
+
 ## 2026-12-30 · Move and fade live layers together (0.2.185 development preview)
 
 [Source dc5bee1](https://github.com/jihuisoftware/orange-streaming/commit/dc5bee1c280701749fc470041dc9dfccb8ad5a50) · [Operator guide](live-placement.md#move-and-fade-on-the-same-frame) · [Windows results](evidence/windows-0.2.185-linked-placement.json)
