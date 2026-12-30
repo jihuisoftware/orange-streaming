@@ -1,0 +1,232 @@
+{
+  "schema": 1,
+  "version": "0.2.184",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "d46932b0cf2b3d75a2046f5a1fbeecceb7223396",
+  "portable": "target/portable-0.2.184-source-health",
+  "build": "Unsigned development preview, 11 portable files verified. Existing beta installer unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "1bad5df897f6751590dec5f8fb974832b99faa0cc5c1b94b8c769c6ffdba1622",
+    "orange-avatar-worker.exe": "06e8ddfb69e8ee2065632554bdb048f7da83520d86c2fce534402b86339e69fd",
+    "orange-streaming.exe": "a823254ef8cef3571825df7a8462181fc63e92320f3d28c60c81c823e896c252",
+    "orange-team-server.exe": "5d523ed57c89b0c8d1898668469ee5c5ff4898acd63720ac2f870492c9d399a8",
+    "portable.json": "ee797931785165acb29b4529a886d2db71760885cbbcd654722d068d2fd8a9c4",
+    "studio.md": "c5e90a16bcf5b4aa4a37bba9419e548347712cba7b1a7dba8bedeef990f0e6a0"
+  },
+  "scope": "Synthetic input frames, a dedicated non-activating test window, local recording and loopback receivers. Physical cameras, display capture, public platforms, long runs, installation and Mac runtime remain unverified.",
+  "method": [
+    "Run the workspace test suite with --locked and --test-threads=2, then package-portable and verify-portable with the packaging profile.",
+    "Follow docs/native-capture.md with the packaged media worker and run the five listed window cases serially. Check the diagnostic events with tools/test-support/video-input-report.mjs.",
+    "Follow docs/picture-watch.md for the two packaged-worker tests. Run --check-programme and verify the report with tools/test-support/native-trial-report.mjs."
+  ],
+  "input": {
+    "clock": "Observed monotonic milliseconds, before layer delay and composition",
+    "deterministic_fixture": {
+      "width": 27,
+      "height": 48,
+      "additional_identical_frames": 125,
+      "interval_ms": 40,
+      "held_without_update_ms": 400,
+      "unchanged_ms": 5400,
+      "continuous_fluctuating_black_ms": 1000
+    },
+    "live_during_black": {
+      "black_ms": 3082,
+      "changes": 1,
+      "longest_black_ms": 3082,
+      "longest_unchanged_ms": 3082,
+      "near_black": true,
+      "repeated_updates": 0,
+      "unchanged_ms": 3082
+    },
+    "after_close": {
+      "start_48k": 5760,
+      "ended": true,
+      "available": false,
+      "problem": "closed",
+      "content": {
+        "black_ms": 0,
+        "changes": 2,
+        "longest_black_ms": 3116,
+        "longest_unchanged_ms": 3116,
+        "near_black": false,
+        "repeated_updates": 0,
+        "unchanged_ms": 0
+      },
+      "scene": 1,
+      "layer": 2,
+      "elapsed_ms": 8877,
+      "width": 450,
+      "height": 275,
+      "polls": 223,
+      "available_polls": 129,
+      "updates": 13,
+      "longest_poll_ms": 52,
+      "interruptions": 11,
+      "recoveries": 10,
+      "current_loss_ms": 482,
+      "longest_loss_ms": 569,
+      "resizes": 9,
+      "producer_changes": 0,
+      "merged_changes": 13
+    },
+    "decoded_video_frames": 226,
+    "delayed_layers": [
+      {
+        "fps": 25,
+        "frames": 93,
+        "offset_frames": 10,
+        "lost_together": true
+      },
+      {
+        "fps": 30,
+        "frames": 110,
+        "offset_frames": 12,
+        "lost_together": true
+      }
+    ],
+    "shared_preview": [
+      {
+        "start_48k": 0,
+        "ended": true,
+        "updates": 1,
+        "producer_changes": 0
+      },
+      {
+        "start_48k": 57600,
+        "ended": true,
+        "updates": 1,
+        "producer_changes": 0
+      }
+    ],
+    "standby": [
+      {
+        "mode": "builtin",
+        "manual_return": true,
+        "hide_to_observation_ms": 40,
+        "video": {
+          "landscape": {
+            "frames": 133,
+            "aac": 208,
+            "middle_peak": 0
+          },
+          "portrait": {
+            "frames": 133,
+            "aac": 208,
+            "middle_peak": 0
+          },
+          "recording": {
+            "frames": 133,
+            "aac": 208,
+            "middle_peak": 0
+          }
+        }
+      },
+      {
+        "mode": "custom",
+        "manual_return": true,
+        "hide_to_observation_ms": 77,
+        "video": {
+          "landscape": {
+            "frames": 211,
+            "aac": 330,
+            "middle_peak": 0
+          },
+          "portrait": {
+            "frames": 211,
+            "aac": 330,
+            "middle_peak": 0
+          },
+          "recording": {
+            "frames": 211,
+            "aac": 330,
+            "middle_peak": 0
+          }
+        }
+      }
+    ]
+  },
+  "output": {
+    "studio": [
+      {
+        "fps": 25,
+        "clean_recording": true,
+        "cut_48k": 278400,
+        "same_connections": true,
+        "events": 7,
+        "frames": [
+          205,
+          205,
+          205
+        ]
+      },
+      {
+        "fps": 30,
+        "clean_recording": true,
+        "cut_48k": 278400,
+        "same_connections": true,
+        "events": 7,
+        "frames": [
+          246,
+          246,
+          246
+        ]
+      }
+    ],
+    "room": {
+      "same_connections": true,
+      "events": 5
+    }
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1161,
+      "failed": 0,
+      "ignored": 389,
+      "threads": 2
+    },
+    "additional": 7,
+    "worker_groups": [
+      {
+        "cases": [
+          "picture_alerts_distinguish_both_canvases_and_the_clean_recorder",
+          "room_picture_watch_resets_on_pause_and_emergency_cover"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "selected_window_resize_hide_restore_close_and_record",
+          "capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_standby",
+          "protected_window_mutes_both_canvases_and_holds_until_manual_return",
+          "protected_window_uses_silent_loop_until_manual_return",
+          "shared_preview_and_live_keep_one_source_through_detach_and_take"
+        ],
+        "passed": 5
+      }
+    ],
+    "node": 14,
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "recording_only": {
+      "version": "0.2.184",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 25.03,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    },
+    "documentation_paths": 151
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52663139748",
+    "status_at_check": "pending"
+  }
+}

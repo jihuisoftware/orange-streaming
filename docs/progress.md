@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Input picture monitoring (0.2.184 development preview)
+
+[Source d46932b](https://github.com/jihuisoftware/orange-streaming/commit/d46932b0cf2b3d75a2046f5a1fbeecceb7223396) · [Operator guide](native-capture.md#check-an-input-under-the-overlays) · [Windows results](evidence/windows-0.2.184-source-health.json)
+
+- Open **预览采集统计** or **节目采集统计** to see how long a camera, window or display has stayed near black or unchanged and how many new frames arrived during a still interval. Enable **来源提醒** separately for preview and programme. The local notices leave standby, mute and output alerts unchanged.
+- A synthetic camera supplied 125 new frames with identical samples over five seconds. In the Windows test window, the surrounding programme stayed visible while the input turned black. Session history retained the 3,116 ms peak after recovery and closure. All 226 recorded frames decoded. The 400 ms layer delay still measured 10 frames at 25 fps and 12 at 30 fps.
+- The [native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52663139748) were pending at the time of the local report. Windows passed 1,161 workspace tests, seven additional packaged-worker cases and 14 Node tests. Strict Clippy passed on Windows and for both Mac targets. The unsigned portable preview is separate from the 0.2.184 beta installer. Physical cameras and displays, public streaming and Mac runtime remain unverified for this change.
+
 ## 2026-12-30 · Windows 0.2.184 beta and built-in rooms
 
 [Release source e45d38b](https://github.com/jihuisoftware/orange-streaming/commit/e45d38b3f29c69f11d1ba8fb886a30727755f5ac) · [Regression update 5b8b679](https://github.com/jihuisoftware/orange-streaming/commit/5b8b679c67305719c202f9fb85d06b178f80ce0e) · [Starter rooms and previews](starter-rooms.md) · [Package and playback results](evidence/windows-0.2.184-starter-rooms.json)
