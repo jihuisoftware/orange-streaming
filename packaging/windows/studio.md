@@ -1131,6 +1131,14 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 4. 下播后刷新「场次与录像」或「场次记录」，展开「高光标记」，按分类和备注搜索。设置标记前后要保留的秒数，默认前 15 秒、后 5 秒。点「定位并选取片段」会在对应 MP4 分段的标记处静音暂停，选区只覆盖该段。FLV 先在下方转存 MP4 回放副本，刷新记录后点「定位副本」。中断的录像请先核对可恢复内容。
 5. 用「返回标记」重新定位，用「恢复标记选区」撤回手动改动。点「检查可导出范围」后核对实际切点，若关键帧对齐跳过了标记，可前移至上个关键帧并重新检查。按下方步骤另存新文件。
 
+## Save a recording frame as a PNG
+
+Open a completed MP4 in **场次与录像** or **场次记录**. Choose **回放录像 → 逐帧对齐音画**. Use **上一帧** and **下一帧** to choose a picture. Click **查看原帧并另存 PNG…** to check the image, time and dimensions. Hover to inspect details, especially private information captured in the recording. Choose **确认另存 PNG…** and a new filename. Existing files stay unchanged. **返回逐帧查看** keeps the selected frame and alignment marks.
+
+For locally generated recordings with a color shift, try **本机节目色彩（BT.601）** before opening the full frame. It uses the same limited-range conversion as the local encoder. Leave this option off for external relays. It changes only the PNG preview and export.
+
+Use an MP4 review copy for FLV or a completed recovery copy for interrupted recordings. The player never saves a different frame when the selected one cannot be verified. This control is unavailable during live instant replay.
+
 ## 导出高光片段
 
 1. 在「场次与录像」或「场次记录」中打开已完成的 MP4，点「回放录像」。本软件录制的 FLV 请先转存 MP4 回放副本。中断的文件先另存恢复副本。每次从一个分段取材。

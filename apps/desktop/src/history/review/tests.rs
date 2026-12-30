@@ -71,7 +71,7 @@ pub(in crate::history) fn muted_window(panel: &Panel) -> serde_json::Value {
         "peak_bins":w.peaks.len(),"paused":true,"muted":true})
 }
 
-pub(crate) fn playback(path: &Path) -> serde_json::Value {
+pub(crate) fn playback(path: &Path, still_dir: Option<&Path>) -> serde_json::Value {
     let ctx = egui::Context::default();
     let mut player = Player::new(path.to_owned(), ctx.clone(), None).unwrap();
     let first = reach(&player, |s| s.at >= SECOND / 2 && s.image.is_some());
@@ -124,7 +124,7 @@ pub(crate) fn playback(path: &Path) -> serde_json::Value {
         / reference.as_raw().len() as f64;
     assert!(error < 3.0, "seeked picture differs by {error}");
     drop(sequential);
-    let alignment = super::alignment::tests::review_reference(&ctx, &mut player);
+    let alignment = super::alignment::tests::review_reference(&ctx, &mut player, still_dir);
     let native = std::env::var("ORANGE_TEST_SILENT_CLOCK").as_deref() == Ok("1");
     player.gain.store(0, Ordering::Release);
     player.change(SECOND, false, native);
@@ -238,7 +238,7 @@ fn reopen_saved_replay_from_archive_and_seek_past_the_first_split() {
 #[ignore = "local MP4 test recording supplied via ORANGE_TEST_REVIEW_FILE"]
 fn review_existing_test_clip() {
     let path = PathBuf::from(std::env::var_os("ORANGE_TEST_REVIEW_FILE").unwrap());
-    println!("{}", playback(&path));
+    println!("{}", playback(&path, None));
 }
 
 #[test]

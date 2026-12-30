@@ -573,6 +573,10 @@ cargo test --locked -p orange-media-worker --test interop recording::silent_link
 
 开启本地录像，在录制控制区选择分类，填写可选备注，按 F5 或点「标记高光」。确认显示「已保存」后，下播并刷新场次。在「高光标记」中按分类和备注筛选，设置前后秒数，点「定位并选取片段」打开对应分段。标记不会阻止滚动清理。详见[操作说明](../packaging/windows/studio.md#录制中标记高光)和[记录方式与复验](recording-bookmarks.md)。
 
+### Save one frame from an archived recording
+
+In the development build, open **回放录像 → 逐帧对齐音画**. Select a picture with **上一帧** or **下一帧** and choose **查看原帧并另存 PNG…**. Inspect the full frame, then choose **确认另存 PNG…** and a new filename. [Frame selection and checks](recording-stills.md).
+
 ### 导出高光片段
 
 在回放中点「导出高光片段…」，设置起止时间，再点「检查可导出范围」。起点向后对齐至所选区间内的首个关键帧。静音试看后选新文件名另存 MP4。导出包含录像原声，回放音量不改变片段。详见[操作说明](../packaging/windows/studio.md#导出高光片段)和[切点与时间戳检查](recording-highlights.md)。

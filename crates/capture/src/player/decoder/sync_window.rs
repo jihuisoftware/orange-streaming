@@ -20,6 +20,81 @@ pub struct SyncWindow {
 }
 
 impl SyncWindow {
+    /// Reopen the same seek window for a single picture at its native display
+    /// size. A nearby keyframe or a different picture at the same time is not
+    /// a substitute for the thumbnail the operator actually reviewed.
+    pub fn native_still(
+        &self,
+        path: &Path,
+        index: usize,
+        studio_color: bool,
+        current: impl Fn() -> bool,
+    ) -> Result<Arc<RgbaImage>> {
+        let (at, thumbnail) = self.frames.get(index).ok_or("请选择要保存的画面")?;
+        if !(self.start..self.end).contains(at) || !current() {
+            return Err("所选画面已失效");
+        }
+        let pin = orange_program::recording::recovery::open_review(path)
+            .map_err(|_| "无法重新打开已完成的录像")?;
+        let unchanged = || {
+            pin.metadata().is_ok_and(|m| {
+                m.len() == self.revision.0 && m.modified().ok() == Some(self.revision.1)
+            })
+        };
+        if !unchanged() {
+            return Err("录像已变化，请重新选择画面");
+        }
+        #[cfg(windows)]
+        let _runtime = super::native::Runtime::start()?;
+        let mut video = Video::open(path, self.start.saturating_sub(SECOND / 5), EDGE)?;
+        let mut last = None;
+        for _ in 0..512 + MAX_FRAMES {
+            if !current() {
+                return Err("已取消读取原帧");
+            }
+            let next = match video.next.take() {
+                Some(first) => Some(first),
+                None => video.reader.next()?,
+            };
+            let Some((pts, sample)) = next else { break };
+            if last.is_some_and(|p| p >= pts) || pts > *at as i64 {
+                break;
+            }
+            last = Some(pts);
+            if pts == *at as i64 {
+                if video.reader.rgba(&sample, EDGE)? != *thumbnail {
+                    return Err("画面与预览不一致，请重新打开录像");
+                }
+                // Both native readers validate their display bounds before
+                // conversion, including orientation and the visible aperture.
+                let pixels = video.reader.rgba(&sample, 4096)?;
+                let pixels = if studio_color {
+                    #[cfg(windows)]
+                    {
+                        Reader::studio_still(
+                            path,
+                            self.start.saturating_sub(SECOND / 5),
+                            pts,
+                            pixels.dimensions(),
+                            &current,
+                        )?
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        return Err("此系统使用默认色彩");
+                    }
+                } else {
+                    pixels
+                };
+                if !unchanged() || !current() {
+                    return Err("所选画面已失效");
+                }
+                return Ok(pixels);
+            }
+        }
+        Err("无法精确定位所选画面，请重新选择")
+    }
+
     /// Times are in 48 kHz samples, independently of the video frame rate.
     pub fn open(path: &Path, center: u64, current: impl Fn() -> bool) -> Result<Self> {
         let pin = orange_program::recording::recovery::open_review(path)

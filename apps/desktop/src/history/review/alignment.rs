@@ -1,5 +1,6 @@
 //! Manual comparison of visible contact and a recorded sound. No device
 //! identifiers, file names, image data or waveforms are copied to the report.
+mod still;
 use super::{Player, SECOND, Screen, SyncWindow, clock, egui};
 use egui::{Color32, Stroke, pos2, vec2};
 use orange_program::calibration::manual::{Mark, Marks, PER_MS, suggest_onset};
@@ -20,10 +21,21 @@ pub(super) struct Panel {
     marks: Marks,
     note: &'static str,
     focus: Option<Mark>,
+    still: Option<still::Panel>,
+    studio_color: bool,
 }
 
 impl Player {
-    pub(super) fn alignment_ui(&mut self, ui: &mut egui::Ui, screen: &Screen) {
+    pub(super) fn alignment_ui(&mut self, ui: &mut egui::Ui, screen: &Screen, archive: bool) {
+        if !archive {
+            self.alignment.close_still();
+        }
+        if let Some(panel) = &mut self.alignment.still {
+            if panel.show(ui) {
+                self.alignment.close_still();
+            }
+            return;
+        }
         let clip = screen.window.as_deref();
         if let Some(w) = clip {
             self.alignment.select(self.request.generation, screen.at, w);
@@ -67,6 +79,30 @@ impl Player {
         ui.weak("找到双手刚接触的第一帧，再点下方波形中同一次拍手的起音。");
         self.alignment.controls(ui, w);
         self.paint_image(ui, Some(w.frames[self.alignment.frame].1.clone()));
+        #[cfg(windows)]
+        if archive && screen.revision.is_some() {
+            ui.checkbox(&mut self.alignment.studio_color, "本机节目色彩（BT.601）")
+                .on_hover_text(
+                    "仅用于本机生成的节目录像原帧。外部转推请保留系统默认。不会改变回放或录像。",
+                );
+        }
+        if archive
+            && let Some(revision) = screen.revision
+            && ui
+                .button("查看原帧并另存 PNG…")
+                .on_hover_text("读取当前选中帧的原始画幅，不含回放控件和波形")
+                .clicked()
+        {
+            self.alignment.still = Some(still::Panel::open(
+                ui.ctx(),
+                self.path.clone(),
+                revision,
+                screen.window.as_ref().unwrap().clone(),
+                self.alignment.frame,
+                self.alignment.studio_color,
+            ));
+            return;
+        }
         self.alignment.measure(ui, w);
         if let Some(mark) = self.alignment.history(ui) {
             self.alignment.focus = Some(mark);
@@ -79,6 +115,9 @@ impl Player {
 }
 
 impl Panel {
+    pub(super) fn close_still(&mut self) {
+        self.still = None;
+    }
     fn select(&mut self, generation: u64, center: u64, w: &SyncWindow) {
         if self.generation == Some(generation) {
             return;

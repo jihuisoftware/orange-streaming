@@ -1,5 +1,7 @@
 # Recording highlights
 
+For a single frame, [save the selected picture as a full-size PNG](recording-stills.md).
+
 Orange Streaming 0.2.127 can save part of a completed recording as a new MP4. Video and audio use the original compressed samples. No new encoder, upload, platform connection or external application is needed for export.
 
 To find a moment you flagged while recording, open [live recording bookmarks](recording-bookmarks.md) in the session archive. The selection is clamped to the original segment. Check that the actual keyframe range still includes the bookmark.

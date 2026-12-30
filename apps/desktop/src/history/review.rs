@@ -122,13 +122,21 @@ impl Job {
         }
         if request.inspect {
             // No audio device or programme connection is needed for frame review.
+            let revision = orange_program::recording::recovery::clip::Revision::read(&self.path)
+                .map_err(|_| "无法确认录像版本")?;
             let clip = SyncWindow::open(&self.path, request.at, || self.current(request))?;
+            if orange_program::recording::recovery::clip::Revision::read(&self.path).ok()
+                != Some(revision)
+            {
+                return Err("录像已变化，请重新打开");
+            }
             if let Some(guard) = &mut self.replay {
                 guard.check(&self.path, request.sound)?;
             }
             self.publish(&Screen {
                 at: request.at,
                 duration: clip.duration,
+                revision: Some(revision),
                 window: Some(Arc::new(clip)),
                 generation: request.generation,
                 ..Default::default()
@@ -358,6 +366,7 @@ impl Player {
         self.request = request;
         let at = request.at;
         self.drag = None;
+        self.alignment.close_still();
         self.texture = None;
         *self.state.lock().unwrap() = Screen {
             at,
@@ -382,7 +391,7 @@ impl Player {
             return;
         }
         if self.request.inspect {
-            self.alignment_ui(ui, &frame);
+            self.alignment_ui(ui, &frame, view != View::LiveReplay);
             return;
         }
         if let Some(reason) = frame.error {

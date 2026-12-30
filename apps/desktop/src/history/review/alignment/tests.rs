@@ -65,7 +65,7 @@ fn copy(ctx: &Context, p: &mut Player) -> Value {
         .expect("timings not copied")
 }
 
-fn clip() -> SyncWindow {
+pub(super) fn clip() -> SyncWindow {
     let mut peaks = vec![0; 2000];
     peaks[1200..1240].fill(20000);
     let start = 90_000 * SECOND;
@@ -165,7 +165,11 @@ fn changing_recording_discards_old_marks_and_focus() {
 
 /// Exercise the operator controls on the packaged studio's own test image,
 /// then return only numeric evidence to the independent FFmpeg verifier.
-pub(in crate::history::review) fn review_reference(ctx: &Context, p: &mut Player) -> Value {
+pub(in crate::history::review) fn review_reference(
+    ctx: &Context,
+    p: &mut Player,
+    still_dir: Option<&std::path::Path>,
+) -> Value {
     let target = 3 * SECOND;
     p.change(target, true, false);
     reach(p, |frame| frame.image.is_some());
@@ -209,10 +213,76 @@ pub(in crate::history::review) fn review_reference(ctx: &Context, p: &mut Player
         result["abs_p95_ms"].as_f64().unwrap() <= 8.,
         "recording offset {offset:.3} ms"
     );
+    let mut stills = Vec::new();
+    if let Some(dir) = still_dir {
+        let before = std::fs::read(&p.path).unwrap();
+        assert!(w.native_still(&p.path, index, false, || false).is_err());
+        let mut stale = SyncWindow::open(&p.path, target, || true).unwrap();
+        stale.frames[index].1 = w.frames[i].1.clone();
+        assert_eq!(
+            stale
+                .native_still(&p.path, index, false, || true)
+                .unwrap_err(),
+            "画面与预览不一致，请重新打开录像"
+        );
+        // The live player shares the alignment UI but must have no export.
+        let live = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default()
+                .show(ctx, |ui| p.controls(ui, super::super::View::LiveReplay));
+        });
+        assert!(
+            !live
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape,Shape::Text(t) if t.galley.job.text.contains("PNG")))
+        );
+        #[cfg(windows)]
+        {
+            button(ctx, p, "查看原帧并另存 PNG…");
+            let original = super::still::tests::export(
+                p.alignment.still.as_mut().unwrap(),
+                ctx,
+                &dir.join("system.png"),
+            );
+            assert_eq!(original["at_48k"], w.frames[index].0);
+            button(ctx, p, "返回逐帧查看");
+            button(ctx, p, "本机节目色彩（BT.601）");
+            assert!(p.alignment.studio_color);
+        }
+        for (step, name) in [("上一帧", "before.png"), ("下一帧", "flash.png")] {
+            button(ctx, p, step);
+            let selected = p.alignment.frame;
+            button(ctx, p, "查看原帧并另存 PNG…");
+            let record = super::still::tests::export(
+                p.alignment.still.as_mut().unwrap(),
+                ctx,
+                &dir.join(name),
+            );
+            assert_eq!(record["at_48k"], w.frames[selected].0);
+            assert!(
+                record["width"]
+                    .as_u64()
+                    .unwrap()
+                    .max(record["height"].as_u64().unwrap())
+                    > 720
+            );
+            stills.push(record);
+            button(ctx, p, "返回逐帧查看");
+            assert!(
+                p.alignment.still.is_none()
+                    && p.request.inspect
+                    && p.request.paused
+                    && !p.request.sound
+            );
+            assert_eq!(p.alignment.frame, selected);
+        }
+        assert_eq!(std::fs::read(&p.path).unwrap(), before);
+        assert_eq!(copy(ctx, p), result);
+    }
     button(ctx, p, "返回静音回放");
     let paused = reach(p, |frame| frame.image.is_some());
     assert_eq!(paused.at, w.frames[index].0);
     assert!(!p.request.sound && p.request.paused && !p.request.inspect);
     assert!(SyncWindow::open(&p.path, target, || false).is_err());
-    json!({"frames":w.frames.len(),"bins":w.peaks.len(),"report":result,"cancelled":true,"paused":true})
+    json!({"frames":w.frames.len(),"bins":w.peaks.len(),"report":result,"stills":stills,"cancelled":true,"paused":true})
 }

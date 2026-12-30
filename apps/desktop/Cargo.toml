@@ -22,7 +22,7 @@ rfd = "0.15"
 tempfile="3"
 serde_json.workspace = true
 serde.workspace = true
-image = { version="0.25",default-features=false,features=["jpeg"] }
+image = { version="0.25",default-features=false,features=["jpeg","png"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 chrono = {version="0.4",default-features=false,features=["clock","std"]}

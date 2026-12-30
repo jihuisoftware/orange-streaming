@@ -502,6 +502,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 **0.2.18 实测范围**　双路播出时模拟写入停顿、剩余空间低于预留值和部分写入后返回磁盘已满，核对了改用其他目录、分段恢复和反复暂停。模拟只存在于测试程序中。真实满盘、突然断电和故障硬件仍待验收。[验证步骤](endurance.md)
 
+**Recording reuse in development** · [Select an exact recorded frame](recording-stills.md) in the archive, inspect it at its recorded size and save a PNG for a cover or image layer. The local check decodes adjacent frames independently and verifies the flash boundary. Live replay remains read-only.
+
 ### 4. 可选虚拟主持人与内容制作
 
 - 2D 图层角色、Blender GLB 和 VRM 1.0 都能输出透明背景，作为普通图层缩放、遮挡、移动和隐藏。保留角色独立排练、资产校验、版本冻结和回退。

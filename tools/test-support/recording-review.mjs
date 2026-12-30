@@ -64,6 +64,55 @@ const video=right.filter(p=>p.codec_type==="video").map(p=>Math.round(+p.pts_tim
 assert.equal(video.length*256,pixels.length);
 const edge=video.findIndex(t=>Math.abs(t-mark.video_sample)<=48);
 assert.ok(edge>0 && pixels[256*(edge-1)+248]<180 && pixels[256*edge+248]>=180);
+// Verify the two exported PNGs against adjacent decoded presentation
+// frames. Checking dimensions alone would allow an upscaled thumbnail.
+const size = JSON.parse(execFileSync(binary("ffprobe"), ["-v","error","-select_streams","v:0",
+    "-show_entries","stream=width,height","-of","json",join(folder,copy)],{windowsHide:true,encoding:"utf8"})).streams[0];
+assert.equal(inspect.stills.length,2);
+const raw = decode("-an","-vf","scale=160:90:flags=area","-fps_mode","passthrough","-pix_fmt","gray","-f","rawvideo");
+const area = 160 * 90;
+assert.equal(raw.length,area * video.length);
+// Full-frame RGB check at the native size. Orange makes local NV12
+// with the limited-range BT.601 matrix. Uneven padding and chroma-plane
+// shifts are visible here even when the flash survives a reduced preview.
+const rgb = decode("-an","-vf","select=between(n\\,"+(edge-1)+"\\,"+edge+"),scale=in_color_matrix=bt601",
+    "-fps_mode","passthrough","-pix_fmt","rgb24","-f","rawvideo");
+const stride = size.width*size.height*3;
+assert.equal(rgb.length,2*stride);
+function rgbError(name,i) {
+    const decoded = execFileSync(binary("ffmpeg"),["-nostdin","-v","error","-xerror","-i",join(folder,name),
+        "-pix_fmt","rgb24","-f","rawvideo","-"],{windowsHide:true,maxBuffer:8*1024*1024});
+    assert.equal(decoded.length,stride);
+    const offset=i*stride;
+    let sum=0;
+    for (let j=0;j<stride;j++) sum+=Math.abs(rgb[offset+j]-decoded[j]);
+    return sum/stride;
+}
+const stills = ["before.png","flash.png"].map((name,i) => {
+    const record = inspect.stills[i];
+    const file = join(folder,name);
+    const frame = edge - 1 + i;
+    assert.ok(record.pixel_round_trip && Math.abs(record.at_48k-video[frame])<=48);
+    assert.equal(record.bytes,statSync(file).size);
+    assert.ok(record.bytes>24 && record.bytes<=16*1024*1024);
+    const bytes = readFileSync(file);
+    assert.equal(bytes.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+    assert.deepEqual([bytes.readUInt32BE(16),bytes.readUInt32BE(20)],[size.width,size.height]);
+    assert.deepEqual([record.width,record.height],[size.width,size.height]);
+    const decoded = execFileSync(binary("ffmpeg"),["-nostdin","-v","error","-xerror","-i",file,
+        "-vf","scale=160:90:flags=area","-pix_fmt","gray","-f","rawvideo","-"],{windowsHide:true});
+    assert.equal(decoded.length, area);
+    const diff = n => decoded.reduce((sum,y,p) => sum+Math.abs(y-raw[n*area+p]),0)/area;
+    const error = diff(frame);
+    const neighbor = diff(i ? frame-1 : frame+1);
+    assert.ok(error<12 && error<neighbor, "PNG does not match the selected frame");
+    const flash = decoded[84*160+80];
+    assert.equal(flash>=180,i===1);
+    const mean_rgb_error = rgbError(name,i);
+    assert.ok(mean_rgb_error<(report.os==="windows"?3:12), "RGB pixels differ from the reference");
+    return {frame,mean_rgb_error,mean_luma_error:error,neighbor_error:neighbor,flash_luma:flash};
+});
+const system_color_error = report.os==="windows" ? rgbError("system.png",1) : undefined;
 const pcm=decode("-vn","-ar","48000","-ac","1","-f","s16le");
 const audioOrigin=Math.round(48000*Number(right.find(p=>p.codec_type==="audio").pts_time));
 let onset=video[edge]-24000;
@@ -72,4 +121,4 @@ assert.ok(onset<video[edge]+24000);
 assert.ok(Math.abs(mark.audio_sample-onset)<=4*48);
 assert.equal(mark.offset_ms,(mark.audio_sample-mark.video_sample)/48);
 assert.equal(summary.abs_p95_ms,Math.abs(mark.offset_ms));
-console.log(JSON.stringify({ ...report, decoded_both: true, tracks, audio_timing, independent_mark:{video_sample:video[edge],audio_sample:onset,offset_ms:(onset-video[edge])/48} }));
+console.log(JSON.stringify({ ...report, decoded_both: true, stills, system_color_error, tracks, audio_timing, independent_mark:{video_sample:video[edge],audio_sample:onset,offset_ms:(onset-video[edge])/48} }));

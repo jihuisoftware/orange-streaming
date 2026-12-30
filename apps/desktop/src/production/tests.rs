@@ -1067,9 +1067,27 @@ fn local_backup_image_is_checked_frozen_and_recorded() {
 #[test]
 #[ignore = "uses disposable independent studio recording directory and native workers"]
 fn local_recording_review() {
+    recording_still_trial(false);
+}
+
+#[test]
+#[ignore = "disposable portrait recording directory and native workers"]
+fn portrait_recording_still_review() {
+    recording_still_trial(true);
+}
+
+fn recording_still_trial(portrait: bool) {
     use crate::history::review::tests::playback;
     use orange_program::recording::recovery::inspect;
-    let (dir, editor, mut panel) = prepare("review");
+    let (dir, editor, mut panel) = prepare(if portrait {
+        "portrait-review"
+    } else {
+        "review"
+    });
+    if portrait {
+        panel.profile.rate = Rate::Fps30;
+        panel.recording.as_mut().unwrap().canvas = Some(Canvas::Portrait);
+    }
     let recording = panel.recording.as_mut().unwrap();
     recording.container = Container::Flv;
     recording.segment_seconds = 60;
@@ -1098,7 +1116,7 @@ fn local_recording_review() {
     let result = inspect(&copy).unwrap();
     assert_eq!(input.frames, result.frames);
     assert_eq!(input.audio_packets, result.audio_packets);
-    let report = playback(&copy);
+    let report = playback(&copy, Some(&dir));
     assert_eq!(before, fs::read(&path).unwrap());
     let playback = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"original_preserved":true,
         "frames":input.frames,"audio_packets":input.audio_packets,"copy_registered":true,"playback":report});

@@ -1,6 +1,7 @@
 //! Synchronous Media Foundation readers. All COM objects stay on the decoder
 //! thread, never in the UI or the live encoder. Convert both PTS domains to 48 kHz.
 use super::Result;
+mod still;
 use ::windows::{
     Win32::{
         Media::MediaFoundation::*,
@@ -58,11 +59,14 @@ impl Reader {
         Self::open_at(path, index, 0)
     }
     pub(super) fn open_at(path: &Path, index: u32, at: u64) -> Result<Option<Self>> {
+        Self::open_format(path, index, at, false)
+    }
+    fn open_format(path: &Path, index: u32, at: u64, nv12: bool) -> Result<Option<Self>> {
         unsafe {
             let mut attrs = None;
             MFCreateAttributes(&mut attrs, 2).map_err(|_| FAILED)?;
             let attrs = attrs.ok_or(FAILED)?;
-            if index == VIDEO {
+            if index == VIDEO && !nv12 {
                 attrs
                     .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
                     .map_err(|_| FAILED)?;
@@ -85,7 +89,14 @@ impl Reader {
             source.SetStreamSelection(index, true).map_err(|_| FAILED)?;
             let ty = MFCreateMediaType().map_err(|_| FAILED)?;
             let (major, sub) = if index == VIDEO {
-                (MFMediaType_Video, MFVideoFormat_RGB32)
+                (
+                    MFMediaType_Video,
+                    if nv12 {
+                        MFVideoFormat_NV12
+                    } else {
+                        MFVideoFormat_RGB32
+                    },
+                )
             } else {
                 (MFMediaType_Audio, MFAudioFormat_PCM)
             };
