@@ -1,0 +1,292 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "version": "0.2.186",
+  "revision": "7eb19d4a05eda4bd76f24212530ac14137ff19df",
+  "portable": "target/portable-0.2.186-maintenance",
+  "build": "Unsigned development preview from isolated sources. Includes the team server, worker and desktop. The existing beta installer and node archive remain unchanged.",
+  "sha256": {
+    "orange-media-worker.exe": "67e8a4610cef8676daaaf2ee99d90e3460c3d8d71c0f186e92fe8bae31ab5cc9",
+    "orange-avatar-worker.exe": "5a37058fa1bfdaa5b9edab71e456a52dba212002a44282bc23955e9e9b9fbe72",
+    "orange-streaming.exe": "79aa84dff80bdf5b9cc3eccb3f9f0dd1d57ac446a8325039e8d691e6902d93c7",
+    "orange-team-server.exe": "60567ef172ba9391230c52471f8bdcda53cb991c7a504aace8932de68a0e0062",
+    "portable.json": "43ffec720655ec1135a9d640d79c4d3f549ab5b9d35317ded44cf0a046e6beec",
+    "studio.md": "b8c68a8735722786a83d7b5e36e077ba9ee8946fc6d09d35d827ceb1ba3732f7"
+  },
+  "native_ci": {
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52693734400",
+    "status_at_check": "pending",
+    "conclusion_at_check": null
+  },
+  "scope": "Temporary PostgreSQL databases and local receivers on a single host. The projection is advisory and limited to the current team. It neither reserves capacity nor proves availability on physical hosts. Public channels, production databases, endurance and native Mac acceptance remain open.",
+  "method": [
+    "Compare live placement against all 512 three-show graphs. For every one of 4096 four-show graphs compare the pinned and flexible shortfall with an independent enumeration at five time boundaries. Check disjoint windows and clipping at 24 hours.",
+    "Book four rooms through the packaged service. Supply synthetic worker registrations and a live lease, then drive the calendar controls. Confirm the maximum gap and filter its contributors. Compare database fingerprints across the checks, then drain the extra node and measure again.",
+    "Use separate fixtures for concurrent revocation, isolation, truncated calendars, package consistency and local playout. Run two supervisors with a planned transfer and a simulated stalled transfer destination. Decode both loopback outputs.",
+    "Exercise the largest complete report with 128 current and 128 queued synthetic rows, each having 128 candidates. Time calculation only in an optimized build. Measure the report JSON without the outer reply."
+  ],
+  "overlap": {
+    "after_drain_minimum": [
+      1,
+      2,
+      1
+    ],
+    "all_had_candidates": true,
+    "gaps": [
+      {
+        "affected": 2,
+        "demand": 3,
+        "end": 900,
+        "minimum_missing": 0,
+        "missing": 1,
+        "start": 600
+      },
+      {
+        "affected": 3,
+        "demand": 4,
+        "end": 1200,
+        "minimum_missing": 1,
+        "missing": 2,
+        "start": 900
+      },
+      {
+        "affected": 2,
+        "demand": 3,
+        "end": 1800,
+        "minimum_missing": 0,
+        "missing": 1,
+        "start": 1200
+      }
+    ],
+    "independent_room_excluded": true,
+    "native": true,
+    "peak": 4,
+    "read_only": true,
+    "rooms": 4
+  },
+  "maintenance": {
+    "active": 2,
+    "admin_only": true,
+    "after_capability_change": 1,
+    "after_voice_loss": 0,
+    "concurrent_downgrade": true,
+    "cross_team_hidden": true,
+    "distinct_spares": 2,
+    "lost_lease": true,
+    "native": true,
+    "queued_shown": 128,
+    "queued_total": 129,
+    "read_only": true,
+    "routes": 2,
+    "shared_capacity": true,
+    "stale_refused": true,
+    "teams": 2,
+    "upcoming": 1
+  },
+  "preflight": {
+    "adjacent_peak": 0,
+    "after_cancellation_fen": 0,
+    "after_node_drain": 1,
+    "check_writes": 0,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "drain_rechecked": true,
+    "estimated_fen": 135,
+    "idempotent_booking": true,
+    "idle_supervisors": 2,
+    "missing_chunk_detected": true,
+    "model_reports_checked": [
+      "not_advertised",
+      "unavailable",
+      "missing",
+      "stale",
+      "present"
+    ],
+    "no_model_probe_by_default": true,
+    "other_team_refused": true,
+    "preflight_opened_output": false,
+    "reserved_fen": 135,
+    "same_worker_eligible": 1,
+    "schema": 26,
+    "split_eligible": 0,
+    "stale_draft_refused": true,
+    "unknown_actor_version_excluded": true,
+    "version": "0.2.186",
+    "viewer_refused": true,
+    "with_model": 1,
+    "workers": 2
+  },
+  "transfer": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      58,
+      58
+    ],
+    "fallback_release_to_report": [
+      {
+        "confirmed_ms": 4100,
+        "video_report_ms": 3854
+      },
+      {
+        "confirmed_ms": 4253,
+        "video_report_ms": 3854
+      }
+    ],
+    "fallback_release_to_send_ms": 3845,
+    "fallback_request_to_decoded_ms": [
+      4063,
+      4063
+    ],
+    "first_confirmation_preserved": true,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "loopback_platform_recognition_rejected": true,
+    "maintenance_checked": true,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "ordinary_observation_excluded": true,
+    "original_frames": [
+      47,
+      47
+    ],
+    "outputs": 2,
+    "pending_impact": true,
+    "protected_frames": [
+      59,
+      59
+    ],
+    "release_to_report": [
+      {
+        "confirmed_ms": 1104,
+        "video_report_ms": 823
+      },
+      {
+        "confirmed_ms": 1228,
+        "video_report_ms": 823
+      }
+    ],
+    "release_to_sending_ms": 805,
+    "request_to_decoded_ms": [
+      1184,
+      1185
+    ],
+    "request_to_sending_ms": 1370,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stale_recognition_rejected": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.186"
+  },
+  "queued_package": {
+    "booked_revision": 3,
+    "cancelled_during_scan": true,
+    "current_draft_unaffected": true,
+    "draft_revision": 5,
+    "frozen_verified": 3,
+    "missing_voice_workers_ready": 0,
+    "native": false,
+    "preferred_model_workers": 1,
+    "read_only": true,
+    "ready_nodes": 1,
+    "ready_workers": 2,
+    "same_size_damage_detected": true,
+    "time_revision_rechecked": true,
+    "viewer_denied": true,
+    "wrong_room_denied": true,
+    "wrong_team_denied": true
+  },
+  "saved_package": {
+    "actor_only": true,
+    "concurrent_scans": 2,
+    "excess_scan_rejected": true,
+    "gap_detected": true,
+    "membership_rechecked": true,
+    "missing_backup": true,
+    "native": false,
+    "parts": 6,
+    "postgres": "17.12",
+    "primary_bytes": 5243889,
+    "quick_length_check_still_passed": true,
+    "read_only": true,
+    "room_change_rechecked": true,
+    "same_size_mismatches": 2,
+    "stale_rejected": true,
+    "verified": 3,
+    "viewer_denied": true,
+    "wrong_team_denied": true
+  },
+  "dense": {
+    "analysis_us": 145691,
+    "candidates": 128,
+    "maximum_missing": 128,
+    "response_bytes": 1068623,
+    "shows": 256,
+    "windows": 255
+  },
+  "tests": {
+    "rust": {
+      "bins": 36,
+      "passed": 1199,
+      "failed": 0,
+      "ignored": 411,
+      "threads": 2
+    },
+    "additional": [
+      {
+        "passed": 1,
+        "cases": [
+          "postgres_node_maintenance_impact_is_scoped_and_read_only"
+        ]
+      },
+      {
+        "passed": 2,
+        "cases": [
+          "postgres_queued_check_uses_frozen_packages_and_current_nodes",
+          "postgres_saved_package_check_is_read_only_and_scoped"
+        ]
+      },
+      {
+        "passed": 1,
+        "cases": [
+          "maintenance_overlap_bounded_dense_snapshot"
+        ]
+      }
+    ],
+    "interactive_cases": [
+      "native_operator_inspects_node_impact_without_changing_policy",
+      "native_operator_compares_maintenance_windows"
+    ],
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Apple silicon and Intel Mac cross-target checks for programme, service and desktop"
+    ],
+    "documentation_paths": 257,
+    "recording_only": {
+      "version": "0.2.186",
+      "os": "windows",
+      "arch": "x86_64",
+      "recording_ms": 10112,
+      "mean_fps": 25.05,
+      "previews": 51,
+      "pairs": 9,
+      "abs_p95_ms": 0
+    }
+  }
+}

@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Check overlapping shows before maintenance (0.2.186 development preview)
+
+[Source 7eb19d4](https://github.com/jihuisoftware/orange-streaming/commit/7eb19d4a05eda4bd76f24212530ac14137ff19df) · [Operator guide](node-maintenance.md#compare-overlapping-shows) · [Windows and PostgreSQL results](evidence/windows-0.2.186-maintenance-overlap.json)
+
+- Under **播出节点与维护 → 检查维护影响**, choose **最大缺口** and **只看相关场次**. The 24-hour report compares the proposed live transfers with a fresh assignment for each interval. It leaves bookings and leases unchanged. Expired or incomplete snapshots hide the calculation.
+- In a four-room test every show had an alternate node. The proposed live transfers left shortages of 1, 2 and 1 nodes in three successive intervals. Reassigning the live show could reduce these to 0, 1 and 0. After draining the extra node the minimum returned to 1, 2 and 1. The desktop excluded the unrelated fourth room from the conflict list.
+- Independent enumeration checked 4,096 eligibility graphs across five time boundaries. An optimized synthetic run with 256 shows and 128 candidates took 145.691 ms for the calculation alone and produced 1,068,623 bytes of report JSON. In a separate local handoff, both receivers decoded the replacement within 1,185 ms of the request and the simulated stalled handoff recovered in 4,063 ms. These measurements cover one machine.
+- Windows passed 1,199 workspace tests with 411 ignored by default. Three PostgreSQL cases, two desktop fixtures and the optimized size check passed. Formatting and strict Clippy passed on Windows, with cross-target checks for the affected crates on both Mac architectures. The [native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52693734400) was pending at report time. Physical node isolation, external channels, endurance and native Mac acceptance remain open.
+- Use the matching desktop and team service from `target/portable-0.2.186-maintenance`. This unsigned preview preserves schema 26 and leaves the previous beta installer and node archive unchanged.
+
 ## 2026-12-30 · Native video input and receiver checks (0.2.186 development preview)
 
 [Source 25ec818](https://github.com/jihuisoftware/orange-streaming/commit/25ec8187f8a1a356de304736649cb6cd088b7365) · [Video input](parallel-encoding.md#native-frame-preparation) · [Windows measurements](evidence/windows-0.2.186-video-input.json)
