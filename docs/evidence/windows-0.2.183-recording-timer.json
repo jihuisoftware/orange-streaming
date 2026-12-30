@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "version": "0.2.183",
+  "build": "Independent recording timer and compact output setup development preview",
+  "date": "2026-12-30",
+  "system": "Windows x64",
+  "revision": "5cd761fb898d9dc3d40e70be761c03f0c5d4ef71",
+  "timer_revision": "fca75e3ecd009527a94d3936803ba2f669581c86",
+  "portable": "target/portable-0.2.183-recording-timer",
+  "native_ci": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52649127567",
+  "scope": "The studio and Windows room tests used synthetic signals and loopback only. No platform, device, long-run, signed installer or native Mac acceptance is claimed.",
+  "method": "The desk armed and cancelled one recording deadline, then replaced a second deadline with a four-second countdown and detached. The same publishing session was reopened after expiry. FFprobe checked video and AAC cadence and FFmpeg decoded the recording and both receiver files. The Windows room stopped a paused run, restarted recording and rejected an edit for the old run. The relay waited without input until expiry and subsequently forwarded a local publisher without creating a file.",
+  "timer": {
+    "connections_preserved": true,
+    "detached": true,
+    "elapsed_ms": 4006,
+    "end_timer_preserved": true,
+    "local": {
+      "audio_end_ms": 6400,
+      "audio_packets": 300,
+      "frames": 160,
+      "video_end_ms": 6400
+    },
+    "streams": [
+      {
+        "audio_end_ms": 7999,
+        "audio_packets": 375,
+        "frames": 200,
+        "video_end_ms": 8000
+      },
+      {
+        "audio_end_ms": 7999,
+        "audio_packets": 375,
+        "frames": 200,
+        "video_end_ms": 8000
+      }
+    ],
+    "timer_events": [
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 30
+          },
+          "elapsed_ms": 1958,
+          "revision": 1
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "cancelled"
+          },
+          "elapsed_ms": 2057,
+          "revision": 2
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 20
+          },
+          "elapsed_ms": 2061,
+          "revision": 3
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "armed",
+            "seconds": 4
+          },
+          "elapsed_ms": 2415,
+          "revision": 4
+        }
+      },
+      {
+        "run": 1,
+        "timer": {
+          "action": {
+            "kind": "elapsed"
+          },
+          "elapsed_ms": 6421,
+          "revision": 4
+        }
+      }
+    ],
+    "version": "0.2.183"
+  },
+  "room": {
+    "connections_kept": true,
+    "duplicate_rejected": true,
+    "sealed_ms": [
+      1194,
+      994
+    ],
+    "stale_run_rejected": true,
+    "stopped_while_paused": true,
+    "version": "0.2.183"
+  },
+  "idle": {
+    "files": 0,
+    "published_after_expiry": true,
+    "receiver": {
+      "audio_end_ms": 3199,
+      "audio_packets": 150,
+      "frames": 80,
+      "video_end_ms": 3200
+    },
+    "version": "0.2.183"
+  },
+  "regressions": {
+    "worker_groups": [
+      {
+        "cases": [
+          "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+          "windows_room_stops_only_the_current_recording_on_deadline"
+        ],
+        "passed": 2
+      },
+      {
+        "cases": [
+          "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input"
+        ],
+        "passed": 1
+      },
+      {
+        "cases": [
+          "detached_scene_seals_recording_and_both_outputs_without_a_desktop",
+          "external_input_wait_and_rejoin_use_the_worker_deadline",
+          "pause_and_deferred_routes_do_not_suspend_the_countdown",
+          "an_idle_external_input_expires_without_creating_a_recording",
+          "cancelling_the_live_countdown_keeps_recording_until_manual_stop"
+        ],
+        "passed": 5
+      },
+      {
+        "cases": [
+          "studio_arms_and_cancels_low_space_then_moves_while_detached",
+          "windows_room_plans_one_timed_recording_move",
+          "operator_splits_the_current_recording_without_stopping_the_programme",
+          "windows_room_splits_only_the_recorder_and_rejects_a_stale_click"
+        ],
+        "passed": 4
+      },
+      {
+        "cases": [
+          "live_pause_stop_restart_and_session_end_cover_every_last_picture",
+          "private_recording_started_late_can_pause_resume_and_restart_without_leaking"
+        ],
+        "passed": 2
+      }
+    ],
+    "worker_tests": 14,
+    "node": 14,
+    "documentation_paths": 371,
+    "rust": {
+      "bins": 36,
+      "passed": 1132,
+      "failed": 0,
+      "ignored": 386,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows x64 workspace",
+      "Apple silicon and Intel Mac cross-target checks for affected crates"
+    ],
+    "format_checked": true,
+    "single_trial": {
+      "passed": true,
+      "mean_fps": 25.00212584123578,
+      "recording_ms": 10069,
+      "pairs": 9
+    },
+    "playlist_script": [
+      {
+        "name": "controls",
+        "passed": 7
+      },
+      {
+        "name": "receivers",
+        "passed": 3
+      }
+    ],
+    "playlist_inventory": 11,
+    "playlist_receipts": [
+      {
+        "kind": "Zoom tour evidence",
+        "count": 1
+      },
+      {
+        "kind": "Playlist end evidence",
+        "count": 3
+      },
+      {
+        "kind": "Timed list evidence",
+        "count": 2
+      },
+      {
+        "kind": "Operator hold evidence",
+        "count": 2
+      }
+    ],
+    "repeated_on_final_sources": [
+      "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+      "windows_room_stops_only_the_current_recording_on_deadline",
+      "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input"
+    ]
+  },
+  "followup": {
+    "earlier_run": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52630920041",
+    "observations": [
+      "Native Intel Mac workspace failures referenced the output button visibility assertion and the fixed two-second portrait ticker assertion. The job reached its 90 minute limit in the receiver step. The Apple silicon job was cancelled.",
+      "The output controls now precede show options. Windows verified both action labels and preview separation across dock sizes down to 720 by 480. Ticker tests check both sides of each layout’s calculated completion boundary. FFmpeg setup follows native Mac checks. A new native run is required."
+    ]
+  },
+  "repeated": {
+    "timer": {
+      "connections_preserved": true,
+      "detached": true,
+      "elapsed_ms": 4008,
+      "end_timer_preserved": true,
+      "local": {
+        "audio_end_ms": 6336,
+        "audio_packets": 297,
+        "frames": 158,
+        "video_end_ms": 6320
+      },
+      "streams": [
+        {
+          "audio_end_ms": 7978,
+          "audio_packets": 374,
+          "frames": 199,
+          "video_end_ms": 7960
+        },
+        {
+          "audio_end_ms": 7978,
+          "audio_packets": 374,
+          "frames": 199,
+          "video_end_ms": 7960
+        }
+      ],
+      "timer_events": [
+        {
+          "run": 1,
+          "timer": {
+            "action": {
+              "kind": "armed",
+              "seconds": 30
+            },
+            "elapsed_ms": 1929,
+            "revision": 1
+          }
+        },
+        {
+          "run": 1,
+          "timer": {
+            "action": {
+              "kind": "cancelled"
+            },
+            "elapsed_ms": 1999,
+            "revision": 2
+          }
+        },
+        {
+          "run": 1,
+          "timer": {
+            "action": {
+              "kind": "armed",
+              "seconds": 20
+            },
+            "elapsed_ms": 2000,
+            "revision": 3
+          }
+        },
+        {
+          "run": 1,
+          "timer": {
+            "action": {
+              "kind": "armed",
+              "seconds": 4
+            },
+            "elapsed_ms": 2334,
+            "revision": 4
+          }
+        },
+        {
+          "run": 1,
+          "timer": {
+            "action": {
+              "kind": "elapsed"
+            },
+            "elapsed_ms": 6342,
+            "revision": 4
+          }
+        }
+      ],
+      "version": "0.2.183"
+    },
+    "room": {
+      "connections_kept": true,
+      "duplicate_rejected": true,
+      "sealed_ms": [
+        1194,
+        952
+      ],
+      "stale_run_rejected": true,
+      "stopped_while_paused": true,
+      "version": "0.2.183"
+    },
+    "idle": {
+      "files": 0,
+      "published_after_expiry": true,
+      "receiver": {
+        "audio_end_ms": 3498,
+        "audio_packets": 164,
+        "frames": 87,
+        "video_end_ms": 3480
+      },
+      "version": "0.2.183"
+    },
+    "comment": "A second run used the final source tree including the compact studio changes and the identical packaged media worker."
+  },
+  "sha256": {
+    "orange-media-worker.exe": "76b73c4842f5687ff7b576316c92399038c26234f080f798c1debff17fbfa29a",
+    "orange-avatar-worker.exe": "426fbc9ee5445be006a3d8f0784ad6654fcb5c402017ac56103673ab15cc9ad2",
+    "orange-streaming.exe": "c2a8f2f3d691823f8732f874f28bddf3eb1f0a8e0c380ab0c0ef335c43572aea",
+    "orange-team-server.exe": "659bbead2a6b780a64de47a35dcc3ba9bdea12beda4c8aaeffac625f0e532419",
+    "portable.json": "44f61de3c0f746bcc14b7ea5ebd544d7189ccaf242df5aba12f83f007952deb6",
+    "studio.md": "2d8e87c149a54529dc58d3476e08a26995bd2dfbc00af19d96999e5a588e69f1"
+  }
+}

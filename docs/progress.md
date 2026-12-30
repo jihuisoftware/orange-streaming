@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-30 · Recording deadlines and compact output setup (0.2.183 development preview)
+
+[Timer fca75e3](https://github.com/jihuisoftware/orange-streaming/commit/fca75e3ecd009527a94d3936803ba2f669581c86) · [Studio and checks 5cd761f](https://github.com/jihuisoftware/orange-streaming/commit/5cd761fb898d9dc3d40e70be761c03f0c5d4ef71) · [Instructions](recording-timer.md) · [Measurements](evidence/windows-0.2.183-recording-timer.json)
+
+- **定时停录** stops one recording run in a local show with publishing destinations. The timer counts through pauses, waiting for upstream and background operation. It is independent of the whole-show timer. The studio and Windows room both require confirmation. Stale and duplicate edits cannot stop a later run.
+- In the detached studio the four-second deadline fired after 4,006 ms. The MP4 contained 160 frames. Both continuous RTMP receivers decoded 200 frames each without reconnecting. The Windows room stopped a paused recorder and started another without carrying the deadline forward. A late external publisher sent 80 frames after expiry with no file created.
+- Windows passed 1,132 default Rust tests, 14 packaged worker regressions, seven playlist controls, three receiver cases and 14 Node tests. The playlist inventory now includes the corner zoom tour. Both Apple targets passed cross-target Clippy.
+- The [earlier native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52630920041) reported Intel Mac failures in the compact studio and ticker tests before timing out. Primary output choices now precede optional scene tools. The resize check includes 720 × 480 and the ticker uses font-specific completion times. Native Mac checks precede FFmpeg installation. The [new hosted run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52649127567) was pending when inspected. Native Mac, device and public platform acceptance remain open.
+- Run `target/portable-0.2.183-recording-timer/orange-streaming.exe` with its matching workers. The 0.2.182 MSI remains unchanged.
+
 ## 2026-12-30 · Corner zoom transitions (0.2.183 development preview)
 
 [Source cbba9d3](https://github.com/jihuisoftware/orange-streaming/commit/cbba9d34c4c28affe04656e3a42ed7b6b0121c8b) · [Instructions](corner-zooms.md) · [Receiver and recording measurements](evidence/windows-0.2.183-corner-zooms.json)
