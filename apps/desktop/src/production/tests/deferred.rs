@@ -3,7 +3,7 @@
 //! No external address, capture device or third-party player is required.
 use super::*;
 #[path = "../../../../../tools/test-support/encoder-observation.rs"]
-mod observation;
+pub(super) mod observation;
 mod reconnect;
 mod schedule;
 

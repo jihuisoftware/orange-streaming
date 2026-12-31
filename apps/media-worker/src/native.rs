@@ -872,6 +872,8 @@ async fn broadcast_scene<const N: usize>(
             .begin_team(settings.start_covered, backup.is_some());
     }
     let canvases: Vec<_> = variants.iter().map(|v| v.canvas).collect();
+    #[cfg(target_os = "macos")]
+    parallel::warm::prepare(&mut programme, &mut variants, room, &stop);
     let fps = NonZeroU32::new(room.config.video.rate.fps()).unwrap();
     let mut pcm = [[0; N]; 3];
     let mut inputs = room.mixer.open(room.config.mix.as_ref());

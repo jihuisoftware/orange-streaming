@@ -93,6 +93,7 @@ fn scheduled_recording_starts_while_detached_without_reconnecting() {
     assert_eq!(writing["recording"]["run"], 1);
     assert_eq!(writing["recording"]["canvas"], "portrait");
     assert!(writing["recording_start"]["remaining_ms"].is_null());
+    super::super::deferred::observation::report(&writing);
     assert_eq!(ticket(&writing).revision, 1);
     for i in 0..2 {
         assert_eq!(

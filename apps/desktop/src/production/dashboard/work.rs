@@ -68,6 +68,18 @@ fn static_work(health: &Value) -> Option<String> {
         None => return None,
     };
     let mut detail = format!("{mode} · 重复画面复用 {reused} 帧 · 共完成 {replies} 帧");
+    let opening = &timing["opening"];
+    if let (Some(frames), Some(us), Some(ready)) = (
+        opening["frames"].as_u64(),
+        opening["elapsed_us"].as_u64(),
+        opening["ready"].as_bool(),
+    ) {
+        let state = if ready { "已备妥" } else { "未复用" };
+        detail.push_str(&format!(
+            " · 开场预编码{state} {frames} 帧 / {:.1} ms",
+            us as f64 / 1000.
+        ));
+    }
     if let Some(n) = timing["reentries"]
         .as_u64()
         .filter(|n| *n > 0 && *n <= reused)
@@ -136,6 +148,14 @@ fn static_work_separates_runtime_acceleration_from_reuse() {
     );
     lane["timing"]["hardware"] = false.into();
     assert!(static_work(&lane).unwrap().contains("软件编码"));
+    lane["timing"]["opening"] = serde_json::json!({"frames":25,"elapsed_us":324500,"ready":true});
+    assert!(
+        static_work(&lane)
+            .unwrap()
+            .contains("开场预编码已备妥 25 帧 / 324.5 ms")
+    );
+    lane["timing"]["opening"]["ready"] = false.into();
+    assert!(static_work(&lane).unwrap().contains("开场预编码未复用"));
     lane["timing"]["reentries"] = 2.into();
     assert!(
         static_work(&lane)

@@ -8,6 +8,18 @@ The concurrent worker asks VideoToolbox to [allow hardware acceleration](https:/
 
 Each session must open, prepare and return a valid test IDR before its header reaches an output. Failure retries the existing configuration for the same input format, with the packed input fallback still available. The worker queries hardware use after the test frame. A missing answer leaves the selection unknown.
 
+## Preparing an opening before the programme clock starts
+
+On a Mac with concurrent outputs, the worker can prepare the first second of a holding slide or an exact repeating test signal. This gives the encoder time to handle expensive initial frames before the programme starts. One shared 1,500 ms budget covers all the encoders. A slow preparation can add to startup time. It never extends the live 55 ms frame deadline.
+
+- Eligible scenes contain only a background, solid layers, static text, still images or the generated pattern. Motion tracks, scrolling text, timers, slideshows, avatars, capture devices and media players skip preparation. Team switch configuration, opening output masks and delayed test video also skip it. The ordinary single-encoder path stays unchanged.
+- Each output prepares its own pictures. The public encoder keeps overlays. The separate clean encoder uses the clean composition. There is no extra codec thread, extra output or separate replay file. The existing two-history limit per lane still applies.
+- Only a complete one-second group within the normal payload and history limits can be reused. Every live picture is rendered again, including the first. The exact pixel comparison remains mandatory. A different opening, an emergency cover or any new overlay cannot borrow a mismatched frame. Each transition back to native encoding begins at an IDR.
+- If interrupted or incomplete, discard the partial group and require a new keyframe. A late preparation reply is discarded. It cannot appear on the live connection. Cancellation is checked between frames. A pending codec call can still use the rest of the startup budget.
+- The prepared pictures never enter a feed during preparation. The mixer and programme clock start afterwards. The native codec reserves one second of internal timestamps. The wrapper checks its packet timestamps and translates them back to programme time, beginning at sample zero. Audio, saved files and receivers see the original programme timeline.
+
+In **逐帧耗时**, **开场预编码已备妥** means a usable group was prepared. **开场预编码未复用** means the preparation did not produce a complete usable group. The count and elapsed time describe startup work only. Look at **重复画面复用** and the live skip counters to see what happened during playback. A successful preparation cannot guarantee timely encoding of later changes.
+
 ## Reusing a group of pictures
 
 - At a whole programme second the worker can start collecting one group with an actual IDR. It accepts one immediately timestamped AVC access unit per tick with zero composition offset. The remaining packets must contain non-IDR pictures. An extra keyframe or a missing packet disqualifies the group.
@@ -39,7 +51,9 @@ Open **逐帧耗时** in the output controls. **重复画面复用** counts exac
 Run `cargo test --workspace --locked -- static_work` for the state and timing tests. With `FFMPEG_BIN` set to the folder containing FFmpeg, run the decoder check separately.
 
 ```sh
-cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --test-threads=1 --nocapture native::parallel::still::decode::static_work_decodes_
+cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --test-threads=1 --nocapture native::parallel::still::decode::
 ```
+
+The [opening test](../apps/media-worker/src/native/parallel/still/decode/opening.rs) prepares two encoders together and decodes every frame from sample zero. A static red overlay covers a moving sweep on the public canvas, while the clean canvas retains the sweep. Both must change to the same opaque blue cover on the requested frame. Every cache hit must be available with zero wait.
 
 The still check decodes every frame before and after a change during reuse and a forced refresh. The moving check compares the sweep position and white flash on every input phase at both rates. It checks the first blue cover frame, restoration of the loop and a join while the sweep is moving. A third check alternates two slides, decodes from the middle of the show with just the AVC configuration and the new subscriber's packets, then verifies that an explicit refresh returns to the native encoder. Each repeated picture must be ready without any codec wait. Windows runs this test with its own codec in the test harness. The Mac workflow uses the actual VideoToolbox configuration. [Playlist receivers](native-playlists.md) independently check output timing and skips. A changing source can require native encoding on every frame. Test motion as well as slides before accepting a machine for live use.

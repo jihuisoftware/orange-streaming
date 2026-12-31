@@ -231,13 +231,14 @@ fn scheduled_rounds(trial: Trial) {
             let accelerated = ha.zip(hb).map_or(-1, |(l, r)| i32::from(l) + i32::from(r));
             let reentries = |lane: &Value| lane["timing"]["reentries"].as_u64().unwrap_or(0);
             eprintln!(
-                "Receiver encoder work {} {} {} {} {} {}",
+                "Receiver encoder work {} {} {} {} {} {}{}",
                 rate.fps(),
                 ra + rb,
                 na + nb,
                 accelerated,
                 da.max(db),
-                reentries(a) + reentries(b)
+                reentries(a) + reentries(b),
+                super::super::deferred::observation::opening(&done)
             );
         }
         assert_eq!(done["scene"]["version"], 4);

@@ -2,7 +2,30 @@
 //! No room names, destination IDs, recording paths or free text.
 use serde_json::Value;
 
-pub(super) fn report(snapshot: &Value) {
+pub(crate) fn opening(snapshot: &Value) -> String {
+    let mut ready = 0;
+    let mut count = 0;
+    let mut elapsed = 0;
+    for lane in snapshot["programme"]["encoder_health"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let start = &lane["timing"]["opening"];
+        if let (Some(usable), Some(us)) = (start["ready"].as_bool(), start["elapsed_us"].as_u64()) {
+            ready += u32::from(usable);
+            count += 1;
+            elapsed = elapsed.max(us);
+        }
+    }
+    if count > 0 {
+        format!(" pre {ready} {count} {elapsed}")
+    } else {
+        String::new()
+    }
+}
+
+pub(crate) fn report(snapshot: &Value) {
     let destinations = snapshot["destinations"].as_array().into_iter().flatten();
     let max = |field: &str| {
         destinations
@@ -38,7 +61,7 @@ pub(super) fn report(snapshot: &Value) {
         .map(|[pixels, submit, wait]| format!(" vt {pixels} {submit} {wait}"))
         .unwrap_or_default();
     eprintln!(
-        "Picture delivery {} {} {} {} {} {} {} {} {}{phases}",
+        "Picture delivery {} {} {} {} {} {} {} {} {}{phases}{}",
         metric(snapshot["recording"]["parts"].as_u64()),
         metric(max("skipped_frames")),
         metric(max("lagged_packets")),
@@ -52,6 +75,7 @@ pub(super) fn report(snapshot: &Value) {
         metric(peak.and_then(|v| v["dispatch_us"].as_u64())),
         metric(peak.and_then(|v| v["encode_us"].as_u64())),
         metric(total("reused")),
-        metric(total("replies"))
+        metric(total("replies")),
+        opening(snapshot)
     );
 }

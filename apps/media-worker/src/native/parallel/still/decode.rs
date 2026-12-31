@@ -1,5 +1,6 @@
 //! Decode actual native AVC packets after reuse, refresh and a mid-GOP cut.
 use super::*;
+mod opening;
 use crate::encode::VideoEncoder;
 use orange_program::video::Rate;
 use std::{path::PathBuf, process::Command};

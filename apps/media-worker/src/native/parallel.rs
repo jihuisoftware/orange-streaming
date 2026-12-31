@@ -12,6 +12,8 @@ use std::{
 mod still;
 #[cfg(test)]
 mod tests;
+#[cfg(any(target_os = "macos", test))]
+pub(super) mod warm;
 
 #[derive(Clone, Copy, Debug, serde::Serialize)]
 struct Cost {
@@ -33,6 +35,9 @@ impl Cost {
 /// codec call is counted only once its owner returns, even after a timeout.
 #[derive(Default, serde::Serialize)]
 pub(super) struct Timing {
+    #[cfg(any(target_os = "macos", test))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opening: Option<warm::Report>,
     replies: u64,
     reused: u64,
     reentries: u64,
@@ -62,6 +67,8 @@ impl Timing {
 }
 
 struct Request {
+    #[cfg(any(target_os = "macos", test))]
+    shifted: bool,
     submitted: Instant,
     at: u64,
     pixels: Vec<u8>,
@@ -119,6 +126,10 @@ fn encode(codec: &mut impl Codec, request: &Request) -> Result<Vec<Message>> {
         1 => thread::sleep(Duration::from_millis(630)),
         2 => return Err("simulated local codec failure".into()),
         _ => {}
+    }
+    #[cfg(any(target_os = "macos", test))]
+    if request.shifted {
+        return warm::encode(codec, request);
     }
     codec.compress(&request.pixels, request.at, request.key)
 }
@@ -204,6 +215,8 @@ pub(super) enum Miss {
 enum State {
     Idle,
     Waiting(u64, usize),
+    #[cfg(any(target_os = "macos", test))]
+    LateOpening,
     Late,
     Restarting,
     Closed,
@@ -282,8 +295,17 @@ impl Lane {
         self.refresh = true;
     }
     fn reclaim(&mut self) {
-        while matches!(self.state, State::Late | State::Restarting) {
+        while !matches!(self.state, State::Idle | State::Waiting(..) | State::Closed) {
             self.state = match self.replies.try_recv() {
+                #[cfg(any(target_os = "macos", test))]
+                Ok(Reply::Frame { packets, .. }) if self.state == State::LateOpening => {
+                    // Never count an abandoned preparation as programme media.
+                    if packets.is_ok() {
+                        State::Idle
+                    } else {
+                        State::Restarting
+                    }
+                }
                 // This reply belongs to a discarded tick. Even an IDR could
                 // expose the picture from before an emergency cover.
                 Ok(Reply::Frame { packets, cost, .. }) if self.state == State::Late => {
@@ -308,6 +330,8 @@ impl Lane {
         match self.state {
             State::Idle => {}
             State::Waiting(..) => return Err(Miss::Order),
+            #[cfg(any(target_os = "macos", test))]
+            State::LateOpening => return Err(Miss::Late),
             State::Late => return Err(Miss::Late),
             State::Restarting => return Err(Miss::Restarting),
             State::Closed => return Err(Miss::Closed),
@@ -342,6 +366,8 @@ impl Lane {
         }
         let key = refresh || join;
         let request = Request {
+            #[cfg(any(target_os = "macos", test))]
+            shifted: self.timing.opening.is_some(),
             submitted: Instant::now(),
             at,
             pixels: std::mem::take(pixels),

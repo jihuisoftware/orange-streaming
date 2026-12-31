@@ -14,6 +14,10 @@ pub(in crate::native::parallel) struct Cache {
 }
 
 impl Cache {
+    pub(in crate::native::parallel) fn ready(&self) -> bool {
+        self.playing.is_some()
+    }
+
     pub(in crate::native::parallel) fn encoded(
         &mut self,
         packets: &[Message],

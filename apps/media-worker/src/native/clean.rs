@@ -7,7 +7,7 @@ use orange_program::video::Profile;
 use std::sync::Arc;
 
 pub(super) struct Lane {
-    encoder: isolated::Lane,
+    pub(super) encoder: isolated::Lane,
     feed: Feed,
     pub(super) pixels: Vec<u8>,
 }

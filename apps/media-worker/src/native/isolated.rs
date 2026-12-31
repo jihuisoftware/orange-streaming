@@ -35,7 +35,7 @@ pub(crate) static TALL_FAULT: std::sync::atomic::AtomicU8 = std::sync::atomic::A
 pub(crate) static WIDE_FAULT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 pub(super) struct Lane {
-    codec: parallel::Lane,
+    pub(super) codec: parallel::Lane,
     canvas: Canvas,
     role: Role,
     blocked: Option<Miss>,

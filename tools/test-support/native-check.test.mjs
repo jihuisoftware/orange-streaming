@@ -102,6 +102,29 @@ test("VideoToolbox phases belong to one peak and cannot exceed its cost", () => 
     }
 });
 
+test("opening work is numeric, bounded and scoped to the relevant trial", () => {
+    const scheduled = "apps/desktop/src/production/tests/timed/start.rs";
+    const route = "apps/desktop/src/production/tests/rotation/timing.rs";
+    const d = new NativeDiagnostics("receivers");
+    d.line("Receiver encoder work 25 110 410 1 83 2 pre 2 2 310042");
+    d.line("Receiver frame gap 25 1 3 0 3 1 71234");
+    d.line("thread 'worker' panicked at " + route + ":38:12:");
+    assert.match(d.annotations(1)[0], /opening 2\/2 lanes ready in 310042 us/);
+    for (const [job, file] of [["storage", source],["timers",scheduled]]) {
+        const check = new NativeDiagnostics(job);
+        if (job === "timers") check.line("test production::tests::timed::start::scheduled_recording_starts_while_detached_without_reconnecting ...");
+        check.line("Picture delivery 1 2 0 2 1 103 78000 90 134 vt 10000 65000 0 pre 1 2 1400000");
+        check.line("Picture delivery 1 2 0 2 1 103 78000 90 134 pre 2 2 39 secret");
+        check.line("thread 'worker' panicked at " + file + ":43:7:");
+        const annotation=check.annotations(1)[0];
+        assert.match(annotation,/skipped 2.*submit 65000 us.*opening 1\/2 lanes ready in 1400000 us/);
+        assert.doesNotMatch(annotation,/secret/);
+    }
+    const bad = new NativeDiagnostics("app");
+    bad.line("Picture delivery 1 2 0 2 1 103 78000 90 134 pre 3 2 36");
+    assert.doesNotMatch(bad.notices()[0], /opening/);
+});
+
 test("a long worker line cannot displace a later panic", () => {
     const d = new NativeDiagnostics("storage");
     const feed = lines(line => d.line(line));
