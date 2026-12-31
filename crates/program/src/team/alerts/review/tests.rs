@@ -47,6 +47,7 @@ fn overlapping_reports_count_only_the_union_and_allow_late_acknowledgement() {
         x.clear();
     }
     rows[2][17] = "2".into();
+    rows[1][18] = "no_audio".into();
     rows[2][18] = "no_video".into();
     rows[3][18] = "lost_node".into();
     rows[3][17].clear();

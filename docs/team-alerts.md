@@ -4,7 +4,7 @@ Orange Streaming 0.2.165 adds persistent operational alerts to the team workspac
 
 ## Deployment
 
-The current [rescheduling preview](rescheduling.md) applies migration 26 after the [alert migration](../apps/team-server/src/alerts.sql). Back up PostgreSQL and route files before connecting the new service or nodes. Schedule an off-air window, stop older processes and deploy matching binaries. Rollback requires restoring the earlier backup and matching software. Independent broadcasts and Windows rooms use separate local storage.
+The 0.2.189 development preview uses schema 27. [Audio alerts](team-audio-alerts.md) extend the [original alert tables](../apps/team-server/src/alerts.sql) after [rescheduling](rescheduling.md). Follow the [maintenance procedure](team-upgrades.md) before connecting a service. Back up PostgreSQL and route files, schedule an off-air window and deploy matching desktop, service and node binaries. Rollback requires restoring the matching backup and software. Local studio and Windows room data remain separate.
 
 The migration enrolls existing live and future schedules. It does not reconstruct past alerts for shows that finished before the upgrade. New schedules enter the watch list in the booking transaction. A running HTTP service is needed for ongoing observation. Starting a worker alone does not start the sampler.
 
@@ -28,6 +28,7 @@ The [sampler](../apps/team-server/src/alerts.rs) starts another pass about a sec
 | Node interruption | An active generation loses its lease or is waiting for unplanned takeover. An earlier generation with a recorded interruption or expired lease can also be detected after replacement. | Check the new generation and [verify recovery](recovery.md). A planned transfer alone does not count as node loss. |
 | Destination problem | A target reports retrying or stopped, or remains in connection, input or keyframe wait ten seconds after the run began. | Inspect the route and receiver. Once ready, [retry just this output](team-retry.md). |
 | Video progress missing | A sending lane reports video older than three seconds, or reports no frame age after the first ten seconds. | Check the sender and viewer independently. A new sending observation with a video age from zero to three seconds can clear the incident. |
+| Audio progress missing | A sending lane with per-track clocks reports audio older than three seconds or has not sent audio after three seconds on that connection. | Check the audio path and player. Only a current audio reading between zero and three seconds can mark the incident recovered. |
 | Stale node status | A live sending generation at least ten seconds old has no control report in the last ten seconds. | Check telemetry. Stale readings cannot clear a destination or protected-source incident. |
 | Protected source lost | The latest scene status identifies an unavailable protected input. | Check the original input at its node. Confirm programme return separately. |
 | Terminal failure | A show fails, is interrupted at end or misses its start entirely. | The alert starts in the ended state and remains available for acknowledgement. |
@@ -47,8 +48,8 @@ cargo test --locked --workspace -q -- alerts::
 cargo xtask package-portable
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_REPLY_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.164/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.182/orange-team-server.exe).Path
+$env:ORANGE_TEST_OLD_TEAM_SERVER = (Resolve-Path target/portable-0.2.188-room-health/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.189/orange-team-server.exe).Path
 $built = cargo test --locked --workspace --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }
 $desk = @($built | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object {

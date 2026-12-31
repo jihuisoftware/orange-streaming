@@ -1,4 +1,6 @@
-# Orange Streaming · 0.2.188 交付状态
+# Orange Streaming · 0.2.189 开发预览
+
+The 0.2.189 preview adds [team audio alerts](team-audio-alerts.md) and requires PostgreSQL schema 27. Use [maintenance checks](team-upgrades.md) before starting a team service. The 0.2.188 Windows beta and its installer remain separate.
 
 [Windows 0.2.188](windows-beta.md) includes [dual-stack publishing and connection history](dual-stack.md), [server checks without a key](route-check.md) and [PNG export from recordings](recording-stills.md). The unsigned packages retain team schema 26. Connection details are local, optional and readable without a profile conversion.
 

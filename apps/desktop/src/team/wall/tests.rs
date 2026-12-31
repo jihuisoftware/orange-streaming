@@ -249,6 +249,8 @@ fn frame_page(sample: i64, age: i64) -> Page {
             destinations: 1,
             sending: 1,
             retrying: 0,
+            audio_alerts: 0,
+            video_alerts: 0,
             controls: None,
             previews: vec![Preview {
                 show: 5,

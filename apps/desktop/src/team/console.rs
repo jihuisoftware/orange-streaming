@@ -176,7 +176,7 @@ impl Panel {
                     target.platform.name(),
                     target.transport.to_ascii_uppercase(),
                     match target.state.as_str() {
-                        "sending" => "正在发送",
+                        "sending" => track_label(target.tracks),
                         "connecting" => "连接中",
                         "waiting_keyframe" => "等待关键帧",
                         "retrying" => "重试中",
@@ -184,6 +184,10 @@ impl Panel {
                         _ => "等待节目源",
                     }
                 ));
+                if let Some(t) = target.tracks {
+                    ui.weak("节点最近一次上报");
+                    crate::production::dashboard::tracks(ui, t);
+                }
                 crate::production::dashboard::link(
                     ui,
                     &target.state,
@@ -756,6 +760,20 @@ fn audience(
         }
     });
     action
+}
+
+fn track_label(tracks: Option<orange_program::viewing::Tracks>) -> &'static str {
+    use orange_program::viewing::Gap;
+    let Some(t) = tracks else {
+        return "发送中 · 分轨状态待核对";
+    };
+    match t.gap() {
+        Some(Gap::Audio) => "节点上报音频停发",
+        Some(Gap::Video) => "节点上报视频停发",
+        Some(Gap::Both) => "节点上报音画停发",
+        None if t.audio_age_ms.is_none() || t.video_age_ms.is_none() => "等待首批音画包",
+        None => "节点上报音画发送中",
+    }
 }
 
 #[cfg(test)]

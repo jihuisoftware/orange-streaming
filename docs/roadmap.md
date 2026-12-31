@@ -568,6 +568,8 @@ The development build adds an [explicit RTMP and RTMPS connection check](route-c
 
 ### 5. 平台互动与团队播出
 
+For [team audio delivery](team-audio-alerts.md), verify independent audio and video incidents, an older node without track clocks, acknowledgement scope, recovery after fresh evidence and redacted CSV review. Verify migration from schemas 25 and 26 on disposable databases before upgrading a deployment.
+
 For [live tickers](live-ticker.md), verify the two directions on both programme layouts, a time-limited moderated reply, withdrawal of a simulated question, and exclusion from the clean recording. Keep live platform testing separate.
 
 For saved tickers, check a mixed rotation with a clear gap, a delayed scene cue in the other direction and both orientations in decoded output. Check the Windows room save and reopen path, pause, early advance and redacted history. Keep still-card links compatible and require fresh confirmation after direction edits.

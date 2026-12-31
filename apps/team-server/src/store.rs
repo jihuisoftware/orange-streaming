@@ -66,6 +66,7 @@ const MIGRATIONS: [&str; orange_program::team::DATABASE_SCHEMA] = [
     include_str!("answer_silence.sql"),
     include_str!("alerts.sql"),
     include_str!("schedule_time.sql"),
+    include_str!("audio_alerts.sql"),
 ];
 
 pub async fn open(dsn: &str) -> Result<Pool, Failure> {

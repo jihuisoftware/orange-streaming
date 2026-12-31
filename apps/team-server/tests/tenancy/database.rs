@@ -42,7 +42,7 @@ pub(super) async fn verify(dsn: &str) {
     let poll = tokio::spawn(conn);
     let check = probe(dsn, false, "empty", true);
     assert_eq!(check["installed_schema"], 0);
-    assert_eq!(check["pending_migrations"], 26);
+    assert_eq!(check["pending_migrations"], 27);
     probe(dsn, true, "empty", false);
     let version = server()
         .env_remove("ORANGE_DATABASE_URL")
@@ -51,7 +51,7 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap();
     assert!(version.status.success());
     let v: Value = serde_json::from_slice(&version.stdout).unwrap();
-    assert_eq!(v["database_schema"], 26);
+    assert_eq!(v["database_schema"], 27);
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let invalid = [
         vec!["serv"],
@@ -124,10 +124,14 @@ pub(super) async fn verify(dsn: &str) {
         json!({"active_shows":1,"due_now":1,"starts_within_15_minutes":1,"recent_workers":1})
     );
     assert_eq!(old["installed_schema"], 25);
-    assert_eq!(old["pending_migrations"], 1);
+    assert_eq!(old["pending_migrations"], 2);
     db.batch_execute("ALTER ROLE studio RESET default_transaction_read_only")
         .await
         .unwrap();
+    // Existing acknowledgements and resolutions must survive replacement
+    // of the two checks on the durable alert table.
+    db.batch_execute("INSERT INTO os_alerts(team,schedule,generation,kind,destination,opened,closed,resolution,acknowledged,acknowledged_by)
+        SELECT team,id,1,'no_video','saved',now(),now(),'recovered',now(),creator FROM os_schedules WHERE state='sending'").await.unwrap();
     let upgrade = ["migrate-database", "--from", "25"];
     let strict = [
         "--require-current",
@@ -173,6 +177,18 @@ pub(super) async fn verify(dsn: &str) {
     db.batch_execute("DROP INDEX os_calendar_by_id")
         .await
         .unwrap();
+    // An altered table with an additional kind check must be rejected.
+    // This failure occurs after migration 26 in the same transaction.
+    db.batch_execute(
+        "ALTER TABLE os_alerts ADD CONSTRAINT fixture_extra_kind CHECK(kind <> 'fixture_unused')",
+    )
+    .await
+    .unwrap();
+    assert!(!run_cli(dsn, &upgrade).status.success());
+    assert_eq!(schema().await, 25);
+    db.batch_execute("ALTER TABLE os_alerts DROP CONSTRAINT fixture_extra_kind")
+        .await
+        .unwrap();
     let (x, y) = std::thread::scope(|scope| {
         let x = scope.spawn(|| run_cli(dsn, &upgrade));
         let y = run_cli(dsn, &upgrade);
@@ -181,8 +197,28 @@ pub(super) async fn verify(dsn: &str) {
     assert_ne!(x.status.success(), y.status.success());
     let win = if x.status.success() { x } else { y };
     let applied: Value = serde_json::from_slice(&win.stdout).unwrap();
-    assert_eq!(applied["applied"], 1);
-    assert_eq!(schema().await, 26);
+    assert_eq!(applied["applied"], 2);
+    assert_eq!(schema().await, 27);
+    assert_eq!(
+        db.query_one(
+            "SELECT count(*) FROM os_alerts WHERE kind='no_video' AND destination='saved'
+        AND resolution='recovered' AND acknowledged_by IS NOT NULL",
+            &[]
+        )
+        .await
+        .unwrap()
+        .get::<_, i64>(0),
+        1
+    );
+    assert!(
+        db.execute(
+            "INSERT INTO os_alerts(team,schedule,generation,kind,opened)
+        SELECT team,id,1,'no_audio',now() FROM os_schedules LIMIT 1",
+            &[]
+        )
+        .await
+        .is_err()
+    );
     let current = probe(dsn, true, "current", true);
     assert_eq!(current["activity"]["starts_within_15_minutes"], 1);
     assert_eq!(current["pending_migrations"], 0);
@@ -209,7 +245,7 @@ pub(super) async fn verify(dsn: &str) {
     assert_eq!(ws["rooms"].as_array().unwrap().len(), 1);
     drop(service);
 
-    db.batch_execute("INSERT INTO os_schema(version) VALUES (27)")
+    db.batch_execute("INSERT INTO os_schema(version) VALUES (28)")
         .await
         .unwrap();
     probe(dsn, false, "newer", false);
@@ -219,7 +255,7 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap();
     probe(dsn, false, "invalid_history", false);
     db.batch_execute(
-        "DELETE FROM os_schema WHERE version=27;INSERT INTO os_schema(version) VALUES(10);
+        "DELETE FROM os_schema WHERE version=28;INSERT INTO os_schema(version) VALUES(10);
         ALTER TABLE os_schedules DROP COLUMN time_revision",
     )
     .await
@@ -233,7 +269,7 @@ pub(super) async fn verify(dsn: &str) {
     eprintln!(
         "Database upgrade evidence {}",
         json!({"invalid_commands":invalid.len(),"read_only":true,"ddl_rollback":true,
-        "initial":old,"applied":applied,"current":current,"concurrent_winners":1,"preserved_schedules":4,
+        "ambiguous_check_refused":true,"prior_alert_preserved":true,"empty_audio_target_rejected":true,"initial":old,"applied":applied,"current":current,"concurrent_winners":1,"preserved_schedules":4,
         "blocked_activity":["active","due","recent_worker"],"strict_start":true,
         "refused":["unrecognized","wrong_baseline","newer","gap","missing_column"]})
     );

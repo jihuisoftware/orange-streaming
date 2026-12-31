@@ -1,6 +1,8 @@
 //! Isolated PostgreSQL, a real two-layout playout node, HTTP service
 //! restarts, per-destination interruption and a native operator desk.
 use super::multiview::{Lab, servers, until};
+#[path = "alerts/audio.rs"]
+mod audio;
 use super::*;
 
 fn page(filter: &str) -> Value {
@@ -232,6 +234,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     let before = wait_outputs(c, url, &f, &show, None).await;
     let original = connection(&before, "out0");
     let healthy = connection(&before, "out1");
+    let clocks = audio::live_tracks(&lab, &f, &show).await;
     // No desktop or alert client is open when the first listener exits.
     sleep(Duration::from_millis(1300)).await;
     drop(sinks.remove(0));
@@ -728,6 +731,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         }
     }
     assert_eq!(ids.len(), 74);
+    audio::exercise(&mut db, &retry_lab, route, read, foreign, clocks).await;
 
     assert_eq!(
         call(c, url, token, json!({"operation":"alerts","before":0}))

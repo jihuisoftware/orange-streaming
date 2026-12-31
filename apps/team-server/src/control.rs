@@ -303,11 +303,15 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
         })
         .unwrap_or_default();
     let mut delivery = vec![];
+    let report_age: Option<i64> = r.get(5);
     if let Some(items) = status["delivery"].as_array() {
         for item in items {
             let mut entry = item.clone();
             if let Some(fields) = entry.as_object_mut() {
                 fields.remove("meter");
+                // The transport clocks are optional. Keep the lane on older
+                // workers and omit malformed or stale measurements.
+                fields.remove("tracks");
                 // The service constructs scoped offers from the live timer.
                 fields.remove("retry");
             }
@@ -315,6 +319,21 @@ pub async fn console(tx: &Transaction<'_>, team: i64, id: i64) -> Api<Console> {
                 serde_json::from_value::<orange_program::viewing::Delivery>(entry)
             {
                 target.meter = meters.get(&target.destination).cloned();
+                if target.state == "sending"
+                    && target.connection > 0
+                    && report_age.is_some_and(|age| (0..=10000).contains(&age))
+                {
+                    target.tracks = serde_json::from_value::<orange_program::viewing::Tracks>(
+                        item["tracks"].clone(),
+                    )
+                    .ok()
+                    .filter(|t| {
+                        [t.audio_age_ms, t.video_age_ms]
+                            .into_iter()
+                            .flatten()
+                            .all(|ms| ms <= t.elapsed_ms)
+                    });
+                }
                 delivery.push(target);
             }
         }

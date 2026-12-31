@@ -61,6 +61,10 @@ pub struct Item {
     pub destinations: u32,
     pub sending: u32,
     pub retrying: u32,
+    #[serde(default)]
+    pub audio_alerts: u32,
+    #[serde(default)]
+    pub video_alerts: u32,
     pub previews: Vec<Preview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controls: Option<Controls>,
@@ -155,6 +159,8 @@ mod tests {
             destinations: 2,
             sending: 1,
             retrying: 1,
+            audio_alerts: 0,
+            video_alerts: 0,
             previews: vec![Preview {
                 show: 11,
                 generation: 3,

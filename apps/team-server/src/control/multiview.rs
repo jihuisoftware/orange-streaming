@@ -28,7 +28,11 @@ pub(crate) async fn read(
             coalesce(c.value->'media_return_version'='1'::jsonb,false),
             EXISTS(SELECT 1 FROM os_live_cues q WHERE q.schedule=s.id AND q.generation=s.attempts
                 AND q.kind='scene_switch' AND q.state IN ('queued','claimed')),
-            d.total,d.sending,d.retrying
+            d.total,d.sending,d.retrying,
+            (SELECT count(*)::integer FROM os_alerts a WHERE a.team=s.team AND a.schedule=s.id
+                AND a.generation=s.attempts AND a.closed IS NULL AND a.kind='no_audio'),
+            (SELECT count(*)::integer FROM os_alerts a WHERE a.team=s.team AND a.schedule=s.id
+                AND a.generation=s.attempts AND a.closed IS NULL AND a.kind='no_video')
         FROM os_schedules s
         JOIN os_routes r ON r.id=s.route AND r.team=s.team AND r.room=s.room
         LEFT JOIN os_control_status c ON c.schedule=s.id AND c.generation=s.attempts
@@ -72,6 +76,8 @@ pub(crate) async fn read(
             destinations: 0,
             sending: 0,
             retrying: 0,
+            audio_alerts: 0,
+            video_alerts: 0,
             previews: vec![],
             controls: None,
         };
@@ -80,6 +86,8 @@ pub(crate) async fn read(
             item.destinations = row.get::<_, i32>(12) as u32;
             item.sending = row.get::<_, i32>(13) as u32;
             item.retrying = row.get::<_, i32>(14) as u32;
+            item.audio_alerts = row.get::<_, i32>(15) as u32;
+            item.video_alerts = row.get::<_, i32>(16) as u32;
             if row.get::<_, bool>(8) {
                 let scene = row
                     .get::<_, Option<&str>>(9)
@@ -145,6 +153,8 @@ pub(crate) async fn read(
                         item.destinations = 0;
                         item.sending = 0;
                         item.retrying = 0;
+                        item.audio_alerts = 0;
+                        item.video_alerts = 0;
                         break;
                     }
                     Err(e) => return Err(e),

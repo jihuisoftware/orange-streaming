@@ -101,7 +101,10 @@ async fn schema(tx: &Transaction<'_>) -> Result<Report> {
         AND ($1<25 OR to_regclass('os_alert_watch') IS NOT NULL)
         AND ($1<26 OR EXISTS(SELECT FROM pg_catalog.pg_attribute
             WHERE attrelid=to_regclass('os_schedules') AND attname='time_revision'
-            AND atttypid='bigint'::regtype AND attnotnull AND NOT attisdropped))",
+            AND atttypid='bigint'::regtype AND attnotnull AND NOT attisdropped))
+        AND ($1<27 OR 2=(SELECT count(*) FROM pg_catalog.pg_constraint
+            WHERE conrelid=to_regclass('os_alerts') AND contype='c' AND convalidated
+            AND conname IN ('os_alert_kind_v27','os_alert_lane_v27')))",
             &[&count],
         )
         .await?

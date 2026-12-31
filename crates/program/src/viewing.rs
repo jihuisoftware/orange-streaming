@@ -194,6 +194,9 @@ impl LinkFault {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Delivery {
+    /// Sender-side packet ages when the worker sampled this connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<Tracks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry: Option<crate::team::retry::Offer>,
     #[serde(default)]

@@ -135,6 +135,11 @@ pub fn publish(sealed: bool, room: &crate::ingest::Room) {
                 "source_origin_ms":d["source_origin_ms"],"video_age_ms":d["tracks"]["video_age_ms"],
                 "link":if d["state"]=="sending"{serde_json::from_value::<orange_program::viewing::Link>(d["quality"].clone()).ok()}else{None},
                 "meter":d["destination"].as_str().and_then(|id|sample.outputs.get(id))});
+            // Legacy reports only contain video_age_ms. Preserve the distinction
+            // between an unsupported clock and a new link awaiting its first AAC packet.
+            if d["state"]=="sending" && let Ok(tracks)=serde_json::from_value::<orange_program::viewing::Tracks>(d["tracks"].clone()) {
+                entry["tracks"]=serde_json::json!(tracks);
+            }
             if !sealed && d["state"]=="retrying"
                 && let Some(index)=room.config.destinations.iter().position(|v|d["destination"]==v.id)
                 && let Some((ticket, remaining))=room.switches[index].pending() {

@@ -5,7 +5,7 @@ mod tests;
 use super::{kind_label, outcome};
 use eframe::egui;
 use orange_program::team::alerts::{
-    Kind, PAGE,
+    PAGE,
     review::{self, BINS, Incident, Report, Scope},
 };
 use std::{
@@ -366,7 +366,7 @@ fn details(ui: &mut egui::Ui, e: &Incident) {
             q.slot, q.minutes, q.retries, q.skipped, q.lost_packets
         ));
         ui.weak("统计覆盖本代该目标已记录的分钟，包含本次告警之外的时间。同一目标的多条告警共用这组读数。");
-    } else if matches!(e.kind, Kind::Delivery | Kind::NoVideo) {
+    } else if e.kind.has_destination() {
         ui.weak("没有匹配的目标质量记录，未推算编号或次数。");
     }
 }

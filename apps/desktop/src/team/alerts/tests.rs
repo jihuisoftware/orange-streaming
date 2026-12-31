@@ -183,6 +183,9 @@ fn alerts_preserve_scope_order_and_independent_states() {
     assert!(!valid(&page, Filter::Unread, Some(10)));
     page.filter = Filter::All;
     assert!(valid(&page, Filter::All, Some(10)));
+    page.entries[0].kind = Kind::NoAudio;
+    assert!(valid(&page, Filter::All, Some(10)));
+    assert!(kind_label(page.entries[0].kind).contains("音频"));
     page.entries[0].destination = "rtmp://invalid".into();
     assert!(!valid(&page, Filter::All, Some(10)));
     page.entries[0].destination.clear();

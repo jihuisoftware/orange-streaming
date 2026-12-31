@@ -18,11 +18,18 @@ pub enum Kind {
     LostNode,
     Delivery,
     NoVideo,
+    NoAudio,
     StatusStale,
     BlockedSource,
     Failed,
     Interrupted,
     Missed,
+}
+
+impl Kind {
+    pub fn has_destination(self) -> bool {
+        matches!(self, Self::Delivery | Self::NoVideo | Self::NoAudio)
+    }
 }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

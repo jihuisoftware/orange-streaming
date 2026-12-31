@@ -1,6 +1,6 @@
 # Check and upgrade a team database
 
-Orange Streaming 0.2.180 uses PostgreSQL schema 26. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
+Orange Streaming 0.2.189 uses PostgreSQL schema 27. The [new alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
 
 ## Inspect without applying migrations
 
@@ -35,11 +35,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Team schema is not current' }
 
 1. Stop new bookings, allow broadcasts to finish and stop all old services and playout workers. Back up PostgreSQL and route files. Verify the backup on a separate database before the maintenance window.
 2. Review `activity`. Active shows include starting, sending and stopping. `due_now` counts queued shows within their start and end times. `starts_within_15_minutes` gives advance warning. `recent_workers` counts route registrations with a heartbeat in the last 15 seconds. Zero counts cannot prove all services have stopped.
-3. Run the maintenance command using the exact `installed_schema` reported by the inspection. Use 0 only for an intentionally empty, dedicated database. The example below is for schema 25.
+3. Run the maintenance command using the exact `installed_schema` reported by the inspection. Use 0 only for an intentionally empty, dedicated database. The example below is for schema 26.
 4. Run the strict check again. Verify room access, future bookings and node registrations with matching binaries. To roll back, stop all new processes and restore the pre-upgrade database and corresponding builds together.
 
 ```powershell
-.\orange-team-server.exe migrate-database --from 25
+.\orange-team-server.exe migrate-database --from 26
 if ($LASTEXITCODE -ne 0) { throw 'Check the target and maintenance window' }
 .\orange-team-server.exe --require-current check-database
 if ($LASTEXITCODE -ne 0) { throw 'Check the upgraded database' }
@@ -64,7 +64,7 @@ Use a fresh temporary PostgreSQL cluster and the previous schema 25 build. The [
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
-$env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178-series/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.182/orange-team-server.exe).Path
+$env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.189/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade --ignored --test-threads=1 --nocapture
 ```

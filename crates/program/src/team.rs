@@ -22,7 +22,7 @@ pub const PUBLISH_LEASE_MS: u64 = 6000;
 
 /// Also sizes the server's migration array, so a new migration requires
 /// the node package to declare the same database revision.
-pub const DATABASE_SCHEMA: usize = 26;
+pub const DATABASE_SCHEMA: usize = 27;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

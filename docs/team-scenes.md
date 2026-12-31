@@ -43,6 +43,7 @@ Use [saved room verification](booking-checks.md#verify-a-saved-rooms-packages) b
 ## 数据、协议与隔离
 
 - 数据库版本 26 支持[查找场次与调整开播时间](rescheduling.md)。
+- 数据库版本 27 支持[逐目标音频停发告警](team-audio-alerts.md)，升级前先备份并停播。
 - 数据库版本 25 支持[团队告警和确认记录](team-alerts.md)。
 - 数据库版本 24 支持[团队选答撤回与停声确认](team-withdrawals.md)。
 - 数据库版本 23 支持[团队选答记录](team-answer-history.md)。

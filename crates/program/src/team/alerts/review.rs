@@ -230,9 +230,7 @@ fn parse(line: &str, position: usize) -> Result<(Scope, Option<Incident>)> {
         return Err(INVALID);
     }
     let lane = if let Some(slot) = optional(f[17])? {
-        if !(1..=scope.configured).contains(&slot)
-            || !matches!(kind, Kind::Delivery | Kind::NoVideo)
-        {
+        if !(1..=scope.configured).contains(&slot) || !kind.has_destination() {
             return Err(INVALID);
         }
         Some(Lane {
@@ -301,7 +299,7 @@ impl Report {
         if e.member.is_none() {
             a.unacknowledged += 1;
         }
-        if e.lane.is_none() && matches!(e.kind, Kind::Delivery | Kind::NoVideo) {
+        if e.lane.is_none() && e.kind.has_destination() {
             a.unmatched += 1;
         }
         a.sum_ms = a.sum_ms.checked_add(e.observed_ms).ok_or(INVALID)?;

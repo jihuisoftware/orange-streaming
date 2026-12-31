@@ -19,6 +19,14 @@ batch AS MATERIALIZED (
 ), lanes AS MATERIALIZED (
     SELECT b.id,b.gen,d->>'destination' AS slot,d->>'state' AS state,
         CASE WHEN jsonb_typeof(d->'video_age_ms')='number' THEN (d->>'video_age_ms')::numeric END AS video_age,
+        -- Only workers reporting both clocks can provide audio evidence.
+        CASE WHEN jsonb_typeof(d#>'{tracks,elapsed_ms}')='number'
+            AND jsonb_typeof(d#>'{tracks,audio_age_ms}')='number'
+            THEN CASE WHEN (d#>>'{tracks,audio_age_ms}')::numeric BETWEEN 0 AND (d#>>'{tracks,elapsed_ms}')::numeric
+                 THEN (d#>>'{tracks,audio_age_ms}')::numeric END END AS audio_age,
+        CASE WHEN jsonb_typeof(d#>'{tracks,elapsed_ms}')='number'
+            AND d#>'{tracks,audio_age_ms}'='null'::jsonb
+            THEN (d#>>'{tracks,elapsed_ms}')::numeric END AS awaiting_audio,
         b.sec-coalesce(b.began,b.starts) AS elapsed
     FROM batch b CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(b.delivery)='array' THEN b.delivery ELSE '[]'::jsonb END) d
@@ -44,6 +52,9 @@ batch AS MATERIALIZED (
     UNION ALL
     SELECT id,'no_video',slot FROM lanes WHERE state='sending'
         AND (video_age>$2::bigint OR (video_age IS NULL AND elapsed>=10))
+    UNION ALL
+    SELECT id,'no_audio',slot FROM lanes WHERE state='sending'
+        AND (audio_age>$2::bigint OR awaiting_audio>$2::bigint)
 ), opened AS (
     INSERT INTO os_alerts(team,schedule,generation,kind,destination,opened)
         SELECT DISTINCT b.team,b.id,b.gen,i.kind,i.slot,b.stamp
@@ -66,6 +77,10 @@ batch AS MATERIALIZED (
             OR (a.kind IN ('delivery','no_video') AND EXISTS(
                 SELECT 1 FROM lanes l WHERE l.id=b.id AND l.slot=a.destination
                 AND l.state='sending' AND l.video_age BETWEEN 0 AND $2::bigint
+            ))
+            OR (a.kind='no_audio' AND EXISTS(
+                SELECT 1 FROM lanes l WHERE l.id=b.id AND l.slot=a.destination
+                AND l.state='sending' AND l.audio_age BETWEEN 0 AND $2::bigint
             ))
         ))
     )

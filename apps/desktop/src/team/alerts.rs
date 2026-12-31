@@ -95,7 +95,7 @@ fn valid(page: &Page, filter: Filter, before: Option<i64>) -> bool {
             || (filter == Filter::Active && e.resolution.is_some())
             || (filter == Filter::Unread && e.acknowledged_by.is_some())
             || e.acknowledged_by.is_some_and(|id| id <= 0)
-            || matches!(e.kind, Kind::Delivery | Kind::NoVideo) == e.destination.is_empty()
+            || e.kind.has_destination() == e.destination.is_empty()
             || e.destination.len() > 64
             || !e
                 .destination
@@ -338,6 +338,7 @@ fn kind_label(kind: Kind) -> &'static str {
         Kind::LostNode => "播出节点中断",
         Kind::Delivery => "目标未能持续发送",
         Kind::NoVideo => "目标视频发送进度未更新",
+        Kind::NoAudio => "目标音频发送进度未更新",
         Kind::StatusStale => "节点播出状态未更新",
         Kind::BlockedSource => "受保护的采集来源不可用",
         Kind::Failed => "场次失败",
@@ -409,6 +410,7 @@ fn entry(
         }
         if e.resolution.is_none() {
             ui.label(match e.kind {
+                Kind::NoAudio => "请检查该目标的音频发包和观看端声音。静音也会发送音频包，单独调高推子不能解决停发。",
                 Kind::Delivery | Kind::NoVideo => {
                     "请检查中控中的对应推流目标、网络和平台接收状态。"
                 }

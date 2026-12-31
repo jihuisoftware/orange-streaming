@@ -449,6 +449,15 @@ fn tile(
     } else {
         ui.label(label);
     }
+    if item.audio_alerts > 0 || item.video_alerts > 0 {
+        ui.colored_label(
+            ui.visuals().warn_fg_color,
+            format!(
+                "本代未恢复的停发告警 · 音频 {} 条 · 视频 {} 条",
+                item.audio_alerts, item.video_alerts
+            ),
+        );
+    }
     let pictures = item
         .previews
         .iter()
