@@ -1,6 +1,6 @@
 # Review alerts for one show
 
-Orange Streaming 0.2.166 adds a read-only timeline for a scheduled team broadcast. Use it to find which node and output were involved, how long the service observed a problem, and whether anyone acknowledged it. The current preview uses [schema 27](team-alerts.md#deployment). The timeline distinguishes audio and video delivery incidents even when the same destination loses both. Update the desktop and team HTTP service together. A reverse proxy must forward the authorization header and stream responses for `POST /v1/team/alerts.csv` with caching disabled.
+Orange Streaming 0.2.166 adds a read-only timeline for a scheduled team broadcast. Use it to find which node and output were involved, how long the service observed a problem, and whether anyone acknowledged it. The current preview uses [schema 28](team-upgrades.md). The timeline distinguishes audio and video delivery incidents even when the same destination loses both. Update the desktop and team HTTP service together. A reverse proxy must forward the authorization header and stream responses for `POST /v1/team/alerts.csv` with caching disabled.
 
 ## Inspect an incident
 

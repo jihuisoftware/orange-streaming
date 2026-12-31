@@ -198,6 +198,11 @@ async fn postgres_series_starts_and_ends_only_the_uncancelled_occurrences() {
 #[path = "tenancy/database.rs"]
 mod database;
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+#[ignore = "requires PostgreSQL tools and a schema 27 team package"]
+async fn postgres_capacity_upgrade_from_schema_27() {
+    isolated_database(Exercise::CapacityUpgrade).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 #[ignore = "requires PostgreSQL tools and the previous team package, starts only disposable local services"]
 async fn postgres_database_preflight_and_controlled_upgrade() {
     isolated_database(Exercise::Database).await;
@@ -225,6 +230,7 @@ enum Exercise {
     Packages,
     Maintenance,
     Database,
+    CapacityUpgrade,
     SeriesPlayout,
     Series,
     RoomUsage,
@@ -327,6 +333,10 @@ async fn isolated_database(exercise: Exercise) {
     }
     if matches!(exercise, Exercise::Maintenance) {
         maintenance::verify(&dsn, dir.path()).await;
+        return;
+    }
+    if matches!(exercise, Exercise::CapacityUpgrade) {
+        database::capacity_upgrade(&dsn);
         return;
     }
     if matches!(exercise, Exercise::Database) {

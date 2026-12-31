@@ -104,7 +104,12 @@ async fn schema(tx: &Transaction<'_>) -> Result<Report> {
             AND atttypid='bigint'::regtype AND attnotnull AND NOT attisdropped))
         AND ($1<27 OR 2=(SELECT count(*) FROM pg_catalog.pg_constraint
             WHERE conrelid=to_regclass('os_alerts') AND contype='c' AND convalidated
-            AND conname IN ('os_alert_kind_v27','os_alert_lane_v27')))",
+            AND conname IN ('os_alert_kind_v27','os_alert_lane_v27')))
+        AND ($1<28 OR (to_regclass('os_transfer_holds') IS NOT NULL
+            AND to_regprocedure('os_team_slot_available(bigint,bigint,bigint,text,integer)') IS NOT NULL
+            AND to_regprocedure('os_node_slot_available(bigint,bigint,text)') IS NOT NULL
+            AND EXISTS(SELECT FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass('os_node_transfers')
+                AND tgname='os_guard_transfer_capacity' AND tgenabled IN ('O','A'))))",
             &[&count],
         )
         .await?

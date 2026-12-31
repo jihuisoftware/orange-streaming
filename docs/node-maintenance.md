@@ -1,6 +1,6 @@
 # Check the impact of maintaining a team node
 
-Use this read-only check before draining a logical node. The 0.2.192 preview uses the matching desktop and team service on database schema 27. It never changes maintenance policy, moves an output or makes a reservation.
+Use this read-only check before draining a logical node. The 0.2.192 preview uses the matching desktop and team service on [database schema 28](team-upgrades.md). It never changes maintenance policy, moves an output or makes a reservation.
 
 ## Operator procedure
 
@@ -25,6 +25,8 @@ For example, live show A can move to B or C and is currently assigned B in the p
 The [service](../apps/team-server/src/schedule/maintenance/coverage.rs) reuses the current worker snapshot. It considers eligible live shows, queued starts and recoveries. Other active states are counted separately for manual review. The estimate clips windows at the current time and the 24-hour boundary. If either page is incomplete, the desk withholds the overlap analysis. A compatible older service can still return the original individual checks.
 
 Each interval is evaluated independently. A node that works throughout one interval may be needed elsewhere in the next. Compare the [whole-show plan](#keep-one-node-throughout-a-show) before arranging transfers.
+
+An [accepted live handoff](node-transfers.md#capacity-during-a-handoff) can use the last slot on a candidate host. Refresh this report after a move. A suggestion alone never reserves a slot.
 
 ## Keep one node throughout a show
 

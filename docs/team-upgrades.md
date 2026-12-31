@@ -1,6 +1,8 @@
 # Check and upgrade a team database
 
-Orange Streaming 0.2.189 through 0.2.191 use PostgreSQL schema 27. The [new alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
+The current 0.2.192 preview uses **schema 28** for [handoff capacity](node-transfers.md#capacity-during-a-handoff). The first 0.2.192 preview used schema 27. Compare the reported schema even when the application versions match. Back up the database and route files and stop all team publishers and services before upgrading.
+
+Orange Streaming 0.2.189 through 0.2.191 use PostgreSQL schema 27. The [alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
 
 ## Inspect without applying migrations
 
@@ -35,11 +37,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Team schema is not current' }
 
 1. Stop new bookings, allow broadcasts to finish and stop all old services and playout workers. Back up PostgreSQL and route files. Verify the backup on a separate database before the maintenance window.
 2. Review `activity`. Active shows include starting, sending and stopping. `due_now` counts queued shows within their start and end times. `starts_within_15_minutes` gives advance warning. `recent_workers` counts route registrations with a heartbeat in the last 15 seconds. Zero counts cannot prove all services have stopped.
-3. Run the maintenance command using the exact `installed_schema` reported by the inspection. Use 0 only for an intentionally empty, dedicated database. The example below is for schema 26.
+3. Run the maintenance command using the exact `installed_schema` reported by the inspection. Use 0 only for an intentionally empty, dedicated database. The example below is for schema 27.
 4. Run the strict check again. Verify room access, future bookings and node registrations with matching binaries. To roll back, stop all new processes and restore the pre-upgrade database and corresponding builds together.
 
 ```powershell
-.\orange-team-server.exe migrate-database --from 26
+.\orange-team-server.exe migrate-database --from 27
 if ($LASTEXITCODE -ne 0) { throw 'Check the target and maintenance window' }
 .\orange-team-server.exe --require-current check-database
 if ($LASTEXITCODE -ne 0) { throw 'Check the upgraded database' }
@@ -60,11 +62,12 @@ The prefix also works with `create-team` and `youtube-chat`. It prevents automat
 
 ## Local regression
 
-Use a fresh temporary PostgreSQL cluster and the previous schema 25 build. The [test](../apps/team-server/tests/tenancy/database.rs) starts its own service processes. It checks an empty database, a read-only login, active and upcoming slots, stale baseline refusal, a deliberate DDL failure, concurrent migration attempts and the preservation of bookings. It also tests newer and damaged version histories.
+Use a fresh temporary PostgreSQL cluster and the previous schema 25 and 27 builds. The [test](../apps/team-server/tests/tenancy/database.rs) starts its own service processes. It checks an empty database, a read-only login, active and upcoming slots, stale baseline refusal, a deliberate DDL failure, concurrent migration attempts and the preservation of bookings. It also tests newer and damaged version histories, rollback on a failure in migration 28 and refusal of a disabled capacity guard. A separate upgrade test runs the single migration from schema 27.
 
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.189/orange-team-server.exe).Path
-cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade --ignored --test-threads=1 --nocapture
+$env:ORANGE_TEST_PRIOR_CAPACITY = (Resolve-Path target/portable-0.2.191/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.192-transfer-capacity/orange-team-server.exe).Path
+cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade postgres_capacity_upgrade_from_schema_27 --ignored --test-threads=1 --nocapture
 ```

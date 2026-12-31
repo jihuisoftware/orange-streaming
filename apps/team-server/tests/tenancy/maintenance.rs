@@ -2,6 +2,8 @@
 //! registration and lease observations here. The optional transfer exercise
 //! runs the same impact checks against two actual local playout processes.
 use super::*;
+#[path = "maintenance/capacity.rs"]
+mod capacity;
 #[path = "maintenance/continuity.rs"]
 mod continuity;
 #[path = "maintenance/coverage.rs"]
@@ -382,6 +384,7 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
     );
     coverage::verify(dsn, &db, c, url).await;
     continuity::verify(dsn, &db, c, url).await;
+    capacity::verify(dsn, &mut db, c, url).await;
     drop(db);
     task.await.unwrap().unwrap();
     preflight::verify(dsn, c, url, outsider).await;

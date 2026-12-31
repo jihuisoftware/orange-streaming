@@ -1,6 +1,6 @@
 # Moving a live team show to another node
 
-Orange Streaming 0.2.110 lets an administrator request a planned transfer for one sending show. This is useful when a supervisor needs maintenance before the scheduled end. A move **disconnects and reconnects all outputs for that show**. Expect a gap at the receivers. Other bookings are unaffected.
+Orange Streaming 0.2.110 lets an administrator request a planned transfer for one sending show. This is useful when a supervisor needs maintenance before the scheduled end. A move **disconnects and reconnects all outputs for that show**. Expect a gap at the receivers. Other shows keep their existing publishers.
 
 Before taking a whole node out of service, [check its impact across team rooms](node-maintenance.md). Check the individual show again before confirming a move.
 
@@ -22,7 +22,13 @@ After a transfer, check both canvases using [the recovery panel](recovery.md). T
 
 The [transfer service](../apps/team-server/src/schedule/transfer.rs) uses the normal team authorization and [worker eligibility checks](../apps/team-server/src/schedule/preflight.rs). Only an active administrator can request or cancel a move. The destination acknowledges from its ordinary claim loop. No output claim or new generation is created at this point.
 
-The owner verifies the requesting member is still an administrator, the exact receiver still qualifies and the acknowledgement is less than three seconds old. A failed check aborts the move. The owner then stops its media child and waits for exit. [Finalization](../apps/team-server/src/playout.rs) closes controls, settles usage, clears previews, releases the room and destinations and requeues the same booking in one transaction. If the owner dies or confirmation is lost, normal [publisher lease recovery](../apps/team-server/src/playout/leases.rs) still applies.
+The owner verifies the requesting member is still an administrator, the exact receiver still qualifies and the acknowledgement is less than three seconds old. A failed check aborts the move. Before stopping, the service also checks the target's last slot under a database lock. If another claim or transfer holds the lock, the target is draining or its slots are full, the request ends as `aborted` and the source keeps sending. Recheck capacity before retrying.
+
+The owner then stops its media child and waits for exit. [Finalization](../apps/team-server/src/playout.rs) closes controls, settles usage, clears previews, releases the room and destinations and requeues the same booking in one transaction. If the owner dies or confirmation is lost, normal [publisher lease recovery](../apps/team-server/src/playout/leases.rs) still applies.
+
+### Capacity during a handoff
+
+From [team schema 28](../apps/team-server/src/transfer_capacity.sql), a waiting request or an acknowledgement alone uses no capacity. Once the owner accepts a move, other bookings on that host see one fewer free slot until the original lease expires or the owner releases the show. After release, the target slot and the team's seat stay available to the named receiver for that show for up to three seconds. A new generation, an abort or the scheduled end clears the hold. These checks use existing booking and transfer state. They create no output claims or billable time. A host with no configured slot limit still has no cap.
 
 For three seconds after a confirmed release, the acknowledging process has priority. A [database guard](../apps/team-server/src/node_transfers.sql) rejects an earlier claim by a different process. After that window, normal recovery can use another eligible process, including the original node if it remains available. Failure of the destination after release can therefore change the actual receiving node. No mechanism extends the scheduled end or starts a second simultaneous publisher.
 
@@ -39,7 +45,7 @@ For three seconds after a confirmed release, the acknowledging process has prior
 
 ## API and deployment
 
-Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. Schema 25 adds [team alerts](team-alerts.md). Schema 24 adds [answer stop receipts](team-withdrawals.md). Schema 23 adds [team answer history](team-answer-history.md). Schema 22 adds [shared reply review](team-replies.md). Schema 21 adds [comment shortlists](comment-shortlists.md). Schema 20 adds per-output confirmation. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
+Back up the team database and private route configuration. Drain old installations and update the service, supervisors and desktop together. [Check the database](team-upgrades.md) for schema 28 before starting the updated service. Schema 25 adds [team alerts](team-alerts.md). Schema 24 adds [answer stop receipts](team-withdrawals.md). Schema 23 adds [team answer history](team-answer-history.md). Schema 22 adds [shared reply review](team-replies.md). Schema 21 adds [comment shortlists](comment-shortlists.md). Schema 20 adds per-output confirmation. Schema 19 adds the receiver capability flag and transfer history. Previous registrations do not automatically qualify. Restart updated supervisors with their matching workers. Rollback requires the matching earlier backup and binaries.
 
 Use the authenticated `POST /v1/team` endpoint. Read the current show ID and generation from the calendar. The following are three separate request bodies for a hypothetical show.
 

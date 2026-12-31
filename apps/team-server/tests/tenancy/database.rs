@@ -34,6 +34,26 @@ fn probe(dsn: &str, strict: bool, status: &str, success: bool) -> Value {
     v
 }
 
+pub(super) fn capacity_upgrade(dsn: &str) {
+    let previous =
+        std::env::var_os("ORANGE_TEST_PRIOR_CAPACITY").expect("set the schema 27 service");
+    bootstrap(dsn, "private-team", Command::new(previous));
+    let before = probe(dsn, false, "upgrade_required", true);
+    assert_eq!(before["installed_schema"], 27);
+    assert_eq!(before["pending_migrations"], 1);
+    let result = run_cli(dsn, &["migrate-database", "--from", "27"]);
+    assert!(result.status.success());
+    let applied: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(applied["applied"], 1);
+    let after = probe(dsn, true, "current", true);
+    assert_eq!(after["installed_schema"], 28);
+    assert_eq!(after["pending_migrations"], 0);
+    eprintln!(
+        "Capacity upgrade evidence {}",
+        json!({"initial":before,"applied":applied,"current":after})
+    );
+}
+
 pub(super) async fn verify(dsn: &str) {
     let previous = std::env::var_os("ORANGE_TEST_PRIOR_SERIES").expect("set the schema 25 service");
     let (db, conn) = tokio_postgres::connect(dsn, tokio_postgres::NoTls)
@@ -42,7 +62,7 @@ pub(super) async fn verify(dsn: &str) {
     let poll = tokio::spawn(conn);
     let check = probe(dsn, false, "empty", true);
     assert_eq!(check["installed_schema"], 0);
-    assert_eq!(check["pending_migrations"], 27);
+    assert_eq!(check["pending_migrations"], 28);
     probe(dsn, true, "empty", false);
     let version = server()
         .env_remove("ORANGE_DATABASE_URL")
@@ -51,7 +71,7 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap();
     assert!(version.status.success());
     let v: Value = serde_json::from_slice(&version.stdout).unwrap();
-    assert_eq!(v["database_schema"], 27);
+    assert_eq!(v["database_schema"], 28);
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
     let invalid = [
         vec!["serv"],
@@ -124,7 +144,7 @@ pub(super) async fn verify(dsn: &str) {
         json!({"active_shows":1,"due_now":1,"starts_within_15_minutes":1,"recent_workers":1})
     );
     assert_eq!(old["installed_schema"], 25);
-    assert_eq!(old["pending_migrations"], 2);
+    assert_eq!(old["pending_migrations"], 3);
     db.batch_execute("ALTER ROLE studio RESET default_transaction_read_only")
         .await
         .unwrap();
@@ -189,6 +209,15 @@ pub(super) async fn verify(dsn: &str) {
     db.batch_execute("ALTER TABLE os_alerts DROP CONSTRAINT fixture_extra_kind")
         .await
         .unwrap();
+    // A failure in the last migration must roll back the preceding two too.
+    db.batch_execute("CREATE INDEX os_transfer_capacity_target ON os_schedules(id)")
+        .await
+        .unwrap();
+    assert!(!run_cli(dsn, &upgrade).status.success());
+    assert_eq!(schema().await, 25);
+    db.batch_execute("DROP INDEX os_transfer_capacity_target")
+        .await
+        .unwrap();
     let (x, y) = std::thread::scope(|scope| {
         let x = scope.spawn(|| run_cli(dsn, &upgrade));
         let y = run_cli(dsn, &upgrade);
@@ -197,8 +226,8 @@ pub(super) async fn verify(dsn: &str) {
     assert_ne!(x.status.success(), y.status.success());
     let win = if x.status.success() { x } else { y };
     let applied: Value = serde_json::from_slice(&win.stdout).unwrap();
-    assert_eq!(applied["applied"], 2);
-    assert_eq!(schema().await, 27);
+    assert_eq!(applied["applied"], 3);
+    assert_eq!(schema().await, 28);
     assert_eq!(
         db.query_one(
             "SELECT count(*) FROM os_alerts WHERE kind='no_video' AND destination='saved'
@@ -245,7 +274,14 @@ pub(super) async fn verify(dsn: &str) {
     assert_eq!(ws["rooms"].as_array().unwrap().len(), 1);
     drop(service);
 
-    db.batch_execute("INSERT INTO os_schema(version) VALUES (28)")
+    db.batch_execute("ALTER TABLE os_node_transfers DISABLE TRIGGER os_guard_transfer_capacity")
+        .await
+        .unwrap();
+    probe(dsn, false, "invalid_history", false);
+    db.batch_execute("ALTER TABLE os_node_transfers ENABLE TRIGGER os_guard_transfer_capacity")
+        .await
+        .unwrap();
+    db.batch_execute("INSERT INTO os_schema(version) VALUES (29)")
         .await
         .unwrap();
     probe(dsn, false, "newer", false);
@@ -255,7 +291,7 @@ pub(super) async fn verify(dsn: &str) {
         .unwrap();
     probe(dsn, false, "invalid_history", false);
     db.batch_execute(
-        "DELETE FROM os_schema WHERE version=28;INSERT INTO os_schema(version) VALUES(10);
+        "DELETE FROM os_schema WHERE version=29;INSERT INTO os_schema(version) VALUES(10);
         ALTER TABLE os_schedules DROP COLUMN time_revision",
     )
     .await
@@ -271,7 +307,7 @@ pub(super) async fn verify(dsn: &str) {
         json!({"invalid_commands":invalid.len(),"read_only":true,"ddl_rollback":true,
         "ambiguous_check_refused":true,"prior_alert_preserved":true,"empty_audio_target_rejected":true,"initial":old,"applied":applied,"current":current,"concurrent_winners":1,"preserved_schedules":4,
         "blocked_activity":["active","due","recent_worker"],"strict_start":true,
-        "refused":["unrecognized","wrong_baseline","newer","gap","missing_column"]})
+        "refused":["unrecognized","wrong_baseline","newer","gap","missing_column","disabled_capacity_guard"]})
     );
     drop(db);
     poll.await.unwrap().unwrap();

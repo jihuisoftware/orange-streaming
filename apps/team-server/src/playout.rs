@@ -246,10 +246,17 @@ async fn claim(
             &[&route, &now,&node,&runner,&out.actor_digest,&out.scene_protocol,&grant],
         )
         .await?;
-    let count:i64=tx.query_one("SELECT count(*) FROM os_schedules WHERE team=$1 AND state IN ('starting','sending','stopping')",&[&team]).await?.get(0);
+    // A transfer is already counted until the source stops. Preserve its
+    // team seat during the short queued priority window as well.
     if let Some(row) = row
-        && count < i64::from(cap)
-        && crate::nodes::available(&tx, team, node).await?
+        && tx
+            .query_one(
+                "SELECT os_team_slot_available($1,$2,$3,$4,$5)",
+                &[&team, &row.get::<_, i64>(0), &node, &runner, &cap],
+            )
+            .await?
+            .get::<_, bool>(0)
+        && crate::nodes::available(&tx, team, node, row.get(0), runner).await?
     {
         let id: i64 = row.get(0);
         let draft = serde_json::from_str(row.get::<_, &str>(1))?;

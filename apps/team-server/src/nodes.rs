@@ -216,7 +216,13 @@ pub async fn pulse(
     Ok(())
 }
 
-pub async fn available(tx: &Transaction<'_>, team: i64, node: i64) -> Result<bool> {
+pub async fn available(
+    tx: &Transaction<'_>,
+    team: i64,
+    node: i64,
+    show: i64,
+    runner: &str,
+) -> Result<bool> {
     // The team lock orders drain vs. claim. This separate row lock orders two teams
     // competing for the last slot on the same physical host.
     let policy = tx
@@ -235,8 +241,8 @@ pub async fn available(tx: &Transaction<'_>, team: i64, node: i64) -> Result<boo
     // Read committed takes a new snapshot after the row lock has been acquired.
     Ok(tx
         .query_one(
-            "SELECT slot_available FROM os_node_capacity WHERE id=$1",
-            &[&node],
+            "SELECT os_node_slot_available($1,$2,$3)",
+            &[&node, &show, &runner],
         )
         .await?
         .get(0))

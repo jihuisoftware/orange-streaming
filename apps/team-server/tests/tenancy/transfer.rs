@@ -146,6 +146,16 @@ pub(crate) async fn verify(
         .unwrap()
         .get(0);
     assert_ne!(source, target);
+    // The named receiver must be able to take its own reserved last slot.
+    assert_eq!(
+        db.execute(
+            "UPDATE os_nodes SET slots=1 WHERE id=$1 OR id=$2",
+            &[&source, &target]
+        )
+        .await
+        .unwrap(),
+        2
+    );
     let impact = |node| json!({"operation":"node_impact","room":f.room,"node":node,"revision":1});
     let report = ok(c, url, &f.token, impact(source)).await;
     assert_eq!(report["active_total"], 1);

@@ -4,7 +4,7 @@ An active publisher can keep sending video while its audio packets stop. Orange 
 
 ## Before starting a team service
 
-The preview requires PostgreSQL schema 27. Read the [upgrade procedure](team-upgrades.md) and back up the database and route files during an off-air maintenance window. Deploy matching service, node and desktop builds together. Starting the ordinary service can migrate the database automatically. Use `--require-current` when the database must remain unchanged. Do not start an earlier binary against an upgraded database. Roll back with the corresponding database backup and binaries. Personal Windows rooms and the independent studio do not use this schema.
+The current preview requires PostgreSQL schema 28. Audio alerts were introduced in schema 27. Read the [upgrade procedure](team-upgrades.md) and back up the database and route files during an off-air maintenance window. Deploy matching service, node and desktop builds together. Starting the ordinary service can migrate the database automatically. Use `--require-current` when the database must remain unchanged. Do not start an earlier binary against an upgraded database. Roll back with the corresponding database backup and binaries. Personal Windows rooms and the independent studio do not use this schema.
 
 The [migration](../apps/team-server/src/audio_alerts.sql) changes the two checks on alert kind and destination in a transaction. It preserves the alert IDs, the acknowledgement history and the existing unique index on open occurrences. If the existing checks cannot be identified uniquely, the upgrade stops.
 

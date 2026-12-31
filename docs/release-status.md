@@ -1,6 +1,8 @@
 # Orange Streaming · 0.2.192 development preview
 
-[Whole-show maintenance planning](node-maintenance.md#keep-one-node-throughout-a-show) checks whether a single alternate node can cover each show throughout the next 24 hours. The read-only report distinguishes conflicts from incomplete searches. Team schema 27 is unchanged. Windows 0.2.191 remains the latest packaged beta.
+[Live handoffs](node-transfers.md#capacity-during-a-handoff) now protect the last target slot while the old publisher stops. This preview needs [team schema 28](team-upgrades.md). The earlier 0.2.192 preview used schema 27. Check the binary before deploying.
+
+[Whole-show maintenance planning](node-maintenance.md#keep-one-node-throughout-a-show) checks whether a single alternate node can cover each show throughout the next 24 hours. The read-only report distinguishes conflicts from incomplete searches. Windows 0.2.191 remains the latest packaged beta.
 
 The [unsigned Windows beta](windows-beta.md) includes a [local media decoder check](native-media.md#check-the-installed-decoders) in both quick-start panels. The team service remains on schema 27. Native Mac verification and hardware acceptance are open.
 
