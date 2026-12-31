@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "38ae4acc0e7969c1a519c1b36b61447ecda96672",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-recording-window",
+  "sha256": {
+    "orange-avatar-worker.exe": "99b1a993f3cec59066ee2c07e2333cd2edd73bc689862e2891dc42828130ac3f",
+    "orange-media-worker.exe": "01b9b201b96902c15550dde5a4018fe9461da26f097204b6fbe71b3fbb2386eb",
+    "orange-streaming.exe": "29738853793546fc103c20fc940c79bf53401d0381d9719d81e788d070fbd096",
+    "orange-team-server.exe": "9a6b84565dbed5c2f69045b8fb15da17d7bbf76c93d5f77f0cfa34e2ef0af928",
+    "portable.json": "ca7a2d558b51f9e93fb271b9cd0e4ffb42a6b8badef49aa679b85e2dfc6ee4b6",
+    "studio.md": "57594dd3f2af38735089215f990a59bde0f9e4e656cf079ebebb284f79f742c5"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1263,
+      "failed": 0,
+      "ignored": 437,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "diagnostic_parser_tests": 13,
+    "additional_tests": [
+      "an_idle_external_input_expires_without_creating_a_recording",
+      "cancelling_the_live_countdown_keeps_recording_until_manual_stop",
+      "detached_scene_seals_recording_and_both_outputs_without_a_desktop",
+      "external_input_wait_and_rejoin_use_the_worker_deadline",
+      "pause_and_deferred_routes_do_not_suspend_the_countdown",
+      "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+      "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input",
+      "scheduled_recording_ends_with_the_idle_session_without_starting",
+      "scheduled_recording_on_relay_waits_for_upstream_headers_after_expiry",
+      "scheduled_recording_starts_while_detached_without_reconnecting",
+      "recording_window_late_upstream_cannot_reopen_an_expired_run",
+      "recording_window_starts_and_seals_without_a_controller",
+      "recording_window_keeps_its_deadline_while_paused",
+      "scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting",
+      "windows_room_stops_only_the_current_recording_on_deadline",
+      "desktop_standby_reattaches_and_waits_for_final_recording"
+    ],
+    "timer_inventory": 12,
+    "workflow_markers": 15
+  },
+  "method": [
+    "Built a clean snapshot and checked the desktop and worker separately with the other local changes present. The timer shell inventory matched all 12 ignored timer tests. All 15 required Windows test markers appeared.",
+    "The operator chose a portrait MP4 and approved two specific local times six seconds apart. The controller detached before the start and reattached after the cutoff. Both loopback RTMP connections stayed up and the session timer remained armed. FFprobe measured packet spacing and FFmpeg decoded all three outputs.",
+    "The room console scheduled a second recording run. A relative stop timer could not replace its end. The operator paused the recorder. The fixed end closed it without increasing its recorded duration or dropping either publisher.",
+    "An external relay stayed idle until its recording window closed with no file. A synthetic publisher connected after expiry. The receiver decoded its output while the recorder stayed stopped.",
+    "Worker checks covered stale commands, missed openings, invalid and backward intervals, an expired wall-clock guard and the monotonic upper limit. Desktop coverage included invalidation of a checked folder after editing either endpoint."
+  ],
+  "studio": {
+    "connections_preserved": true,
+    "delay_ms": 3,
+    "detached": true,
+    "held_ms": 5999,
+    "local": {
+      "audio_end_ms": 5730,
+      "audio_packets": 268,
+      "frames": 143,
+      "video_end_ms": 5720
+    },
+    "retries": 0,
+    "sealed": true,
+    "skips": 0,
+    "streams": [
+      {
+        "audio_end_ms": 12138,
+        "audio_packets": 569,
+        "frames": 303,
+        "video_end_ms": 12120
+      },
+      {
+        "audio_end_ms": 12138,
+        "audio_packets": 569,
+        "frames": 303,
+        "video_end_ms": 12120
+      }
+    ],
+    "window_ms": 6000
+  },
+  "external": {
+    "expired": true,
+    "files": 0,
+    "live_after_expiry": true,
+    "received": {
+      "audio_end_ms": 3199,
+      "audio_packets": 150,
+      "frames": 80,
+      "video_end_ms": 3200
+    }
+  },
+  "room": {
+    "cancelled": true,
+    "connections_preserved": true,
+    "parts_sealed": 2,
+    "portrait": true,
+    "runs": 2
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Opening time is the worker trigger. The first saved picture depends on the next eligible keyframe. Closing stops admission and queued data can finish writing later.",
+    "Synthetic sources and local receivers only. Native Mac, platform, physical device, endurance and installation checks remain open."
+  ]
+}

@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Fixed recording windows (0.2.188 development preview)
+
+[Source 38ae4acc](https://github.com/jihuisoftware/orange-streaming/commit/38ae4acc0e7969c1a519c1b36b61447ecda96672) · [Operator guide](recording-windows.md) · [Measurements and hashes](evidence/windows-recording-windows-0.2.188.json)
+
+- Studio and Windows room operators can approve local start and end times together. The worker checks the clock while waiting, skips missed starts and enforces the finish while paused or awaiting an upstream keyframe. New timer events omit the folder.
+- With the studio detached, a six second window triggered 3 ms after the requested start. The closing event followed 5,999 ms later. The portrait MP4 contained 143 frames starting at a keyframe. Each RTMP receiver decoded 303 frames. Both connections stayed up with zero skips or retries.
+- An idle relay produced no file after expiry and subsequently sent 80 frames to the receiver. The Windows room rejected a replacement stop timer and closed the paused second run at its approved end.
+- Verified 11 files and the embedded sample in `target/portable-0.2.188-recording-window/orange-streaming.exe`. The 720p25 trial recorded 10,112 ms at 25.03 fps. Windows workspace tests passed 1,263 with 437 ignored. Sixteen selected integration tests and 13 diagnostic parser tests passed separately. Formatting and strict Clippy passed on Windows and strict Clippy passed on both Mac targets for the affected crates.
+- The earlier [Apple silicon job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52899672141/job/163776973977) failed the playlist single-file assertion. The annotation did not establish a cause. Future failures now include bounded recording, encoder and queue counts. [Native workflow 215](https://github.com/jihuisoftware/orange-streaming/actions/runs/52906942232) was pending at review. Mac playback and timing, device and account trials, endurance, installation and upgrade remain open.
+
 ## 2026-12-31 · Scheduled recording start (0.2.188 development preview)
 
 [Source 57f3a3e0](https://github.com/jihuisoftware/orange-streaming/commit/57f3a3e02b4af3d8602b9feb82f51ef98a83735a) · [Operator guide](recording-start.md) · [Measurements and hashes](evidence/windows-scheduled-recording-0.2.188.json)
