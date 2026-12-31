@@ -37,7 +37,7 @@ impl Library {
         {
             return Err("请选择 .jsonl 诊断文件".into());
         }
-        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("缺少导出目录")?)?;
+        let (mut tmp, dest) = orange_program::local_media::stage_for(path)?;
         {
             use std::io::Write;
             let mut writer = std::io::BufWriter::new(tmp.as_file_mut());
@@ -45,7 +45,7 @@ impl Library {
             writer.flush()?;
         }
         tmp.as_file().sync_all()?;
-        tmp.persist_noclobber(path)
+        tmp.persist_noclobber(dest)
             .map_err(|e| match e.error.kind() {
                 std::io::ErrorKind::AlreadyExists => {
                     std::io::Error::new(std::io::ErrorKind::AlreadyExists, "请使用新的诊断文件名")

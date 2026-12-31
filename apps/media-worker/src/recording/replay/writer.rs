@@ -99,7 +99,7 @@ pub(super) fn publish(
     let audio_packets = w.audio.len() as u64;
     let mut tmp = tempfile::Builder::new()
         .prefix(".orange-replay-")
-        .tempfile_in(directory)
+        .tempfile_in(orange_program::local_media::directory(directory).map_err(|_| IO)?)
         .map_err(|_| IO)?;
     let mut remaining = w.bytes as u64;
     let mut since = 0;
@@ -176,7 +176,9 @@ pub(super) fn publish(
             cut.number
         ));
         let name = path.to_str().ok_or(IO)?.to_owned();
-        match tmp.persist_noclobber(&path) {
+        match tmp
+            .persist_noclobber(orange_program::local_media::destination(&path).map_err(|_| IO)?)
+        {
             Ok(_) => {
                 return Ok(Clip {
                     number: cut.number,

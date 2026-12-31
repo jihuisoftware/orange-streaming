@@ -331,7 +331,7 @@ impl Prepared {
         let mut done = 0;
         checkpoint(&mut || progress(done, total))?;
         unchanged(&self.source, &self.file, self.revision)?;
-        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?;
+        let (mut tmp, dest) = crate::local_media::stage_for(path)?;
         let mut output = vec![];
         let mut buffer = vec![];
         let s = &self.selection;
@@ -394,7 +394,7 @@ impl Prepared {
         tmp.as_file().sync_all()?;
         unchanged(&self.source, &self.file, self.revision)?;
         checkpoint(&mut || progress(done, total))?;
-        tmp.persist_noclobber(path).map_err(|e| e.error)?;
+        tmp.persist_noclobber(dest).map_err(|e| e.error)?;
         Ok(result.file_bytes)
     }
 }

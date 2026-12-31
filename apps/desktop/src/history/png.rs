@@ -21,8 +21,7 @@ pub(crate) fn save(pixels: &RgbaImage, dest: &Path, check: impl Fn() -> Result<(
         return Err("请选择新的 .png 文件");
     }
     check()?;
-    let mut file =
-        tempfile::NamedTempFile::new_in(dest.parent().ok_or(WRITE)?).map_err(|_| WRITE)?;
+    let (mut file, output) = orange_program::local_media::stage_for(dest).map_err(|_| WRITE)?;
     {
         let mut output = BufWriter::new(file.as_file_mut());
         image::codecs::png::PngEncoder::new(&mut output)
@@ -37,12 +36,29 @@ pub(crate) fn save(pixels: &RgbaImage, dest: &Path, check: impl Fn() -> Result<(
     }
     file.as_file().sync_all().map_err(|_| WRITE)?;
     check()?;
-    file.persist_noclobber(dest)
+    file.persist_noclobber(output)
         .map_err(|e| match e.error.kind() {
             std::io::ErrorKind::AlreadyExists => "文件已存在，请选择其他文件名",
             _ => WRITE,
         })?;
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn deep_png_destination_never_replaces_an_existing_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir
+        .path()
+        .join("recorded scenes".repeat(10))
+        .join("a deep album".repeat(12));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("封面.png");
+    let pixels = RgbaImage::from_pixel(20, 12, image::Rgba([99, 30, 45, 255]));
+    save(&pixels, &file, || Ok(())).unwrap();
+    assert!(save(&RgbaImage::new(4, 4), &file, || Ok(())).is_err());
+    assert!(image::open(file).unwrap().to_rgba8() == pixels);
+    assert_eq!(folder.read_dir().unwrap().count(), 1);
 }
 
 pub(crate) fn task<T: Send + 'static>(

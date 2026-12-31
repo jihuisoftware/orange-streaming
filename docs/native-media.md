@@ -8,6 +8,28 @@
 
 隐藏视频画面仍可能保留声音。若需静音应直接关闭素材声音。直播采集系统音频时，播放器或耳机输出可能进入正在播出的节目。建议在开播前完成试听。试听操作不会启动推流、录制或语音识别。需要保存声音时可在[独立调音台](sound-desk.md)中单独开始试录。
 
+## Deep local folders on Windows
+
+The 0.2.191 preview handles deep local folders when importing scene images, clips and subtitle files. A short source name can produce a much longer library path because the copy uses its complete content digest. If a previous import failed, choose the original again. Existing files can be reopened without changing the room or scene format.
+
+If the Windows temporary folder itself has a long absolute path, scene imports stage images in that configured folder. Ensure it exists and is writable.
+
+The player uses a native Media Foundation byte stream for long local paths. It can also retry through the local stream after the normal URL reader fails to open a file. The same reader supports posters, native playback, seeking, alignment checks and review of completed recordings. This does not install additional codecs.
+
+For scene packages, templates, replays, highlights, stills and recovery copies, the writer stages the new data on the destination volume. The generated Windows path prefix stays internal. History keeps the operator's original directory. Exclusive exports continue to refuse existing files. File system component limits, write permissions, recording reserves and the application's directory length checks still apply. Support in external editors and network shares must be verified separately.
+
+### Reproduce on a Windows host
+
+Run the [native media cases](../crates/capture/tests/media/paths.rs) with Windows Media Foundation. They use nested local folders, Unicode, spaces, a percent sequence and a number sign. The recording test below uses a disposable profile, the matching packaged worker and the native player. It does not connect to an external channel.
+
+```powershell
+cargo test --locked --workspace --test media -- paths:: --test-threads=1
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.191/orange-media-worker.exe).Path
+$env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+$env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+cargo test --locked --workspace --bin orange-streaming -- --ignored --exact --nocapture --test-threads=1 production::tests::clean::replay::paths::deep_recording_directory_supports_replay_remux_recovery_and_silent_highlights
+```
+
 ## 共享规则
 
 - 两个平台通过相同的素材校验和场景描述打开文件。每个输入独立解码，队列最多缓存三个音视频块。节目时钟以 48 kHz 采样点计时，25 fps 的草稿每次前进 1,920 点。相同时间的界面重绘只恢复纹理，不重复送出一段声音。

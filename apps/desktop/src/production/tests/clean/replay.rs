@@ -1,4 +1,6 @@
 //! Saved recording-only pictures and sound must never reach the live receivers.
+#[cfg(windows)]
+mod paths;
 mod postroll;
 mod stills;
 use super::*;

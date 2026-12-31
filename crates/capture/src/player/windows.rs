@@ -65,6 +65,36 @@ fn reader_path(path: &Path) -> &Path {
     path
 }
 
+// Media Foundation's URL resolver can reject a valid local path at
+// MAX_PATH, including a short profile plus a generated content digest.
+// Keep short-path behaviour, but let the native file stream handle long
+// paths and failed local URL opens. Never shorten, copy or rename a source.
+fn source_reader(path: &Path, attrs: &IMFAttributes) -> Result<IMFSourceReader> {
+    use std::os::windows::ffi::OsStrExt;
+    let absolute = std::path::absolute(path).map_err(|_| "Windows 无法打开此媒体文件")?;
+    // SAFETY: the path strings and attribute store live through each call.
+    // The resulting source reader owns its media source and byte stream.
+    unsafe {
+        if absolute.as_os_str().encode_wide().count() < 260
+            && let Ok(reader) =
+                MFCreateSourceReaderFromURL(&HSTRING::from(reader_path(path).as_os_str()), attrs)
+        {
+            return Ok(reader);
+        }
+        let full = path
+            .canonicalize()
+            .map_err(|_| "Windows 无法打开此媒体文件")?;
+        let stream = MFCreateFile(
+            MF_ACCESSMODE_READ,
+            MF_OPENMODE_FAIL_IF_NOT_EXIST,
+            MF_FILEFLAGS_NONE,
+            &HSTRING::from(full.as_os_str()),
+        )
+        .map_err(|_| "Windows 无法打开本地媒体流")?;
+        MFCreateSourceReaderFromByteStream(&stream, attrs).map_err(|_| "Windows 无法读取本地媒体流")
+    }
+}
+
 pub(super) type Sample = IMFSample;
 pub(super) struct Reader {
     source: IMFSourceReader,
@@ -89,9 +119,7 @@ impl Reader {
                     .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
                     .map_err(|_| FAILED)?;
             }
-            let source =
-                MFCreateSourceReaderFromURL(&HSTRING::from(reader_path(path).as_os_str()), &attrs)
-                    .map_err(|_| "Windows 无法打开此媒体文件")?;
+            let source = source_reader(path, &attrs)?;
             let original = match source.GetNativeMediaType(index, 0) {
                 Err(e)
                     if e.code() == MF_E_INVALIDSTREAMNUMBER || e.code() == MF_E_NO_MORE_TYPES =>

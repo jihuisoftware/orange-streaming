@@ -101,7 +101,9 @@ impl ImageStore {
     pub(super) fn staging(&self) -> Result<tempfile::NamedTempFile> {
         let folder = self.0.join("media");
         fs::create_dir_all(&folder).map_err(|_| "无法创建媒体库")?;
-        tempfile::NamedTempFile::new_in(folder).map_err(|_| "无法写入媒体库")
+        crate::local_media::directory(&folder)
+            .and_then(tempfile::NamedTempFile::new_in)
+            .map_err(|_| "无法写入媒体库")
     }
     pub(super) fn publish_clip(&self, key: &MediaFile, tmp: tempfile::NamedTempFile) -> Result<()> {
         let path = self.media_path(key)?;
@@ -109,7 +111,8 @@ impl ImageStore {
             return Ok(());
         }
         tmp.as_file().sync_all().map_err(|_| "媒体文件写入未完成")?;
-        tmp.persist(path).map_err(|_| "无法保存媒体文件")?;
+        let dest = crate::local_media::destination(&path).map_err(|_| "无法定位媒体库")?;
+        tmp.persist(dest).map_err(|_| "无法保存媒体文件")?;
         Ok(())
     }
     pub fn import_clip(&self, path: &Path) -> Result<MediaFile> {

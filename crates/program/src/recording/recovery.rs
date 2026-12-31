@@ -520,7 +520,7 @@ pub fn save_copy(source: &Path, directory: &Path) -> io::Result<Copy> {
     let mut input = open(source)?;
     let plan = plan(&mut input, &mut || false)?;
     input.rewind()?;
-    let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(crate::local_media::directory(directory)?)?;
     if plan.report.legacy_aac_timing {
         legacy::upgrade(&mut input, &plan, tmp.as_file_mut())?;
     } else {
@@ -549,7 +549,7 @@ pub fn save_copy(source: &Path, directory: &Path) -> io::Result<Copy> {
             "{stem}-recovered-{i}.{}",
             plan.report.container.extension()
         ));
-        match tmp.persist_noclobber(&path) {
+        match tmp.persist_noclobber(crate::local_media::destination(&path)?) {
             Ok(_) => {
                 return Ok(Copy {
                     path,

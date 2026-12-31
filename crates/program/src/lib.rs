@@ -5,6 +5,7 @@ pub mod canvas;
 pub mod captions;
 pub mod end_timer;
 pub mod gesture;
+pub mod local_media;
 pub mod materials;
 pub mod mix;
 pub mod monitor_feed;

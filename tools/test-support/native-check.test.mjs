@@ -107,6 +107,18 @@ test("the Windows silent-highlight gate runs both live rates after packaging", (
     assert.ok(script.includes("foreach ($fps in 25, 30)") && script.includes("silent_highlight.peak -ne 0"));
 });
 
+test("the packaged Windows recording check exercises a long destination and the native player", () => {
+    const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n","\n");
+    const parts = workflow.split("      - name: Record and decode media in a deep Windows directory\n        run: |\n");
+    assert.equal(parts.length, 2);
+    assert.ok(parts[0].includes("ORANGE_PORTABLE="));
+    const script = parts[1].split("\n      - name:")[0];
+    assert.ok(script.includes("--ignored --exact --nocapture --test-threads=1 production::tests::clean::replay::paths::deep_recording_directory_supports_replay_remux_recovery_and_silent_highlights"));
+    for (const field of ["directory_units -lt 310","parts -ne 1","silent_peak -ne 0","replay_peak -le 500","remux_and_recovery_match -ne $true"]) {
+        assert.ok(script.includes(field));
+    }
+});
+
 test("media startup diagnostics retain each failing fixture without paths or arbitrary messages", () => {
     for (const job of ["windows-tests","app"]) {
         const d = new NativeDiagnostics(job);

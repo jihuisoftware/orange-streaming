@@ -1,5 +1,8 @@
 //! Run against each OS decoder without a camera, a real audio endpoint or a server.
 #![cfg(any(windows, target_os = "macos"))]
+#[cfg(windows)]
+#[path = "media/paths.rs"]
+mod paths;
 use orange_capture::player::{Players, measure_sync, measure_sync_span};
 use orange_program::{
     calibration::Span,
@@ -51,8 +54,9 @@ fn pull(players: &mut Players, tick: u64, frames: &mut Frames) -> [i16; SAMPLES]
         std::thread::sleep(Duration::from_millis(3));
     }
 }
-fn load(store: &ImageStore, file: &str) -> Players {
+fn load(store: &ImageStore, file: &str) -> (Players, PathBuf) {
     let key = store.import_clip(&source(file)).unwrap();
+    let library_file = store.media_path(&key).unwrap();
     let mut scene = Scene::new(1, "本地解码".into());
     scene
         .add(Input::Media {
@@ -71,7 +75,8 @@ fn load(store: &ImageStore, file: &str) -> Players {
         };
         let cause = match reason {
             "媒体预加载超时" => "timeout",
-            "Windows 无法打开此媒体文件" => "open",
+            "Windows 无法打开此媒体文件" | "Windows 无法打开本地媒体流" => "open",
+            "Windows 无法读取本地媒体流" => "decoder",
             "媒体解码失败，请检查文件和系统解码器" => "decoder",
             "无法读取媒体时长" | "媒体时长无效" => "duration",
             "MP4 中没有可用视频轨道" | "没有可用音轨" | "没有可解码的视频帧" => {
@@ -87,12 +92,33 @@ fn load(store: &ImageStore, file: &str) -> Players {
         );
         panic!("native media preparation failed: {reason}");
     }
-    players
+    (players, library_file)
 }
+
+// A UI player stops asynchronously. Give the decoder a chance to release
+// its file pin before TempDir tries to remove the disposable media library.
+fn retire(players: Players, _file: &std::path::Path) {
+    drop(players);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match fs::OpenOptions::new().read(true).share_mode(0).open(_file) {
+                Ok(_) => break,
+                Err(error) if error.raw_os_error() == Some(32) && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                Err(error) => panic!("native media pin was not released: {error}"),
+            }
+        }
+    }
+}
+
 #[test]
 fn local_mp4_has_real_video_audio_and_seekable_transport() {
-    let root = tempfile::tempdir().unwrap();
-    let mut p = load(&ImageStore::new(root.path()), "pulses.mp4");
+    let root = orange_program::local_media::scratch().unwrap();
+    let (mut p, library_file) = load(&ImageStore::new(root.path()), "pulses.mp4");
     let mut frames = Frames::new();
     let mut peaks = vec![];
     for t in 0..35 {
@@ -124,6 +150,7 @@ fn local_mp4_has_real_video_audio_and_seekable_transport() {
         "movie",
         serde_json::json!({"size":image.dimensions(),"yellow":yellow,"peaks":peaks,"pause_position":mark,"restart_position":p.statuses()[0].position}),
     );
+    retire(p, &library_file);
 }
 
 #[test]
@@ -156,10 +183,10 @@ fn energy(pcm: &[i16], hz: f64) -> f64 {
 }
 #[test]
 fn stereo_music_is_downmixed_and_resampled_to_the_programme_clock() {
-    let root = tempfile::tempdir().unwrap();
+    let root = orange_program::local_media::scratch().unwrap();
     let store = ImageStore::new(root.path());
     for file in ["stereo.mp3", "stereo.m4a"] {
-        let mut p = load(&store, file);
+        let (mut p, library_file) = load(&store, file);
         let mut frames = Frames::new();
         let mut pcm = vec![];
         for t in 0..30 {
@@ -186,5 +213,6 @@ fn stereo_music_is_downmixed_and_resampled_to_the_programme_clock() {
             file,
             serde_json::json!({"duration_samples":p.statuses()[0].duration,"measured_samples":pcm.len(),"amplitudes":{"440":left,"660":right,"1250":other}}),
         );
+        retire(p, &library_file);
     }
 }

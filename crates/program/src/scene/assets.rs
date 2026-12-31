@@ -124,7 +124,7 @@ impl ImageStore {
         if !(1..=super::slideshow::MAX_SLIDES).contains(&paths.len()) {
             return Err("一次可选择 1–24 张图片");
         }
-        let staging = tempfile::tempdir().map_err(|_| "无法建立图片暂存目录")?;
+        let staging = crate::local_media::scratch().map_err(|_| "无法建立图片暂存目录")?;
         let mut remaining = TOTAL_PIXELS;
         let mut keys = Vec::with_capacity(paths.len());
         for path in paths {
@@ -152,10 +152,10 @@ impl ImageStore {
         if read_file(&dest).is_ok_and(|existing| existing == bytes) {
             return Ok(());
         }
-        let mut tmp = tempfile::NamedTempFile::new_in(&self.0)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(crate::local_media::directory(&self.0)?)?;
         tmp.write_all(bytes)?;
         tmp.as_file().sync_all()?;
-        tmp.persist(dest)?;
+        tmp.persist(crate::local_media::destination(&dest)?)?;
         Ok(())
     }
     pub fn load(&self, scene: &Scene) -> Result<Pictures, &'static str> {

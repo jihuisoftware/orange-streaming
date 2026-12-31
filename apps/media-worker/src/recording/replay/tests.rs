@@ -136,6 +136,26 @@ fn payload_and_packet_caps_never_retain_a_dependent_prefix() {
     assert_eq!(b.window.bytes, 0);
 }
 
+#[cfg(windows)]
+#[test]
+fn deep_replay_directory_keeps_the_displayed_path_and_storage_checks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp
+        .path()
+        .join("recorded scenes".repeat(10))
+        .join("long replay path".repeat(9));
+    fs::create_dir_all(&root).unwrap();
+    let request = cut(&root);
+    assert!(orange_sessions::storage::available(&root).is_some());
+    let saved = writer::publish(request, |_| Some(1024 * MIB)).unwrap();
+    let file = std::path::Path::new(&saved.path);
+    assert_eq!(file.parent(), Some(root.as_path()));
+    let info = recovery::inspect(file).unwrap();
+    assert!(info.indexed && info.discarded() == 0);
+    assert_eq!(info.frames, 50);
+    assert_eq!(root.read_dir().unwrap().count(), 1);
+}
+
 #[test]
 fn reserve_and_container_failures_do_not_publish_partial_files() {
     let dir = tempfile::tempdir().unwrap();

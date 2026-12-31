@@ -42,6 +42,37 @@ fn values(source: &[u8], packets: &[Packet]) -> Vec<u8> {
         .collect()
 }
 
+#[cfg(windows)]
+#[test]
+fn deep_highlight_and_recovery_names_stay_local_and_exclusive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp
+        .path()
+        .join("profile and saved shows".repeat(7))
+        .join("highlights".repeat(12));
+    fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("原始视频.mp4");
+    let bytes = recording(25, 48000);
+    fs::write(&src, &bytes).unwrap();
+    let output = dir.join("高光 01.mp4");
+    let plan = || prepare(&src, 0..3000, || false).unwrap();
+    let len = plan().save_silent(&output, |_, _| false).unwrap();
+    assert_eq!(fs::metadata(&output).unwrap().len(), len);
+    assert!(prepare(&output, 0..2500, || false).is_ok());
+    assert_eq!(
+        plan().save(&output, |_, _| false).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    let prior = dir.join("原始视频-recovered-1.mp4");
+    fs::write(&prior, b"original").unwrap();
+    let copy = crate::recording::recovery::save_copy(&src, &dir).unwrap();
+    assert_eq!(copy.path, dir.join("原始视频-recovered-2.mp4"));
+    assert!(prepare(&copy.path, 0..2500, || false).is_ok());
+    assert_eq!(fs::read(prior).unwrap(), b"original");
+    assert_eq!(fs::read(src).unwrap(), bytes);
+    assert_eq!(dir.read_dir().unwrap().count(), 4);
+}
+
 #[test]
 fn both_clocks_keep_only_complete_in_range_packets_and_exact_track_ticks() {
     for (fps, rate) in [(25, 48000), (30, 44100), (30, 48000)] {

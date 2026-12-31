@@ -702,12 +702,12 @@ impl Blueprint {
         if bytes.len() > MAX_BYTES {
             return Err("布局过大，请分开导出");
         }
-        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(INVALID)?)
-            .map_err(|_| "无法创建布局文件")?;
+        let (mut tmp, output) =
+            crate::local_media::stage_for(path).map_err(|_| "无法创建布局文件")?;
         tmp.write_all(&bytes)
             .and_then(|_| tmp.as_file_mut().sync_all())
             .map_err(|_| "写入布局失败")?;
-        tmp.persist_noclobber(path)
+        tmp.persist_noclobber(output)
             .map_err(|_| "无法保存布局，请使用新的文件名")?;
         Ok(())
     }

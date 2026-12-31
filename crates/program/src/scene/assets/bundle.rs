@@ -122,8 +122,8 @@ impl ImageStore {
         if json.len() > MAX_JSON {
             return Err("场景清单过大");
         }
-        let dir = path.parent().ok_or("请选择导出目录")?;
-        let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|_| "无法创建场景包")?;
+        let (mut tmp, output) =
+            crate::local_media::stage_for(path).map_err(|_| "无法创建场景包")?;
         {
             let mut out = BufWriter::new(tmp.as_file_mut());
             out.write_all(if scene.media_files().is_empty() {
@@ -137,7 +137,7 @@ impl ImageStore {
             out.flush().map_err(|_| "场景包写入未完成")?;
         }
         tmp.as_file().sync_all().map_err(|_| "场景包写入未完成")?;
-        tmp.persist_noclobber(path)
+        tmp.persist_noclobber(output)
             .map_err(|_| "无法保存场景包，请选择一个新的文件名")?;
         Ok(())
     }
@@ -168,7 +168,7 @@ impl ImageStore {
         let refs = References::of(scenes);
         // Validate every field before publishing to the profile. Staging keeps
         // peak memory independent of how many compressed images are included.
-        let dir = tempfile::tempdir().map_err(|_| "无法创建临时目录")?;
+        let dir = crate::local_media::scratch().map_err(|_| "无法创建临时目录")?;
         let mut pixels = vec![TOTAL_PIXELS; scenes.len()];
         for (key, owners) in &refs.images {
             let data = field(&mut input, MAX_BYTES as usize)?;

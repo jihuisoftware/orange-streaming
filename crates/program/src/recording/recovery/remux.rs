@@ -22,7 +22,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
         legacy_aac_timing: false,
         timing: Timing::default(),
     };
-    let mut tmp = tempfile::NamedTempFile::new_in(directory)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(crate::local_media::directory(directory)?)?;
     let (mut video, mut audio) = (Vec::new(), Vec::new());
     let mut mux = None;
     let mut scan = timing::Scan::default();
@@ -85,7 +85,7 @@ pub fn flv_to_mp4(source: &Path, directory: &Path) -> io::Result<Copy> {
     let stem = source.file_stem().ok_or_else(invalid)?.to_string_lossy();
     for i in 1..=1000 {
         let path = directory.join(format!("{stem}-review-{i}.mp4"));
-        match tmp.persist_noclobber(&path) {
+        match tmp.persist_noclobber(crate::local_media::destination(&path)?) {
             Ok(_) => {
                 return Ok(Copy {
                     path,

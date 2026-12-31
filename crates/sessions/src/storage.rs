@@ -4,6 +4,7 @@ use orange_program::recording::{Fault, Recording};
 #[cfg(windows)]
 pub fn available(dir: &std::path::Path) -> Option<u64> {
     use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};
+    let dir = orange_program::local_media::directory(dir).ok()?;
     let mut free = 0;
     unsafe {
         GetDiskFreeSpaceExW(&HSTRING::from(dir.as_os_str()), Some(&mut free), None, None).ok()?;
@@ -36,7 +37,7 @@ pub fn check_directory(spec: &Recording) -> Result<Option<u64>, &'static str> {
     spec.check_space(free).map_err(Fault::label)?;
     let mut probe = tempfile::Builder::new()
         .prefix(".orange-check-")
-        .tempfile_in(path)
+        .tempfile_in(orange_program::local_media::directory(path).map_err(|_| "无法定位录像目录")?)
         .map_err(|_| "录像目录不可写，请检查目录权限")?;
     probe
         .write_all(b"Orange Streaming")

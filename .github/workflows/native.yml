@@ -134,6 +134,21 @@ jobs:
           foreach ($fps in 25, 30) {
             if (@($report -match ('Live still evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing still verification for $fps fps" }
           }
+      - name: Record and decode media in a deep Windows directory
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-deep-output')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = node tools/test-support/native-check.mjs windows-tests cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --exact --nocapture --test-threads=1 production::tests::clean::replay::paths::deep_recording_directory_supports_replay_remux_recovery_and_silent_highlights
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Long path recording check failed' }
+          $proof = @($report | ForEach-Object {
+            if ($_ -match 'Deep recording evidence (\{.+\})$') { $Matches[1] | ConvertFrom-Json }
+          })
+          if ($proof.Count -ne 1 -or $proof[0].directory_units -lt 310 -or $proof[0].parts -ne 1 -or
+              $proof[0].silent_peak -ne 0 -or $proof[0].silent_frames -lt 20 -or $proof[0].replay_peak -le 500 -or
+              $proof[0].preview_muted -ne $true -or $proof[0].recording_preserved -ne $true -or
+              $proof[0].remux_and_recovery_match -ne $true) { throw 'Missing deep recording evidence' }
       - name: Export silent highlights during dual publishing
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
