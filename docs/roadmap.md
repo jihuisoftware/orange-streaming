@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+Windows 0.2.191 includes the [installed decoder check](native-media.md#check-the-installed-decoders). Exercise built-in fixtures through the same player as scene media and retain per-format results. Verify failures are isolated, no assets remain in a user profile and a report cannot overwrite an existing file.
+
 For [deep Windows media folders](native-media.md#deep-local-folders-on-windows), verify import, native playback, sample position after seeking, scene transfer and a recording round trip. Preserve the original file and collision behaviour. Check ordinary folders and both Apple targets as well.
 
 For [timed microphone recovery](timed-microphone.md#recovering-from-an-audio-interruption), stall the reader until the source loses continuity. Confirm that the first resumed block on all three buses contains only the other sources, the connection is unchanged and a new confirmation is required. At both 25 and 30 fps, check that the recovered reader has headroom for the next packet. Require nine protected blocks, one interruption and fresh audio on all three buses after renewed approval. Run the [packaged check](timed-microphone.md#check-the-packaged-microphone-lock) and the Rust trial separately on each release architecture. Keep the last completed stage and the observed counters on failure. Include a near-full queue immediately after a deliberate microphone flush. Require the subscriber to preserve all fresh speech on a timely read and discard the entire pending packet on a second flush. Retain the 60 ms wait and 160 ms age limits.

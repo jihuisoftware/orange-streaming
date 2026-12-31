@@ -103,6 +103,10 @@ fn run_app() -> eframe::Result {
         return notices::check().map_err(|e| eframe::Error::AppCreation(e.into()));
     }
     #[cfg(any(windows, target_os = "macos"))]
+    if first.as_deref() == Some(std::ffi::OsStr::new("--check-media")) {
+        return production::worker::trial::media::check(args);
+    }
+    #[cfg(any(windows, target_os = "macos"))]
     if first.as_deref() == Some(std::ffi::OsStr::new("--check-programme")) {
         return production::worker::trial::check(args);
     }

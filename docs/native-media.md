@@ -8,9 +8,23 @@
 
 隐藏视频画面仍可能保留声音。若需静音应直接关闭素材声音。直播采集系统音频时，播放器或耳机输出可能进入正在播出的节目。建议在开播前完成试听。试听操作不会启动推流、录制或语音识别。需要保存声音时可在[独立调音台](sound-desk.md)中单独开始试录。
 
+## Check the installed decoders
+
+From the Windows room overview or independent studio, open **本机试录 10 秒** and select **检查素材解码**. The check runs independently of the ten-second recording. It uses the installed scene player and four built-in calibration samples. It opens no user files or devices and creates no session, recording or network output. The operator can cancel, retry from the settings screen or save a JSON report to a new file.
+
+| Sample | What a pass means |
+| --- | --- |
+| MP4 | The decoder supplied the expected 320 × 180 color bars and audio pulse. |
+| MP3 and M4A | Both channel tones survived downmixing and conversion to 48 kHz. |
+| WAV | The player reproduced both levels of a known mono PCM signal. |
+
+Each check reads 35 programme blocks and verifies a restart at the beginning. A failed format has its own row. If the result says preloading failed, check the operating system's media components and try again while idle. A storage or release error calls for checking the temporary folder and its permissions. The report identifies the format, failure category, elapsed time, sample count, peak and picture count. It contains no local paths or audio. Successful calibration does not prove compatibility with every file using that extension. Preview the actual sources before publishing.
+
+From a Windows portable directory run `orange-streaming.exe --check-media NEW_REPORT.json`. On Mac use `"Orange Streaming.app/Contents/MacOS/orange-streaming" --check-media NEW_REPORT.json`. The CLI refuses existing reports. If the destination is writable, failed sample checks also produce a report and exit with a nonzero status. The [package check](../tools/test-support/installed-media.mjs) verifies the build version, architecture and all four outcomes.
+
 ## Deep local folders on Windows
 
-The 0.2.191 preview handles deep local folders when importing scene images, clips and subtitle files. A short source name can produce a much longer library path because the copy uses its complete content digest. If a previous import failed, choose the original again. Existing files can be reopened without changing the room or scene format.
+The 0.2.191 beta handles deep local folders when importing scene images, clips and subtitle files. A short source name can produce a much longer library path because the copy uses its complete content digest. If a previous import failed, choose the original again. Existing files can be reopened without changing the room or scene format.
 
 If the Windows temporary folder itself has a long absolute path, scene imports stage images in that configured folder. Ensure it exists and is writable.
 

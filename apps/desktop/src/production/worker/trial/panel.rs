@@ -24,6 +24,7 @@ pub(crate) struct Panel {
     folder: Option<PathBuf>,
     options: Options,
     job: Option<Job>,
+    media: Option<media::Panel>,
     sample: Option<Sample>,
     picture: Option<egui::TextureHandle>,
     note: String,
@@ -173,9 +174,20 @@ impl Panel {
             ui.weak("当前使用系统临时目录。可选择计划使用的录像磁盘。");
         }
         ui.weak("试录不写入场次历史。需要保留时，请在关闭前另存样片或报告。");
-        if ui.button("开始本机试录").clicked() {
-            self.start(ui.ctx());
-        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("开始本机试录").clicked() {
+                self.start(ui.ctx());
+            }
+            if ui
+                .button("检查素材解码")
+                .on_hover_text(
+                    "单独检查内置 MP4、MP3、M4A 和 WAV 样本。不会打开设备、播放声音或启动录制。",
+                )
+                .clicked()
+            {
+                self.media = Some(media::Panel::start(ui.ctx()));
+            }
+        });
     }
     fn progress(&self, ui: &mut egui::Ui, percent: u8, job: &Job) {
         if let Some(tex) = &self.picture {
@@ -382,6 +394,12 @@ impl Panel {
         }
     }
     fn content(&mut self, ui: &mut egui::Ui, percent: u8) {
+        if let Some(media) = &mut self.media {
+            if !media.show(ui) {
+                self.media = None;
+            }
+            return;
+        }
         if let Some(job) = &self.job {
             self.progress(ui, percent, job);
         } else if self.sample.is_some() {
@@ -403,6 +421,13 @@ impl Panel {
         if !self.visible {
             return;
         }
+        if let Some(media) = &mut self.media {
+            media.poll(ctx);
+            if self.dismiss && !media.running() {
+                *self = Self::default();
+                return;
+            }
+        }
         let percent = self.poll(ctx);
         if !self.visible {
             return;
@@ -416,7 +441,15 @@ impl Panel {
             .show(ctx, |ui| self.content(ui, percent));
         let leave = ctx.input(|i| i.viewport().close_requested());
         if !open || leave {
-            if let Some(job) = &self.job {
+            if let Some(media) = &self.media
+                && media.running()
+            {
+                self.dismiss = true;
+                media.cancel();
+                if leave {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }
+            } else if let Some(job) = &self.job {
                 self.dismiss = true;
                 job.stop.store(true, Ordering::Release);
                 if leave {
@@ -469,6 +502,45 @@ mod tests {
         draw(p, ctx, vec![Event::PointerMoved(pos), click(true)]);
         draw(p, ctx, vec![click(false)]);
     }
+    #[test]
+    fn media_check_runs_and_returns_without_starting_output() {
+        let mut p = Panel::default();
+        p.open();
+        let ctx = Context::default();
+        click(&mut p, &ctx, "检查素材解码");
+        assert!(p.media.is_some());
+        let until = Instant::now() + Duration::from_secs(65);
+        loop {
+            let output = draw(&mut p, &ctx, vec![]);
+            assert!(p.sample.is_none() && p.job.is_none());
+            if !p.media.as_ref().unwrap().running() {
+                let labels: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some(t.galley.job.text.as_str()),
+                        _ => None,
+                    })
+                    .collect();
+                for title in [
+                    "四种内置样本均已通过",
+                    "MP4",
+                    "MP3",
+                    "M4A",
+                    "WAV",
+                    "保存解码报告",
+                ] {
+                    assert!(labels.contains(&title), "{labels:?}");
+                }
+                break;
+            }
+            assert!(Instant::now() < until);
+            thread::sleep(Duration::from_millis(15));
+        }
+        click(&mut p, &ctx, "返回试录设置");
+        assert!(p.media.is_none() && p.job.is_none() && p.sample.is_none());
+    }
+
     #[test]
     fn opening_and_editing_preferences_never_starts_a_trial() {
         let mut p = Panel::default();

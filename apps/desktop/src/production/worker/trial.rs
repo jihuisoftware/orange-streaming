@@ -1,6 +1,7 @@
 //! A local programme trial. The check does not accept a room ID,
 //! a device, an external source, a user draft or a user-chosen destination.
 mod dual;
+pub(crate) mod media;
 mod panel;
 pub(crate) use panel::Panel;
 #[cfg(test)]
@@ -220,12 +221,12 @@ fn save(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<
         return Err("文件已存在，请换一个名字".into());
     }
     let abs = std::path::absolute(path).map_err(|_| "保存路径无效")?;
-    let mut tmp = tempfile::NamedTempFile::new_in(abs.parent().ok_or("请选择文件目录")?)
-        .map_err(|_| "无法写入目录")?;
+    let (mut tmp, destination) =
+        orange_program::local_media::stage_for(&abs).map_err(|_| "无法写入目录")?;
     write(tmp.as_file_mut())
         .and_then(|()| tmp.as_file().sync_all())
         .map_err(|_| "保存失败，请检查磁盘空间")?;
-    tmp.persist_noclobber(abs)
+    tmp.persist_noclobber(destination)
         .map_err(|_| "文件已存在或无法保存")?;
     Ok(())
 }

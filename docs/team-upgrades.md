@@ -1,6 +1,6 @@
 # Check and upgrade a team database
 
-Orange Streaming 0.2.189 uses PostgreSQL schema 27. The [new alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
+Orange Streaming 0.2.189 through 0.2.191 use PostgreSQL schema 27. The [new alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
 
 ## Inspect without applying migrations
 

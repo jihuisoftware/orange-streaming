@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { match as matchStage } from "./staged-match.mjs";
+import { verifyMedia } from "./installed-media.mjs";
 import { checkPackaged } from "./microphone-reports.mjs";
 import { NativeDiagnostics, lines } from "./native-check.mjs";
 
@@ -20,6 +21,28 @@ function microphone(fps, os = "macos", extra = {}) {
         ...extra,
     });
 }
+
+test("packaged media needs all four decoders and exact playback checks", () => {
+    for (const [os,arch] of [["macos","aarch64"],["macos","x86_64"],["windows","x86_64"]]) {
+        const data = {version, os, arch, source:"synthetic_media", rate:48000, passed:true, issue:null,
+            checks:["mp4","mp3","m4a","wav"].map(format => ({format, issue:null, samples:67200,
+                pictures:format === "mp4" ? 35 : 0, peak:2000, restarted:true, elapsed_ms:50}))};
+        const verify = d => verifyMedia(d,version,os,arch);
+        assert.equal(verify(data), null);
+        for (const change of [{passed:false},{checks:data.checks.slice(1)},{version:"old"},{arch:"other"},{rate:44100},{issue:"private"}]) {
+            assert.ok(verify({...data,...change}));
+        }
+        for (const change of [{pictures:1},{restarted:false},{peak:0},{samples:67199},{elapsed_ms:-1},{format:"mp4"},{issue:"private"}]) {
+            const altered = structuredClone(data);
+            Object.assign(altered.checks[1],change);
+            assert.doesNotMatch(verify(altered),/private/);
+        }
+        data.checks[2].issue="prepare";
+        assert.equal(verify(data),"m4a failed at prepare");
+    }
+    const workflow = readFileSync(".github/workflows/native.yml","utf8");
+    assert.equal(workflow.split("node tools/test-support/installed-media.mjs ").length,3);
+});
 
 test("both studios exercise the packaged microphone check before the Cargo trial", () => {
     const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n", "\n");

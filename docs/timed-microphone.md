@@ -24,7 +24,7 @@ The **信号中断** count refers to interruptions after a complete block has be
 
 No timer is saved in a room or scene. The command does not open a microphone, enable a new route, change external RTMP audio or authorize team broadcasts. The event log records the programme sample, revision, affected inputs and lock result. The temporary capture identifier stays out of those events.
 
-In the 0.2.191 preview, an established shared reader that overflows resumes from the newest complete block plus its usual reserve. It discards the older backlog once. The desk and local session report include that count in total discarded samples and show its share as **其中恢复时清理**. This preserves headroom for the next packet. The interruption still cancels permission to speak.
+In the 0.2.191 beta, an established shared reader that overflows resumes from the newest complete block plus its usual reserve. It discards the older backlog once. The desk and local session report include that count in total discarded samples and show its share as **其中恢复时清理**. This preserves headroom for the next packet. The interruption still cancels permission to speak.
 
 ## Check the packaged microphone lock
 

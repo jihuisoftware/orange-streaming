@@ -1,4 +1,6 @@
-# Orange Streaming · 0.2.191 开发预览
+# Orange Streaming · Windows 0.2.191 beta
+
+The [unsigned Windows beta](windows-beta.md) includes a [local media decoder check](native-media.md#check-the-installed-decoders) in both quick-start panels. The team service remains on schema 27. Native Mac verification and hardware acceptance are open.
 
 [Timed microphone recovery](timed-microphone.md#how-the-reader-handles-a-burst-after-release) preserves fresh speech during a brief buffer wait after unlock. The packaged check uses the live programme clock and records delivery gaps and scheduling lateness on failure.
 
@@ -16,7 +18,7 @@ The studio and team service [recheck pending comments after losing a YouTube pag
 
 [Local comment answers](comment-watch.md) now require continued contact with the selecting desk when using matching current versions. A local receipt distinguishes a requested withdrawal from a submitted stop.
 
-The independent studio and Windows rooms show [voiced interruption timing](interruptions.md). A new operator line waits for the previous stop to reach the encoder. Windows 0.2.190 remains the latest packaged beta.
+The independent studio and Windows rooms show [voiced interruption timing](interruptions.md). A new operator line waits for the previous stop to reach the encoder.
 
 [Windows 0.2.190](windows-beta.md) keeps team schema 27. The Windows packages remain unsigned. The Mac build can learn [short static visits](static-encoding.md#one-second-slides-between-clock-boundaries) that straddle a whole second. Native Mac receiver timing still requires verification.
 
@@ -32,7 +34,7 @@ The independent studio now offers [Mac monitor output selection](sound-desk.md#s
 
 [Windows 0.2.188](windows-beta.md) includes [dual-stack publishing and connection history](dual-stack.md), [server checks without a key](route-check.md) and [PNG export from recordings](recording-stills.md). The unsigned packages retain team schema 26. Connection details are local, optional and readable without a profile conversion.
 
-2026-12-31 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+2027-01-01 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
 [Windows 0.2.187](windows-beta.md) includes [capture binding review](capture-bindings.md), [size locks](native-capture.md#lock-the-reviewed-capture-size), [comment holds](comment-hold.md), [maintenance overlap checks](node-maintenance.md#compare-overlapping-shows) and [explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4). The unsigned packages retain team schema 26. Confirm compatibility before rollback. New size locks and MP4 metadata require matching readers. Native Mac playback verification remains open.
 

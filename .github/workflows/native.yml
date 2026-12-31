@@ -69,6 +69,8 @@ jobs:
           if ($msi.Count -ne 1) { throw 'Expected one Windows desktop package' }
           $env:ORANGE_TEST_MSI_CURRENT = $msi[0].FullName
           cargo test --locked -p xtask --test windows_msi verify_packaged_release_without_installing -- --ignored --exact --nocapture
+      - name: Verify installed media decoders on Windows
+        run: node tools/test-support/installed-media.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/decoder-check.json
       - name: Record and decode a synthetic programme
         run: |
           $app = Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe'
@@ -409,6 +411,13 @@ jobs:
         if: "!cancelled() && hashFiles('target/installer/mac-*/programme.json') != ''"
         run: |
           node tools/test-support/native-trial-report.mjs target/installer/mac-*/programme.json
+      - name: Verify installed media decoders on Mac
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-streaming') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-streaming"
+          test "$#" -eq 1
+          test -x "$1"
+          node tools/test-support/installed-media.mjs "$1" "$RUNNER_TEMP/decoder-check.json"
       - name: Repeat shared audio continuity with the packaged application
         if: "!cancelled() && hashFiles('target/installer/mac-*/audio-check.json') != ''"
         run: |
