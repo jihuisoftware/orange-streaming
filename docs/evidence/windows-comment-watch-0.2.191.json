@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.191",
+  "revision": "7780baaa4d29c64975110e1d295988ad198a9a77",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile from isolated locked sources",
+  "portable": "target/portable-0.2.191-comment-watch",
+  "sha256": {
+    "orange-avatar-worker.exe": "36a1275402e41ea968280cc29d221c1553df897ffac7b8c637434b058e0d25bb",
+    "orange-media-worker.exe": "23dc23c8668726304ebc382a86374fb11af7d8eba8089f54b2c62697c06d7212",
+    "orange-streaming.exe": "3b443c8e8d21cf23b5db73594e5b17e838a8ca92807b0ab9792f0854d1fadb92",
+    "orange-team-server.exe": "87a6ad8243c89dce8e11b137a23cb60fd1d0ed4da908902fb0ca329cf56dff48",
+    "portable.json": "40c34f720cdb9f7c901f8844dd60e82bdbbb09dc56ffb315980ac0a836f3688b",
+    "studio.md": "5261780d10be36e6719c227aca7b52580c5b90b422edb1b7e37c10b2c1c75741"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1397,
+      "failed": 0,
+      "ignored": 476,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "production::chat::tests::studio::manual::an_unattended_answer_stops_even_while_the_stream_is_healthy",
+      "production::chat::tests::studio::manual::selected_comment_to_manual_review_speech_and_archive",
+      "production::chat::tests::studio::manual::local_mute_cancels_the_review_without_silencing_the_other_chat",
+      "production::chat::tests::studio::manual::losing_the_selected_output_stops_the_voice_even_without_a_desk_poll",
+      "production::chat::tests::studio::rehearsal::local_rehearsal_withdraws_reviews_and_records_only_approved_speech",
+      "relay::comments::tests::live::room_comments_manual_approval_and_withdrawal",
+      "relay::comments::tests::live::operator_takes_pending_model_draft_without_losing_the_selection"
+    ]
+  },
+  "unattended": {
+    "connection_kept": true,
+    "late_renewal_rejected": true,
+    "receipt": {
+      "had_audio": false,
+      "number": 1,
+      "reason": "expired",
+      "sample_48k": 528000,
+      "stop_us": 4979,
+      "target": 1,
+      "turn": 1
+    },
+    "receiver": {
+      "peak": 14337,
+      "samples": 609280,
+      "tail": 0
+    },
+    "recording": {
+      "peak": 14337,
+      "samples": 609280,
+      "tail": 0
+    },
+    "renewed_for_ms": 5744,
+    "spoken_samples": 201600,
+    "turn": 1,
+    "version": "0.2.191",
+    "wrong_renewals_rejected": 5
+  },
+  "studio": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "local_mute": false,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14372,
+        "frames": 179,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 179,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14372,
+        "frames": 179,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 86400
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.191"
+  },
+  "local_mute": {
+    "answers": [
+      "cancelled",
+      "rejected",
+      "finished"
+    ],
+    "approved_replay_candidates": 1,
+    "local_mute": true,
+    "lost": 0,
+    "memory_turns": 0,
+    "model_configured": false,
+    "operator_review_required": true,
+    "os": "windows",
+    "outputs": [
+      {
+        "approved_peak": 14296,
+        "frames": 179,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 179,
+        "height": 1280,
+        "preapproval_peak": 0,
+        "width": 720
+      },
+      {
+        "approved_peak": 14296,
+        "frames": 179,
+        "height": 720,
+        "preapproval_peak": 0,
+        "width": 1280
+      }
+    ],
+    "programme": {
+      "samples": 212640,
+      "start_sample_48k": 84480
+    },
+    "redaction_checked": true,
+    "retries": 0,
+    "shortlisted_then_selected": 2,
+    "simulated_chat_inputs": 2,
+    "stale_review_rejected": true,
+    "version": "0.2.191"
+  },
+  "output_loss": {
+    "approved_then_cancelled": true,
+    "desk_withdrawal_sent": false,
+    "duplicate_idempotent": true,
+    "healthy": {
+      "final_half_second_peak": 0,
+      "samples": 192512,
+      "voice_peak": 10188
+    },
+    "healthy_connection_unchanged": true,
+    "os": "windows",
+    "recording": {
+      "final_half_second_peak": 0,
+      "samples": 192512,
+      "voice_peak": 10188
+    },
+    "silenced_sample_48k": 92160,
+    "stale_commands_rejected": true,
+    "version": "0.2.191"
+  },
+  "rehearsal": {
+    "approved_start_sample": 80640,
+    "destinations": 0,
+    "held_review": false,
+    "lost": 0,
+    "output": {
+      "approved_peak": 14337,
+      "frames": 175,
+      "preapproval_peak": 0
+    },
+    "platform_answers": 0,
+    "questions": 2,
+    "stale_review_rejected": true,
+    "withdrawn": 1
+  },
+  "room": {
+    "actor": "orange-duck",
+    "answer_48k": 341760,
+    "catalog_checked": true,
+    "connections_kept_through_reply": true,
+    "disabled_lane_cancelled": true,
+    "duplicate_filtered": true,
+    "healthy_lane_kept": true,
+    "late_removal_safe": true,
+    "manual_takeover": false,
+    "model": false,
+    "no_conversation_memory": true,
+    "other_desk_blocked": true,
+    "other_link_blocked": true,
+    "outputs": [
+      {
+        "answer_peak": 10069,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 696320
+      },
+      {
+        "answer_peak": 10069,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 701440
+      },
+      {
+        "answer_peak": 10069,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 701440
+      }
+    ],
+    "receipts": [
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 1,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-2",
+        "manual": true,
+        "number": 2,
+        "picks": [
+          0
+        ],
+        "state": "finished"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 3,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 4,
+        "picks": [],
+        "state": "cancelled"
+      }
+    ],
+    "reconnected_desk": true,
+    "redacted": true,
+    "withdrawn": true
+  },
+  "pending_model": {
+    "actor": "studio-fox",
+    "answer_48k": 347520,
+    "catalog_checked": true,
+    "connections_kept_through_reply": true,
+    "disabled_lane_cancelled": true,
+    "duplicate_filtered": true,
+    "healthy_lane_kept": true,
+    "late_removal_safe": true,
+    "manual_takeover": true,
+    "model": true,
+    "no_conversation_memory": true,
+    "other_desk_blocked": true,
+    "other_link_blocked": true,
+    "outputs": [
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 702464
+      },
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 706560
+      },
+      {
+        "answer_peak": 10117,
+        "hold_peak": 0,
+        "origin_48k": 0,
+        "samples": 706560
+      }
+    ],
+    "receipts": [
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 1,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-2",
+        "manual": false,
+        "number": 2,
+        "picks": [
+          0
+        ],
+        "state": "finished"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 3,
+        "picks": [],
+        "state": "cancelled"
+      },
+      {
+        "destination": "output-1",
+        "manual": true,
+        "number": 4,
+        "picks": [],
+        "state": "cancelled"
+      }
+    ],
+    "reconnected_desk": true,
+    "redacted": true,
+    "withdrawn": true
+  },
+  "method": [
+    "Use matching packaged Windows workers, the local Mandarin system voice, FFmpeg 9.0.2 and the workspace desktop harness. Follow docs/comment-watch.md. Each named case uses an independent process, profile and recording directory. Messages are synthetic. The draft takeover case uses ORANGE_TEST_LOCAL_DRAFT_FIXTURE=1 on an unused loopback model port.",
+    "The unattended case kept the desk active for over five seconds, then deliberately stopped all desk polling while the approved answer was playing and the publishing connection remained active. It rejected five invalid renewal requests and one late renewal. Compare the last half-second of decoded audio on the recording and local receiver with the full-track peak. The five-second limit starts at the last worker timestamp accepted from the desk, not the first word of speech.",
+    "The first room test stopped polling during playback and correctly timed out instead of reaching its intended finish. It now polls through playback as a connected room operator would. The first draft fixture invocation lacked its opt-in environment flag. Both room cases passed in new processes after those harness corrections."
+  ],
+  "open": [
+    "Live provider notifications, real account authorization and audience playback",
+    "Physical devices, native Mac execution, distributed failover, long runs and signed release acceptance"
+  ],
+  "native_workflow_at_check": {
+    "id": 53000425252,
+    "run_number": 252,
+    "head_sha": "7780baaa4d29c64975110e1d295988ad198a9a77",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53000425252"
+  }
+}

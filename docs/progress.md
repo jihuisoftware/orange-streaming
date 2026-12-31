@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Local comment withdrawal and desk loss (0.2.191 development preview)
+
+[Source 7780baaa](https://github.com/jihuisoftware/orange-streaming/commit/7780baaa4d29c64975110e1d295988ad198a9a77) · [Operator guide](comment-watch.md) · [Measurements](evidence/windows-comment-watch-0.2.191.json)
+
+Matching studio and room desks renew a local spoken selection while they continue observing the original source. The worker cancels the selection after five seconds without renewal. Explicit withdrawal remains available. The desk shows the stop reason and distinguishes a pending stop from an acknowledged local programme block. Earlier clients retain the original withdrawal behaviour.
+
+A synthetic review stayed active for 5,744 ms. The worker rejected five invalid renewals. When desk polling stopped during speech, the worker cancelled the answer and rejected a late renewal. The recording and loopback receiver both reached a peak of 14,337 and ended with a silent half-second. Publishing stayed connected.
+
+The initial room fixture paused the controller during playback and timed out. It now polls until the operator finishes the answer. The model fixture was rerun with its local test switch enabled. All seven additional cases passed, including manual drafting, model draft takeover, removal, local mute, source loss and recording-only rehearsal. No external channel was used.
+
+Windows passed 1,397 workspace tests with 476 ignored. Strict Clippy passed on Windows and both Apple targets. The unsigned preview is at `target/portable-0.2.191-comment-watch`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/53000425252) was pending. Platform moderation delivery, audience playback and Mac execution remain open.
+
+
 ## 2027-01-01 · Presenter interruption and takeover (0.2.191 development preview)
 
 [Source c81f1ceb](https://github.com/jihuisoftware/orange-streaming/commit/c81f1ceba2430b4368fca8898f20553958a53380) · [Operator guide](interruptions.md) · [Measurements](evidence/windows-interruptions-0.2.191.json)
