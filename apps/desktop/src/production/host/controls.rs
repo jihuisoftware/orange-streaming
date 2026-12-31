@@ -31,6 +31,21 @@ pub(crate) struct Live {
     error: Option<&'static str>,
 }
 
+fn interruption_summary(stats: &Value) -> Option<(String, bool)> {
+    let count = stats["audible"].as_u64().filter(|n| (1..=30).contains(n))?;
+    let median = stats["p50_us"].as_u64()?;
+    let p95 = stats["p95_us"].as_u64().filter(|n| *n >= median)?;
+    let note = if count < 20 { " · 不足 20 次" } else { "" };
+    Some((
+        format!(
+            "最近 {count} 次有声打断 · 本机停声 P50 {:.1} ms · P95 {:.1} ms{note}",
+            median as f64 / 1000.,
+            p95 as f64 / 1000.
+        ),
+        p95 > 250000,
+    ))
+}
+
 fn gate(s: &Value) -> Option<u64> {
     if s["source"] != "publishing"
         || s["standby"]["active"] != false
@@ -448,6 +463,14 @@ impl Live {
         if waiting || self.waiting.is_some() || gate(s).is_none() || !present(s) {
             self.guided = Default::default();
         }
+        if let Some((summary, slow)) = interruption_summary(&s["interruptions"]) {
+            let colour = if slow {
+                ui.visuals().warn_fg_color
+            } else {
+                ui.visuals().weak_text_color()
+            };
+            ui.colored_label(colour,summary).on_hover_text("统计本场最近最多 30 次有声打断，从媒体进程收到请求到提交停声帧。无声取消和平台播放缓冲不计入，P95 目标为 250 ms 以内。");
+        }
         if human || waiting || self.waiting.is_some() {
             ui.label(super::microphone(&s["mix"]));
             if let Some(ms) = s["rundown"]["position_ms"].as_u64() {
@@ -716,6 +739,25 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn interruption_summary_uses_microseconds_and_rejects_missing_or_inconsistent_counts() {
+        assert!(interruption_summary(&Value::Null).is_none());
+        for bad in [0, 31] {
+            assert!(
+                interruption_summary(&json!({"audible":bad,"p50_us":10,"p95_us":20})).is_none()
+            );
+        }
+        let mut stats = json!({"audible":19,"p50_us":25500,"p95_us":250000});
+        let (label, slow) = interruption_summary(&stats).unwrap();
+        assert!(label.contains("25.5 ms") && label.contains("不足 20 次") && !slow);
+        stats["audible"] = 30.into();
+        stats["p95_us"] = 250001.into();
+        let (label, slow) = interruption_summary(&stats).unwrap();
+        assert!(slow && !label.contains("不足"));
+        stats["p95_us"] = 500.into();
+        assert!(interruption_summary(&stats).is_none());
+    }
+
     #[test]
     fn independent_question_mode_and_confirmation_do_not_leak_to_another_show() {
         let mut live = Live {

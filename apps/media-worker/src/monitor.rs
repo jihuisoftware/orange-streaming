@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 mod answers;
+mod interruptions;
 mod preview;
 pub(crate) use preview::Thumbnail;
 mod delivery;
@@ -38,6 +39,7 @@ struct Monitor {
     programme: Value,
     cue: Value,
     answers: answers::Tracker,
+    interruptions: interruptions::Window,
     source_error: Value,
     source: String,
     outputs: BTreeMap<String, Value>,
@@ -103,6 +105,7 @@ pub fn init<'a>(
                 programme: Value::Null,
                 cue: Value::Null,
                 answers: Default::default(),
+                interruptions: Default::default(),
                 source_error: Value::Null,
                 source: "idle".into(),
                 outputs,
@@ -208,6 +211,9 @@ fn report_inner(mut event: Value, delivery: Option<&Arc<Delivery>>) {
         *item = update.clone();
     }
     monitor.answers.observe(&event);
+    if let Some(stop) = event.get("programme_silence") {
+        monitor.interruptions.observe(stop);
+    }
     if let Some(cue) = event.get("cue")
         && cue["generation"].as_u64() >= monitor.cue["generation"].as_u64()
     {
@@ -403,7 +409,7 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
             out
         })
         .collect();
-    json!({"session_id":m.session,"history":history,"resources":m.resources,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"preview":picture,"destinations":destinations})
+    json!({"session_id":m.session,"history":history,"resources":m.resources,"ingest":(m.mode=="external").then(||m.ingest.snapshot(Instant::now())),"source":m.source,"mode":m.mode,"source_error":m.source_error,"programme":m.programme,"cue":m.cue,"interruptions":m.interruptions.snapshot(),"preview":picture,"destinations":destinations})
 }
 
 /// A short-lived, low-rate request for the public canvases only. Do not

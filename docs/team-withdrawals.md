@@ -20,6 +20,8 @@ Active checks are spaced by at least 75 ms within a 450 ms heartbeat window. The
 
 The [voice worker](../apps/media-worker/src/live_voice.rs) checks the receipt and abandons the matching turn under the same lock. The next role block clears the old caption and mouth activity. If necessary it releases the last sample over at most 144 samples at 48 kHz. Media playback and other audio sources continue. The [release boundary](../apps/media-worker/src/live_voice/release.rs) is reported after encoder submission.
 
+A second stop or an emergency cover can arrive before submission. The worker retains the original withdrawal receipt and timing, and a hard stop suppresses the fade. If no output accepts a block, the receipt stays pending. The worker retries with silence and never repeats the old audio. [Local interruption statistics](interruptions.md) exclude team withdrawals.
+
 The archive attaches a silence receipt only to an observed withdrawal with a matching cancelled turn. The following values describe different parts of the path.
 
 | Field | Meaning |

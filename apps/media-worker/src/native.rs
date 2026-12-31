@@ -756,11 +756,7 @@ async fn produce<const N: usize>(
             pose.sample_48k,
             delivery.all && !covered && pose.greeting_strength != Some(0),
         );
-        track.encoded(
-            voice,
-            delivery.any && renderer.is_some() && audible,
-            role_pcm,
-        );
+        track.encoded(voice, delivery.any, renderer.is_some() && audible, role_pcm);
         if renderer.is_some()
             && let (Some(player), Some(block)) = (&room.script, &scripted)
         {
@@ -1173,7 +1169,7 @@ async fn broadcast_scene<const N: usize>(
             ],
         );
         if let Some(voice) = &room.voice {
-            track.encoded(voice, delivery.any && ready && audible, &role_pcm);
+            track.encoded(voice, delivery.any, ready && audible, &role_pcm);
         }
         if let (Some(player), Some(block)) = (&room.script, &scripted) {
             player.encoded(block);

@@ -99,6 +99,7 @@ fn exercise(rate: Rate) {
     };
     let mut rows = vec![];
     let mut times = vec![];
+    let mut audible = Vec::new();
     let mut previous = 0;
     for round in 1..=ROUNDS {
         let ack = admin(
@@ -136,6 +137,22 @@ fn exercise(rate: Rate) {
         let cue = &stopped["cue"];
         assert_eq!(cue["state"], "cancelled");
         let receipt = cue["stop_us"].as_u64().unwrap();
+        if cue["had_audio"] == true {
+            audible.push(receipt);
+            audible.sort_unstable();
+        }
+        let stats = &stopped["interruptions"];
+        assert_eq!(stats["generation"], stop["generation"]);
+        assert_eq!(stats["last_us"], receipt);
+        assert_eq!(stats["audible"], audible.len());
+        assert_eq!(stats["silent"], round - audible.len());
+        if !audible.is_empty() {
+            assert_eq!(stats["p50_us"], audible[audible.len().div_ceil(2) - 1]);
+            assert_eq!(
+                stats["p95_us"],
+                audible[(audible.len() * 95).div_ceil(100) - 1]
+            );
+        }
         let length = cue["release_samples"].as_u64().unwrap();
         let end = cue["silenced_sample_48k"].as_u64().unwrap();
         let begin = end - length;
@@ -191,6 +208,7 @@ fn exercise(rate: Rate) {
     let ramps = rows.iter().filter(|r| r["release_samples"] == 144).count();
     assert!(ramps >= 20, "insufficient nonzero transitions: {ramps}");
     let summary = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"rate":rate,
+        "audible":audible.len(),"audible_p95_us":audible[(audible.len()*95).div_ceil(100)-1],
         "turns":ROUNDS,"ramps":ramps,"stop_us_p50":times[14],"stop_us_p95":times[28],"stop_us_max":times[29],
         "tones_hz":TONES,"network":remote,"recording":disk,"event_count":ROUNDS,"rows":rows});
     if let Some(dir) = proof() {

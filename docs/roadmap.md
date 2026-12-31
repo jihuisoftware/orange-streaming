@@ -570,6 +570,8 @@ The development build adds an [explicit RTMP and RTMPS connection check](route-c
 
 ### 4. 可选虚拟主持人与内容制作
 
+For [interruption timing](interruptions.md), verify duplicate requests, an immediate new operator line, a missed encoder submission and a team withdrawal followed by an emergency cover. Match the rolling voiced percentiles to the actual stop receipts. Measure decoded audio on the monitor, recording and receiver separately.
+
 [Live announcement narration](card-narration.md) covers unscheduled product lines and selected pages in a rotating deck. Check explicit voice approval, pause, early advance, recording routes, overload rejection and silent viewer content on both desks.
 
 - 2D 图层角色、Blender GLB 和 VRM 1.0 都能输出透明背景，作为普通图层缩放、遮挡、移动和隐藏。保留角色独立排练、资产校验、版本冻结和回退。

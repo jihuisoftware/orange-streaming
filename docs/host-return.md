@@ -12,6 +12,8 @@ A live operator can take over a speaking presenter, prepare a different segment 
 
 The selection affects this broadcast alone. Check that the presenter is visible and standby has been cleared. The new controls require a compatible worker. External relay, ordinary host-free shows and remote team scheduling do not expose this local operation. Team operators have [separate rundown controls](team-programme.md).
 
+During rehearsal, use the [interruption timing panel](interruptions.md) to check how long it takes the role to stop. Taking over the presenter directly is an emergency cut. Its handoff receipt is separate from an ordinary interruption.
+
 ## What the worker checks
 
 - The [shared selector](../apps/desktop/src/programme/handback.rs) sends the current handoff revision, rundown revision, segment index and an explicit preparation or playback request. The existing authenticated control connection also checks the session. An older worker cannot interpret the new command as an ordinary return.

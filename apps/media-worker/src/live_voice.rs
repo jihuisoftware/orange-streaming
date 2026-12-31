@@ -376,7 +376,7 @@ impl Voice {
         {
             return Err("material question changed");
         }
-        if audience && s.turn.is_some() {
+        if audience && (s.turn.is_some() || s.pending_stop.is_some()) {
             return Err("voice busy");
         }
         let comment = if let Origin::Studio(tag) = origin {
@@ -396,7 +396,8 @@ impl Voice {
             monitor::report(json!({"cue":{"generation":old.id,"state":"cancelled"}}));
         }
         s.abandon();
-        s.pending_stop = None;
+        // An operator may queue the next line immediately. The old
+        // interruption must still cross the encoder before it can play.
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         if let Some((d, elapsed, model)) = clock {
             s.timings.running = Some(timing::Clock::start(id, model, d, elapsed));
@@ -604,6 +605,15 @@ impl Voice {
         self.cancel_locked(&mut self.state.lock().expect("live voice"), false)
     }
     fn cancel_locked(&self, s: &mut State, smooth: bool) -> u64 {
+        if s.turn.is_none()
+            && let Some(pending) = s.pending_stop.as_mut()
+            && pending.id() == self.generation.load(Ordering::Acquire)
+        {
+            // Repeated stops must not restart the latency clock or overwrite
+            // a team withdrawal. A hard takeover always wins over a ramp.
+            pending.strengthen(smooth);
+            return pending.id();
+        }
         if let Some(old) = &s.turn
             && old.comment.is_some()
         {
@@ -611,7 +621,10 @@ impl Voice {
         }
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         s.abandon();
-        s.pending_stop = Some(release::Request::new(id, smooth));
+        s.pending_stop = Some(match s.pending_stop.take() {
+            Some(prior) => prior.superseded(id, smooth),
+            None => release::Request::new(id, smooth),
+        });
         self.jobs.send_replace(None);
         monitor::report(json!({"cue":{"generation":id,"state":"cancelled","silenced":false}}));
         id
@@ -919,12 +932,16 @@ impl Track {
             voice.jobs.send_replace(None);
             monitor::report(json!({"cue":{"generation":id,"state":"expired"}}));
         }
-        let Some(turn) = &mut s.turn else {
+        if let Some(request) = s.pending_stop {
             let previous = self.previous;
             *self = Self::default();
-            self.silence = s
-                .pending_stop
-                .map(|request| request.boundary(sample, previous));
+            self.silence = Some(request.boundary(sample, previous));
+            // Reserve the role for any newly queued line without consuming
+            // that line or advancing the paused script.
+            return (block, 0, s.turn.as_ref().map(|turn| turn.id));
+        }
+        let Some(turn) = &mut s.turn else {
+            *self = Self::default();
             return (block, 0, None);
         };
         if turn.review_required && turn.approved.is_none() {
@@ -1022,18 +1039,18 @@ impl Track {
             boundary.apply(pcm);
         }
     }
-    pub fn encoded(&mut self, voice: &Voice, audible: bool, pcm: &[i16]) {
-        self.previous = if audible && pcm.iter().any(|&v| v != 0) {
+    pub fn encoded(&mut self, voice: &Voice, delivered: bool, audible: bool, pcm: &[i16]) {
+        let audible = delivered && audible;
+        self.previous = if self.silence.is_none() && audible && pcm.iter().any(|&v| v != 0) {
             pcm.last().copied()
         } else {
             None
         };
         let mut s = voice.state.lock().expect("live voice");
         if let Some(boundary) = self.silence.take()
-            && boundary.matches(s.pending_stop)
+            && let Some(event) = boundary.commit(&mut s.pending_stop, delivered, audible)
         {
-            s.pending_stop = None;
-            monitor::report(boundary.receipt(audible));
+            monitor::report(event);
         }
         if let Some(sample) = self.onset
             && audible
@@ -1079,6 +1096,94 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "run separately with the process-wide worker monitor and generated PCM"]
+    fn queued_operator_line_and_team_takeover_preserve_the_stop_boundary() {
+        monitor::init(std::iter::empty(), None, None, true);
+        let (jobs, _rx) = watch::channel(None);
+        let voice = Voice {
+            practice: Default::default(),
+            materials: Arc::default(),
+            catalog_digest: String::new(),
+            review_answers: false,
+            wait_limit: Duration::from_secs(30),
+            generation: Arc::new(AtomicU64::new(0)),
+            state: Arc::default(),
+            jobs,
+        };
+        let speak = |key: &str, level: i16| {
+            let id = voice
+                .submit(key.into(), Prompt::Say("test".into()), false)
+                .unwrap();
+            let mut state = voice.state.lock().unwrap();
+            let turn = state.turn.as_mut().unwrap();
+            turn.ready.push_back(Clip {
+                text: "test".into(),
+                pcm: vec![level; 1920],
+            });
+            turn.complete_text = Some("test".into());
+            id
+        };
+        let mut track = Track::default();
+        let initial = speak("first", 3400);
+        let (pcm, _, _) = track.block::<1600>(&voice, 0, true, 0);
+        assert_eq!(pcm, [3400; 1600]);
+        track.encoded(&voice, true, true, &pcm);
+        let stop = voice.interrupt();
+        assert!(stop > initial);
+        assert_eq!(voice.interrupt(), stop);
+        let next = speak("second", 6400);
+        assert!(next > stop);
+        let (mut block, mouth, reserved) = track.block::<1600>(&voice, 1600, true, 0);
+        assert_eq!((mouth, reserved), (0, Some(next)));
+        assert!(track.caption.is_none());
+        track.release(&mut block);
+        assert_eq!(block[0], 3400);
+        assert!(block[144..].iter().all(|&v| v == 0));
+        track.encoded(&voice, false, true, &block);
+        assert!(monitor::snapshot(false, None)["interruptions"].is_null());
+        let (mut retry, _, _) = track.block::<1600>(&voice, 3200, true, 0);
+        track.release(&mut retry);
+        assert_eq!(retry, [0; 1600]);
+        track.encoded(&voice, true, true, &retry);
+        let snapshot = monitor::snapshot(false, None);
+        assert_eq!(snapshot["interruptions"]["generation"], stop);
+        assert_eq!(snapshot["interruptions"]["audible"], 1);
+        assert_eq!(snapshot["cue"]["generation"], next);
+        assert!(snapshot["cue"]["silenced"].is_null());
+        let (line, _, _) = track.block::<1920>(&voice, 4800, true, 0);
+        assert_eq!(line, [6400; 1920]);
+        track.encoded(&voice, true, true, &line);
+        let team = voice
+            .submit(
+                "team-17".into(),
+                Prompt::TeamReply {
+                    receipt: 17,
+                    text: "已审核".into(),
+                },
+                false,
+            )
+            .unwrap();
+        voice.withdraw_team(17);
+        let cancelled = voice.cancel();
+        assert_eq!(voice.interrupt(), cancelled);
+        assert!(monitor::team_answers().1.is_empty());
+        let (mut covered, _, _) = track.block::<1920>(&voice, 6720, true, 0);
+        track.release(&mut covered);
+        assert_eq!(covered, [0; 1920]);
+        track.encoded(&voice, true, false, &covered);
+        let (_, stops) = monitor::team_answers();
+        assert_eq!(stops.len(), 1);
+        assert_eq!(
+            (stops[0].turn, stops[0].receipt, stops[0].sample_48k),
+            (team, 17, 6720)
+        );
+        assert_eq!(
+            monitor::snapshot(false, None)["interruptions"]["audible"],
+            1
+        );
+    }
+
     #[test]
     fn trimming_keeps_quiet_consonants_and_deliberate_gaps() {
         let mut audio = vec![0; 4800];
