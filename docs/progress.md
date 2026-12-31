@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Give live questions priority over preparation (0.2.193 preview)
+
+[Source 6e253668](https://github.com/jihuisoftware/orange-streaming/commit/6e253668dfc3cdada1084dfd94707ca085d0ecad) · [Controls](answer-preparation.md#leave-room-for-a-quick-question) · [Measurements](evidence/windows-followup-delay-0.2.193.json)
+
+Optional follow-up preparation now waits 1.5 seconds by default. The studio and Windows room controls can change the delay or skip just one pending job. A protected input grant yields before the transcription finishes. The worker distinguishes pre-dispatch skips from cancelled attempts.
+
+With six exchanges retained, the Windows mixed trial skipped 18 of 24 eligible preparations before dispatch. Seven quick submissions, six operator skips and five protected input reservations left six preparations to run. The model recorded 37 requests for 31 questions including the review. All replies were audible and all six preparation gaps were silent in the MP4. Direct onset P95 was 5,988 ms over 30 questions, including those that received no preparation.
+
+The workspace passed 1,458 tests with 486 skipped and 48 Node tests. The portable build verified 288,000 shared programme samples without a gap or drop. An [earlier Apple silicon run](https://github.com/jihuisoftware/orange-streaming/actions/runs/53038104153/job/164238540354) failed the continuity check. Its cause is unresolved. The runner now emits bounded failure details. [Current native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/53046902345).
+
+
 ## 2027-01-01 · Optional follow-up preparation (0.2.193 development preview)
 
 [Source cfb74131](https://github.com/jihuisoftware/orange-streaming/commit/cfb74131449ced3e7c1a742b94c54dd44acaff34) · [Operator guide](answer-preparation.md) · [Paired measurements](evidence/windows-answer-preparation-0.2.193.json)
