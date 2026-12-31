@@ -2,6 +2,30 @@
 const stages = new Set(["opening", "ready", "voiced", "stalled", "resumed", "protected", "rejected", "rearmed", "returned"]);
 const count = n => Number.isInteger(n) && n >= 0 && n <= 99999999;
 
+// Validate both rates independently of the desktop and worker exit codes.
+// Expose only allow-listed stages and bounded numeric measurements on failure.
+export function checkPackaged(report, version, os, arch) {
+    if (!version || report?.version !== version || report.os !== os || report.arch !== arch ||
+        report.source !== "synthetic_counter" || report.rate !== 48000 ||
+        !count(report.elapsed_ms) || !Array.isArray(report.checks) || report.checks.length !== 2) {
+        return "missing or incompatible microphone report";
+    }
+    const proof = new MicrophoneReports();
+    for (const [index, fps] of [25, 30].entries()) {
+        const r = report.checks[index];
+        if (r?.fps !== fps || !count(r.buffered_ms) || r.buffered_ms > 160 ||
+            !count(r.gaps) || !count(r.reconnects) || !count(r.new_breaks) || !count(r.protected_blocks)) {
+            return `invalid counters at ${fps} fps`;
+        }
+        if (r.stage !== "released" || r.gaps !== 0 || r.reconnects !== 0) {
+            const stage = stages.has(r.stage) || r.stage === "released" ? r.stage : "unknown";
+            return `${fps} fps ${stage}, queue ${r.buffered_ms} ms, breaks ${r.new_breaks}, gaps ${r.gaps}, reconnects ${r.reconnects}, protected ${r.protected_blocks}/9`;
+        }
+        proof.line("Signal break evidence " + JSON.stringify({...r, version, os, arch}), version, os, arch);
+    }
+    return proof.missingProof() ?? (Object.hasOwn(report, "error") ? "studio reported failure" : null);
+}
+
 export class MicrophoneReports {
     #rates = new Set();
     #invalid = false;

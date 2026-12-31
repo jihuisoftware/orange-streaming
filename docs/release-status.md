@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.191 开发预览
 
+The [microphone protection check](timed-microphone.md#check-the-packaged-microphone-lock) runs on the installed worker at both programme rates. It tests signal loss, the three protected sends, renewed approval and capture release without using real devices.
+
 [Silent highlights](recording-highlights.md#silent-copies) are available in the archive and the [live replay preview](instant-replay.md#review-a-saved-replay-during-the-show). The live preview exports only silent copies. The archive defaults to keeping the original recording mix.
 
 After a shared microphone or system audio reader overflows, the [sound desk](sound-desk.md#恢复时清理的采样) reports how many samples were discarded to restore its normal reserve. A timed microphone stays locked until the operator confirms again. Native Mac recovery remains under verification.

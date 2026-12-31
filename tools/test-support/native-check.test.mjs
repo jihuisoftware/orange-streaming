@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { checkPackaged } from "./microphone-reports.mjs";
 import { NativeDiagnostics, lines } from "./native-check.mjs";
 
 const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)[1];
@@ -17,6 +18,35 @@ function microphone(fps, os = "macos", extra = {}) {
         ...extra,
     });
 }
+
+test("both studios exercise the packaged microphone check before the Cargo trial", () => {
+    const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n", "\n");
+    const jobs = workflow.split("      - name: Relock a timed microphone after a stalled audio reader");
+    assert.equal(jobs.length, 3);
+    assert.ok(jobs[0].includes("run: node tools/test-support/microphone-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe')"));
+    assert.match(jobs[1], /packaged Mac studio\n +if: [^\n]+\n +run: \|\n[^]*node tools\/test-support\/microphone-check\.mjs "\$1"/);
+});
+
+test("the release proof requires two complete rates and keeps diagnostic text private", () => {
+    for (const os of ["windows","macos"]) {
+        const checks = [25,30].map(fps => JSON.parse(microphone(fps, os, {
+            stage:"released", gaps:0, reconnects:0, buffered_ms:60,
+        }).slice("Signal break evidence ".length)));
+        const report = {version, os, arch:"x86_64", source:"synthetic_counter", rate:48000, elapsed_ms:2900, checks};
+        const verify = r => checkPackaged(r, version, os, report.arch);
+        assert.equal(verify(report), null);
+        for (const change of [{version:"0"}, {arch:"unknown"}, {source:"device"}, {error:"private"},
+            {checks:checks.slice(0,1)}, {checks:[...checks].reverse()}]) {
+            assert.ok(verify({...report,...change}));
+        }
+        for (const change of [{stage:"rearmed"}, {stage:"private"}, {gaps:1}, {reconnects:1}, {buffered_ms:161},
+            {confirmed_again:false}, {background_peaks:[125,124,125]}, {new_breaks:2}, {voice_returned:false}]) {
+            const reason = verify({...report,checks:[checks[0],{...checks[1],...change}]});
+            assert.ok(reason);
+            assert.doesNotMatch(reason,/private/);
+        }
+    }
+});
 
 test("native microphone jobs require both rates on the requested host", () => {
     const commands = readFileSync(".github/workflows/native.yml", "utf8").split(/\r?\n/)

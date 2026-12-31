@@ -2,6 +2,7 @@
 //! matrix. A release can remove one lock but never enable an input or a send.
 use super::Levels;
 use serde::{Deserialize, Serialize};
+pub mod check;
 mod timer;
 pub use timer::{Capture, DURATIONS, TimedMicrophone, routed};
 #[cfg(test)]

@@ -26,6 +26,18 @@ No timer is saved in a room or scene. The command does not open a microphone, en
 
 In the 0.2.191 preview, an established shared reader that overflows resumes from the newest complete block plus its usual reserve. It discards the older backlog once. The desk and local session report include that count in total discarded samples and show its share as **其中恢复时清理**. This preserves headroom for the next packet. The interruption still cancels permission to speak.
 
+## Check the packaged microphone lock
+
+Open **独立场景制作** and choose **麦克风静音保护自检** in the top toolbar. The check starts a separate media worker with a synthetic 48 kHz counter. It needs no recording directory, device permission, open room or platform connection. The private test mixer never plays its samples on a speaker. Wait for both rows and choose **保存音频报告** to keep a local JSON report.
+
+1. At 25 and 30 fps, a temporary release admits the counter on the stream, recording and monitor buses. The test pauses the reader until the queue actually overflows. A discarded sample count is expected in this test.
+2. The first block after loss must relock at the exact programme sample. Every sample on all three buses must match the background for nine consecutive blocks. A stale release must fail on the same connection.
+3. After renewed approval the first block must still contain only background audio. The counter must then return on all three buses within two seconds. Both checks must release their sources. A second signal break, gap or reconnect fails the check.
+
+If a row stops early, keep the real microphone locked. The row identifies the last stage reached and the number of protected blocks. Check the worker version and machine load, then repeat in an idle studio. This test cannot verify hardware mute buttons, real device permissions, acoustic echo or viewer playback.
+
+Run the same check from a packaged Windows directory with `orange-streaming.exe --check-microphone NEW_REPORT.json`. On macOS use `"Orange Streaming.app/Contents/MacOS/orange-streaming" --check-microphone NEW_REPORT.json`. Supply a new filename. A failure returns a nonzero exit code. When a report can be saved it includes a fixed error message and any compatible counters. Neither raw audio nor the private test token is exported. The separate `--check-audio` test still checks uninterrupted programme audio while the preview is stalled.
+
 ## Reproduce the local checks
 
 Use a fresh Windows PowerShell session, a matching desktop and worker, and a local FFmpeg directory. The fixture uses a generated source, two loopback RTMP receivers and an MP4. It does not open a physical device.
@@ -33,7 +45,7 @@ Use a fresh Windows PowerShell session, a matching desktop and worker, and a loc
 ```powershell
 cargo test --workspace --locked -q -- input_mute:: mixer::mutes::
 $env:FFMPEG_BIN = (Resolve-Path 'target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin').Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.190/orange-media-worker.exe').Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.191/orange-media-worker.exe').Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --bin orange-media-worker -- mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect --ignored --exact --nocapture
 cargo test --workspace --locked --bin orange-media-worker -- timed_microphone_cuts_both_streams_then_only_the_recording --ignored --test-threads=1 --nocapture

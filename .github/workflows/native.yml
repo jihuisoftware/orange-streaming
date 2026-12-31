@@ -220,6 +220,9 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Private RTMPS .*"signed_name_verified":true') -or !($report -match 'Private RTMPS .*"saved_targets_reopened":true')) { throw 'Missing private RTMPS or saved-target verification' }
       - name: Repeat shared audio continuity using the release worker
         run: node tools/test-support/audio-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/repeated-audio 3
+      - name: Check timed microphone protection in the packaged Windows studio
+        if: "!cancelled() && env.ORANGE_PORTABLE != ''"
+        run: node tools/test-support/microphone-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe') target/microphone-check.json
       - name: Relock a timed microphone after a stalled audio reader
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -388,6 +391,13 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           node tools/test-support/audio-check.mjs "$1" "$RUNNER_TEMP/repeated-audio" 3
+      - name: Check timed microphone protection in the packaged Mac studio
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-streaming') != ''"
+        run: |
+          set -- "$PWD"/target/installer/mac-*/"Orange Streaming.app/Contents/MacOS/orange-streaming"
+          test "$#" -eq 1
+          test -x "$1"
+          node tools/test-support/microphone-check.mjs "$1" "$RUNNER_TEMP/microphone-check.json"
       - name: Relock a timed microphone after a stalled audio reader
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

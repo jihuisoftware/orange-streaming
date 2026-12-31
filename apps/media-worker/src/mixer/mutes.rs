@@ -6,6 +6,8 @@ use orange_program::mix::input_mute::{
 };
 use std::time::{Duration, Instant};
 
+#[cfg(any(windows, unix))]
+pub(super) mod probe;
 #[cfg(test)]
 mod tests;
 

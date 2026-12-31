@@ -12,6 +12,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+mod protection;
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn check_preview(track: &Track) -> Result<u64> {
@@ -221,11 +222,15 @@ fn save(path: &Path, report: &Value) -> io::Result<()> {
     file.write_all(&serde_json::to_vec_pretty(report)?)?;
     file.sync_all()
 }
-pub(crate) fn run(path: &Path) -> eframe::Result {
+pub(crate) fn run(path: &Path, microphone: bool) -> eframe::Result {
     if path.exists() {
         return Err(eframe::Error::AppCreation("请使用新文件名".into()));
     }
-    let data = report();
+    let data = if microphone {
+        protection::report()
+    } else {
+        report()
+    };
     save(path, &data).map_err(|e| eframe::Error::AppCreation(e.into()))?;
     if let Some(reason) = data["error"].as_str() {
         return Err(eframe::Error::AppCreation(reason.into()));
@@ -296,6 +301,7 @@ mod tests {
 #[derive(Default)]
 pub(crate) struct Panel {
     running: Option<mpsc::Receiver<Value>>,
+    microphone: bool,
     result: Option<Value>,
     note: String,
 }
@@ -307,12 +313,20 @@ impl Panel {
                     self.running = None;
                     self.note = r["error"]
                         .as_str()
-                        .unwrap_or("合成音频通过 · 节目连续 96,000 点 · 切换和双路时钟校正通过")
+                        .unwrap_or(if self.microphone {
+                            "静音保护通过 · 25 和 30 fps 均已重新锁定，旧确认失效，重新确认后恢复"
+                        } else {
+                            "合成音频通过 · 节目连续 96,000 点 · 切换和双路时钟校正通过"
+                        })
                         .into();
                     self.result = Some(r);
                 }
                 Err(mpsc::TryRecvError::Empty) => {
-                    ui.label("正在检查预览和节目音频…");
+                    ui.label(if self.microphone {
+                        "正在模拟麦克风中断和重新确认…"
+                    } else {
+                        "正在检查预览和节目音频…"
+                    });
                     ui.ctx().request_repaint_after(Duration::from_millis(150));
                     return;
                 }
@@ -322,20 +336,43 @@ impl Panel {
                 }
             }
         }
-        if ui.button("音频共享自检").on_hover_text("仅使用合成信号，检查慢预览、断开、重接、节目连续性和模拟声卡时钟偏差。不会启用设备、播放声音、录像或推流。").clicked(){
-            let(tx,rx)=mpsc::channel();
-            self.running=Some(rx);
+        let mut choice = None;
+        if ui.button("音频共享自检").on_hover_text("仅使用合成信号，检查慢预览、断开、重接、节目连续性和模拟声卡时钟偏差。不会启用设备、播放声音、录像或推流。").clicked() {
+                choice=Some(false);
+            }
+        if ui.button("麦克风静音保护自检").on_hover_text("仅用合成信号模拟限时发言期间的中断。核对推流、录像和监听三路静音及重新确认。不打开麦克风，不影响当前节目。").clicked() {
+                choice=Some(true);
+            }
+        if let Some(microphone) = choice {
+            let (tx, rx) = mpsc::channel();
+            self.microphone = microphone;
+            self.running = Some(rx);
             self.note.clear();
-            self.result=None;
-            thread::spawn(move||{let _=tx.send(report());});
+            self.result = None;
+            thread::spawn(move || {
+                let _ = tx.send(if microphone {
+                    protection::report()
+                } else {
+                    report()
+                });
+            });
         }
         if !self.note.is_empty() {
             ui.label(&self.note);
         }
+        if self.microphone
+            && let Some(data) = &self.result
+        {
+            protection::show(ui, data);
+        }
         if let Some(result) = &self.result
             && ui.small_button("保存音频报告").clicked()
             && let Some(path) = rfd::FileDialog::new()
-                .set_file_name("audio-check.json")
+                .set_file_name(if self.microphone {
+                    "microphone-check.json"
+                } else {
+                    "audio-check.json"
+                })
                 .save_file()
         {
             self.note = if save(&path, result).is_ok() {

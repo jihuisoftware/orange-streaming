@@ -4,6 +4,8 @@ mod clock;
 mod loudness;
 mod memory;
 mod mutes;
+#[cfg(any(windows, unix))]
+pub(crate) use mutes::probe::diagnose_microphone;
 mod silence;
 mod switching;
 mod team;

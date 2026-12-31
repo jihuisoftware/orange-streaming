@@ -387,6 +387,7 @@ fn independent_mixer_keeps_an_unsaved_take_but_detaches_sources_on_scene_change(
     let mut studio = Studio::new(dir.path()).unwrap();
     let ctx = egui::Context::default();
     interact(&ctx, &mut studio, &[], "音频共享自检");
+    interact(&ctx, &mut studio, &[], "麦克风静音保护自检");
     interact(
         &ctx,
         &mut studio,

@@ -106,16 +106,21 @@ fn run_app() -> eframe::Result {
     if first.as_deref() == Some(std::ffi::OsStr::new("--check-programme")) {
         return production::worker::trial::check(args);
     }
-    if first.as_deref() == Some(std::ffi::OsStr::new("--check-audio")) {
+    if let Some(mode @ ("--check-audio" | "--check-microphone")) =
+        first.as_deref().and_then(|s| s.to_str())
+    {
         let path = args
             .next()
             .filter(|_| args.next().is_none())
             .ok_or_else(|| {
                 eframe::Error::AppCreation(
-                    "usage: orange-streaming --check-audio NEW_REPORT.json".into(),
+                    format!("usage: orange-streaming {mode} NEW_REPORT.json").into(),
                 )
             })?;
-        return production::worker::audio_check::run(std::path::Path::new(&path));
+        return production::worker::audio_check::run(
+            std::path::Path::new(&path),
+            mode == "--check-microphone",
+        );
     }
     if first.as_deref() == Some(std::ffi::OsStr::new("--check-window")) {
         let path = args

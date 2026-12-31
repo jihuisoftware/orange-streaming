@@ -2306,7 +2306,9 @@ fn run_app() -> io::Result<()> {
         return Ok(());
     }
     #[cfg(any(windows, unix))]
-    if std::env::args().nth(1).as_deref() == Some("--check-audio") {
+    if let Some(mode @ ("--check-audio" | "--check-microphone")) =
+        std::env::args().nth(1).as_deref()
+    {
         let token = line(&mut io::stdin().lock())?.ok_or(io::ErrorKind::InvalidInput)?;
         let token = token.trim();
         if token.len() != 32 || !token.bytes().all(|n| n.is_ascii_hexdigit()) {
@@ -2314,6 +2316,9 @@ fn run_app() -> io::Result<()> {
         }
         #[cfg(target_os = "macos")]
         let _activity = realtime::Activity::start();
+        if mode == "--check-microphone" {
+            return mixer::diagnose_microphone(token);
+        }
         return tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?
