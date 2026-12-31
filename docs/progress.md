@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Whole-show node planning (0.2.192 development preview)
+
+[Source 991bbe69](https://github.com/jihuisoftware/orange-streaming/commit/991bbe69c18505ef830748ec8fdd7ec8e64e4210) · [Operator guide](node-maintenance.md#keep-one-node-throughout-a-show) · [Measurements](evidence/windows-node-coverage-0.2.192.json)
+
+The read-only maintenance check can now keep each show on one alternate node for its checked span. It separates conflicting groups from unfinished searches and compares new choices with the original live suggestions. The current plan expires after 15 seconds. Team schema 27 is unchanged.
+
+In a disposable PostgreSQL trial, all intervals had enough capacity but three of four bookings could not keep the same node throughout. The fourth retained a suggestion. Rescheduling one start to a shared boundary made all four feasible. A separate live case verified a revised suggestion. The desktop exercised the filters and the service preserved booking and lease state during inspection.
+
+Windows passed 1,430 tests with 479 skipped. The assignment tests compared 4,096 candidate graphs with independent exhaustive search. Two local supervisors and two receivers verified a planned handoff and a fallback. These were logical nodes on one machine. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53025866701) was queued. Physical failover and long-running trials are still open.
+
+
 ## 2027-01-01 · Windows 0.2.191 beta and installed media checks
 
 [Source 8662bb24](https://github.com/jihuisoftware/orange-streaming/commit/8662bb243bea5a6b61e10f9f89876c242ca21971) · [Windows packages](windows-beta.md) · [Decoder check](native-media.md#check-the-installed-decoders) · [Measurements](evidence/windows-beta-0.2.191.json)

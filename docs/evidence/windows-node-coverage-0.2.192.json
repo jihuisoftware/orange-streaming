@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "991bbe69c18505ef830748ec8fdd7ec8e64e4210",
+  "system": "Windows x64, build 26300",
+  "version": "0.2.192",
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.192-node-coverage",
+  "sha256": {
+    "orange-avatar-worker.exe": "5b85d8d2d76072a67008f057e170b5b0e9884efab4f02abea1da20b1e2a2e168",
+    "orange-media-worker.exe": "3c358f37b637ed7cfe3d1db0ef728183536934e392fdb222988b565d3754f57a",
+    "orange-streaming.exe": "19759378de042cee46862d5fd744ad1b2915a56fe40141e52347358340cbb254",
+    "orange-team-server.exe": "9c7e1d0c1f5a84026b8d43f845fc79cff1f36f27566c781ba0eff7e9c02d06c5",
+    "portable.json": "51387d8029240fcefc84108b52b21235ead90c5b656552e2d4458c0b747781ed",
+    "studio.md": "2c3cabdf3aefcbffc2ae4d6e6820127f582d26d03bc2cfaf59c383dd7c601010",
+    "team-service.md": "3add8215c26ff1aecffd136668e69ab99ef4adbea14b476dbee624a200afd153"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 27,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1430,
+      "failed": 0,
+      "ignored": 479,
+      "threads": "default"
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, team server, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "local_workspace_with_pet_street_checked": true,
+    "whole_show_graphs": 4096,
+    "independent_interval_graphs": 4096,
+    "live_graphs": 512,
+    "full_success_pages": {
+      "shows": 256,
+      "distinct_nodes": 256,
+      "candidates_per_show": 258
+    },
+    "additional_tests": [
+      "postgres_node_maintenance_impact_is_scoped_and_read_only",
+      "native_operator_inspects_node_impact_without_changing_policy",
+      "native_operator_compares_maintenance_windows",
+      "maintenance_overlap_bounded_dense_snapshot"
+    ]
+  },
+  "maintenance": {
+    "active": 2,
+    "admin_only": true,
+    "after_capability_change": 1,
+    "after_voice_loss": 0,
+    "concurrent_downgrade": true,
+    "cross_team_hidden": true,
+    "distinct_spares": 2,
+    "lost_lease": true,
+    "native": true,
+    "queued_shown": 128,
+    "queued_total": 129,
+    "read_only": true,
+    "routes": 2,
+    "shared_capacity": true,
+    "stale_refused": true,
+    "teams": 2,
+    "upcoming": 1
+  },
+  "overlap": {
+    "after_drain_minimum": [
+      1,
+      2,
+      1
+    ],
+    "all_had_candidates": true,
+    "continuous_after_change": 4,
+    "gaps": [
+      {
+        "affected": 2,
+        "demand": 3,
+        "end": 900,
+        "minimum_missing": 0,
+        "missing": 1,
+        "start": 600
+      },
+      {
+        "affected": 3,
+        "demand": 4,
+        "end": 1200,
+        "minimum_missing": 1,
+        "missing": 2,
+        "start": 900
+      },
+      {
+        "affected": 2,
+        "demand": 3,
+        "end": 1800,
+        "minimum_missing": 0,
+        "missing": 1,
+        "start": 1200
+      }
+    ],
+    "independent_room_excluded": true,
+    "native": true,
+    "peak": 4,
+    "read_only": true,
+    "revised_live_target": true,
+    "rooms": 4
+  },
+  "continuity": {
+    "after_reschedule": 4,
+    "conflicting_shows": 3,
+    "independent_placements": 1,
+    "inspection_read_only": true,
+    "interval_gaps": 0,
+    "peak": 3,
+    "rooms": 4,
+    "shared_boundary": true
+  },
+  "preflight": {
+    "adjacent_peak": 0,
+    "after_cancellation_fen": 0,
+    "after_node_drain": 1,
+    "check_writes": 0,
+    "conflicts": [
+      "room_conflict",
+      "target_conflict",
+      "capacity",
+      "budget"
+    ],
+    "drain_rechecked": true,
+    "estimated_fen": 135,
+    "idempotent_booking": true,
+    "idle_supervisors": 2,
+    "missing_chunk_detected": true,
+    "model_reports_checked": [
+      "not_advertised",
+      "unavailable",
+      "missing",
+      "stale",
+      "present"
+    ],
+    "no_model_probe_by_default": true,
+    "other_team_refused": true,
+    "preflight_opened_output": false,
+    "reserved_fen": 135,
+    "same_worker_eligible": 1,
+    "schema": 27,
+    "split_eligible": 0,
+    "stale_draft_refused": true,
+    "unknown_actor_version_excluded": true,
+    "version": "0.2.192",
+    "viewer_refused": true,
+    "with_model": 1,
+    "workers": 2
+  },
+  "transfer": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      58,
+      58
+    ],
+    "fallback_release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3853,
+        "heard_sound": false,
+        "video_report_ms": 3692
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3956,
+        "heard_sound": false,
+        "video_report_ms": 3692
+      }
+    ],
+    "fallback_release_to_send_ms": 3683,
+    "fallback_request_to_decoded_ms": [
+      3925,
+      3925
+    ],
+    "first_confirmation_preserved": true,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "loopback_platform_recognition_rejected": true,
+    "maintenance_checked": true,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "ordinary_observation_excluded": true,
+    "original_frames": [
+      47,
+      47
+    ],
+    "outputs": 2,
+    "pending_impact": true,
+    "protected_frames": [
+      58,
+      58
+    ],
+    "release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 918,
+        "heard_sound": false,
+        "video_report_ms": 740
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 1028,
+        "heard_sound": false,
+        "video_report_ms": 740
+      }
+    ],
+    "release_to_sending_ms": 727,
+    "request_to_decoded_ms": [
+      1052,
+      1053
+    ],
+    "request_to_sending_ms": 1222,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stale_recognition_rejected": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.192"
+  },
+  "debug_dense": {
+    "analysis_us": 2209938,
+    "candidates": 128,
+    "maximum_missing": 128,
+    "response_bytes": 1073806,
+    "shows": 256,
+    "windows": 255
+  },
+  "packaged_media": {
+    "arch": "x86_64",
+    "checks": [
+      {
+        "elapsed_ms": 115,
+        "format": "mp4",
+        "issue": null,
+        "peak": 4138,
+        "pictures": 35,
+        "restarted": true,
+        "samples": 67200
+      },
+      {
+        "elapsed_ms": 60,
+        "format": "mp3",
+        "issue": null,
+        "peak": 6036,
+        "pictures": 0,
+        "restarted": true,
+        "samples": 67200
+      },
+      {
+        "elapsed_ms": 86,
+        "format": "m4a",
+        "issue": null,
+        "peak": 8123,
+        "pictures": 0,
+        "restarted": true,
+        "samples": 67200
+      },
+      {
+        "elapsed_ms": 78,
+        "format": "wav",
+        "issue": null,
+        "peak": 1200,
+        "pictures": 0,
+        "restarted": true,
+        "samples": 67200
+      }
+    ],
+    "issue": null,
+    "os": "windows",
+    "passed": true,
+    "rate": 48000,
+    "source": "synthetic_media",
+    "version": "0.2.192"
+  },
+  "method": [
+    "Follow docs/node-maintenance.md with matching portable executables. Run the Windows workspace and the four-show tests with a separate exhaustive assignment oracle. Test the two full pages, conflict grouping, time boundaries and explicit budget exhaustion. The dense timing is from an unoptimized test harness, not a production benchmark.",
+    "An initial sandboxed pg_ctl launch could not create its restricted token. Repeat on an isolated loopback-only disposable PostgreSQL cluster outside the sandbox. Use the packaged team server and a matching desktop harness. The booking cases use simulated worker registrations and heartbeats. Compare the database fingerprint before and after each read. Only explicit scheduling and policy changes can write.",
+    "The additional transfer case runs two real local supervisors and two local FFmpeg receivers. Request-to-decode times are the local test's observations. The maintenance report itself cannot initiate a move."
+  ],
+  "open": [
+    "The plan is advisory for each eligible show within the 24-hour horizon. It may report an inconclusive group. Logical nodes and present eligibility cannot guarantee distinct physical machines or future capacity.",
+    "Release acceptance still requires real devices, authorized channels, isolated multi-machine failover, endurance, installation and native Mac validation."
+  ],
+  "native_workflow_at_check": {
+    "id": 53025866701,
+    "run_number": 262,
+    "head_sha": "991bbe69c18505ef830748ec8fdd7ec8e64e4210",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53025866701"
+  }
+}
