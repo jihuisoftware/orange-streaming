@@ -4,6 +4,8 @@ use super::{Reporter, Transaction, Work, mpsc, params};
 use serde::{Deserialize, Serialize};
 
 pub const WINDOWS: [u32; 4] = [10, 15, 30, 60];
+/// Future seconds included in the selected replay window.
+pub const POST_ROLL: [u32; 5] = [2, 5, 10, 15, 30];
 pub const LIMIT: u32 = 4096;
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS instant_replays(
@@ -26,6 +28,8 @@ pub enum Operation {
     Enable { seconds: u32 },
     Disable,
     Save,
+    SaveAfter { seconds: u32 },
+    CancelAfter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

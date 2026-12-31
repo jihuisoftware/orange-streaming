@@ -2,13 +2,15 @@
 
 Orange Streaming 0.2.129 can save a recent passage of the recording as a separate local MP4 while the show continues. The independent studio and Windows room controls share the same feature. It works with recorded scene programmes and recorded external RTMP feeds. A stream without a local recording has no replay buffer.
 
+For a moment that is still unfolding, [include subsequent video](replay-postroll.md). The extra seconds count toward the selected window. The immediate F4 shortcut stays available when no save is pending.
+
 ## Use the buffer
 
 1. Start recording. In the recording controls, choose **即时回放** and select 10, 15, 30 or 60 seconds. The selector starts at 30 seconds. Click **开启缓存**. Every new recording run starts with caching off.
 2. Wait for a new keyframe and enough audio and video. The display shows the currently buffered video span and the encoded payload size. The time can be shorter than the selection while the buffer fills, after a reset or when older pictures have to be dropped together.
 3. When something worth keeping happens, click **保存回放** or press **F4** with the controls open and the app focused. Use the button while typing. The shortcut ignores modifiers and key repeats. Only one replay can be written at a time. The live buffer continues to receive new packets during the save.
 4. Wait for the saved number and duration. **复制回放路径** copies the file location. Each save creates an independent `Orange-Replay-*.mp4` in the recording directory, including when the original recording is FLV. A session may accept up to 4096 saves. If the local history update cannot be confirmed, keep the displayed path.
-5. **关闭并清空** releases the live buffer. An already accepted save finishes separately. Pausing, a source disconnect, an encoder gap or a codec change clears the buffered interval. If caching remains enabled, it starts filling again from a fresh keyframe. Stopping the recording switches caching off.
+5. **关闭并清空** releases the live buffer. An MP4 already being written finishes separately. A pending request still collecting future packets is cancelled. Pausing, a source disconnect, an encoder gap or a codec change clears the buffered interval. If caching remains enabled, it starts filling again from a fresh keyframe. Stopping the recording switches caching off.
 
 A normal file split with unchanged media configuration keeps the buffer intact. A saved replay can span several original files and survives rolling deletion. Replays use additional disk space and require separate cleanup. **The replay contains the recording mix.** It can include sounds omitted from a public stream. Check the file before sharing.
 

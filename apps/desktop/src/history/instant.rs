@@ -1,4 +1,5 @@
 //! Local replay controls shared by the independent desk and Windows rooms.
+mod postroll;
 use super::review;
 use eframe::egui;
 use orange_sessions::clips::{Clip, LIMIT, Operation, Request, WINDOWS};
@@ -157,10 +158,13 @@ impl Live {
                     op = Some(Operation::Disable);
                 }
             });
+            if let Some(action) = postroll::controls(ui, cache, seconds, allowed, ready) {
+                op = Some(action);
+            }
             if !full && cache["ready"] != true && !saving {
                 ui.weak("等待新的关键帧和声音。暂停录制或来源断开会清空缓存。");
             }
-            ui.weak("仅保存已缓存的内容，按关键帧取整。另存的 MP4 不参与滚动清理。");
+            ui.weak("按关键帧取整，录制音轨可能与推流不同。另存的 MP4 不参与滚动清理。");
         }
         if full {
             ui.weak("本场回放保存次数已达上限。");
@@ -173,8 +177,13 @@ impl Live {
             self.preview = None;
         }
         let last = &cache["last"];
-        if saving {
-            ui.horizontal(|ui| {
+        if let Some(reason) = cache["notice"].as_str() {
+            ui.colored_label(ui.visuals().warn_fg_color, reason);
+        }
+        if saving && cache["collecting"].is_object() {
+            ui.weak("暂停、停录、关闭缓存或来源中断将取消本次延后保存。");
+        } else if saving {
+            ui.horizontal_wrapped(|ui| {
                 ui.spinner();
                 ui.label("正在另存回放…");
             });

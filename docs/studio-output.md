@@ -597,6 +597,8 @@ cargo test --locked -p orange-media-worker --test interop recording::silent_link
 
 录制过程中可在控制区选择最近 10、15、30 或 60 秒，点「开启缓存」。想保存刚才的内容时点「保存回放」或按 F4。每次另存一份带录制音轨的 MP4，可以跨普通分段，滚动清理不会删除它。暂停录制或来源断开时会清空缓存。参考[操作说明](../packaging/windows/studio.md#保存即时回放)和[缓存、时间戳与验证](instant-replay.md)。
 
+Use **含后续画面** to [include the next few seconds](replay-postroll.md) within the selected replay window. **取消延后保存** leaves the active buffer running. F4 continues to take an immediate snapshot.
+
 ### 录制中标记高光
 
 开启本地录像，在录制控制区选择分类，填写可选备注，按 F5 或点「标记高光」。确认显示「已保存」后，下播并刷新场次。在「高光标记」中按分类和备注筛选，设置前后秒数，点「定位并选取片段」打开对应分段。标记不会阻止滚动清理。详见[操作说明](../packaging/windows/studio.md#录制中标记高光)和[记录方式与复验](recording-bookmarks.md)。

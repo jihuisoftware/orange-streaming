@@ -1190,8 +1190,12 @@ The black rectangles stay fixed during scene changes and controller handoff. The
 1. 在独立工作台或 Windows 直播中控开始本地录制。在录制控制区找到「即时回放」，选择最近 10、15、30 或 60 秒，点「开启缓存」。默认选择 30 秒。每次新录制都要主动开启。仅推流时没有此功能。
 2. 等待下一个关键帧和录制声音。发生精彩片段后点「保存回放」，或让工作台保持焦点并按 F4。正在输入文字时请直接点按钮。屏幕显示当前可用的时长估计和缓存占用。缓存还未填满也能保存。实际长度受关键帧、音视频到达时间和容量限制。
 3. 等待「回放已保存」提示，点「复制回放路径」可找到新文件。保存使用本次录像目录，文件名以 `Orange-Replay-` 开头。即使录制格式选了 FLV，回放也单独保存为 MP4。文件包含录制音轨，可能有未送往推流或监听的声音，分享前请核对。
-4. 缓存可以跨越相同格式的普通录像分段。暂停录制、来源断开、音视频配置改变或画面长时间停顿会清空当前内容，恢复后从新关键帧开始。点「关闭并清空」会停止缓存，已提交的保存任务继续完成。一次只写入一份回放。
+4. 缓存可以跨越相同格式的普通录像分段。暂停录制、来源断开、音视频配置改变或画面长时间停顿会清空当前内容，恢复后从新关键帧开始。点「关闭并清空」会停止缓存，取消尚在收集后续画面的任务，已经开始的文件写入会继续完成。一次只写入一份回放。
 5. 下播后刷新「场次与录像」或「场次记录」，展开「即时回放」，点「回放录像」查看，也可再次选段导出。如果提示未确认登记，请按保存提示复制路径。**回放文件不参与滚动清理，会额外占用磁盘空间。** 请自行管理已保存文件。
+
+### Include the next few seconds
+
+Choose **含后续画面 → 再录 5 秒** to keep the next five seconds together with earlier footage. With a 30-second buffer this leaves up to 25 seconds for the lead-in. Check the countdown. **取消延后保存** keeps the buffer running. Pause, stop, input loss or a codec change cancels an unfinished capture. Once writing starts the clip finishes separately. Only one save can be active. F4 continues to save the current buffer immediately.
 
 缓存上限为 64 MiB 编码数据或 8192 个音视频包。保存过程中还会保留正在写入的一份快照。剩余空间不足时会放弃另存，原录像和推流按各自状态继续。F5 仅标记位置，使用说明见下方。
 

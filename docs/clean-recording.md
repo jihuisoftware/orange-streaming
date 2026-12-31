@@ -29,6 +29,8 @@ Use a clean recording when viewers need graphics that would get in the way of ed
 
 **Check the recording audio separately.** Hiding a character can leave its voice in the file. A hidden [spoken card](card-narration.md) can also remain audible. Hiding a video can leave its soundtrack. [Instant replay](instant-replay.md) uses the picture and audio of the recording. Ordinary recordings continue to include live graphics and every visible layer.
 
+A [delayed replay](replay-postroll.md) also includes the recording-only audio and clean video arriving after the request. Check the entire clip before sharing.
+
 ## Routing and compatibility
 
 The portable layer flag is `overlay`. The session option is `recording.clean`. Both default to false and are omitted from legacy-compatible JSON when false. Selecting clean recording reserves the chosen orientation for the session. Starting another recording in that session requires the same view and canvas. Choose a new directory when required by disk recovery. To change the view or orientation, start a new session.

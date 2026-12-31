@@ -592,10 +592,17 @@ mod tests {
         run.send(press(&mut panel, &ready, "保存回放  F4").unwrap())
             .unwrap();
         let saved = run.wait(|s| s.recording["replay"]["last"]["clip"]["number"] == 1);
-        run.send(press(&mut panel, &saved, "暂停录制").unwrap())
+        run.send(press(&mut panel, &saved, "再录 5 秒").unwrap())
             .unwrap();
-        let paused = run.wait(|s| s.recording["state"] == "paused");
+        let collecting = run.wait(|s| s.recording["replay"]["collecting"]["after_ms"] == 5000);
+        run.send(press(&mut panel, &collecting, "暂停录制").unwrap())
+            .unwrap();
+        let paused = run
+            .wait(|s| s.recording["state"] == "paused" && s.recording["replay"]["saving"] == false);
         assert_eq!(paused.recording["replay"]["available_ms"], 0);
+        assert_eq!(paused.recording["replay"]["count"], 1);
+        assert!(paused.recording["replay"]["notice"].is_string());
+        assert!(paused.recording["replay"]["collecting"].is_null());
         assert!(press(&mut panel, &paused, "静音查看回放").is_none());
         let deadline = Instant::now() + Duration::from_secs(10);
         let observed = loop {
@@ -648,7 +655,7 @@ mod tests {
         eprintln!(
             "Room replay evidence {}",
             serde_json::json!({"observed":observed,"paused_ms":paused.recording["duration_ms"],
-            "replay_frames":record.saved_clips[0].frames,"sealed_parts":record.recordings.len(),"connections_kept":true})
+            "postroll_cancelled_on_pause":true,"replay_frames":record.saved_clips[0].frames,"sealed_parts":record.recordings.len(),"connections_kept":true})
         );
     }
 

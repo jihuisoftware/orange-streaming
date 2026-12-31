@@ -7,14 +7,14 @@ const AVC: &[u8] = &[
     0x2d, 0x02, 0x86, 0xc0, 0x44, 0, 0, 3, 0, 4, 0, 0, 3, 0, 0xf0, 0x36, 0x82, 0x21, 0x1a, 0x80, 1,
     0, 4, 0x68, 0xce, 0x3c, 0x80,
 ];
-fn header() -> Headers {
+pub(super) fn header() -> Headers {
     Headers {
         video: Some(Bytes::from_static(AVC)),
         audio: Some(Bytes::from_static(&[0xaf, 0, 0x11, 0x88])),
         metadata: None,
     }
 }
-fn picture(t: u32, key: bool) -> Message {
+pub(super) fn picture(t: u32, key: bool) -> Message {
     let data = if key {
         [0x17, 1, 0, 0, 0, 0, 0, 0, 2, 0x65, 1]
     } else {
@@ -22,10 +22,10 @@ fn picture(t: u32, key: bool) -> Message {
     };
     Message::Video(t, Bytes::copy_from_slice(&data))
 }
-fn audio(t: u32) -> Message {
+pub(super) fn audio(t: u32) -> Message {
     Message::Audio(t, Bytes::from_static(&[0xaf, 1, 3, 4]))
 }
-fn feed(buffer: &mut Buffer, start: u32, seconds: u32) {
+pub(super) fn feed(buffer: &mut Buffer, start: u32, seconds: u32) {
     let headers = header();
     let mut a = 0;
     for i in 0..seconds * 25 {
@@ -38,7 +38,7 @@ fn feed(buffer: &mut Buffer, start: u32, seconds: u32) {
         }
     }
 }
-fn cut(dir: &std::path::Path) -> Cut {
+pub(super) fn cut(dir: &std::path::Path) -> Cut {
     let mut buffer = Buffer::default();
     buffer.enable(10).unwrap();
     feed(&mut buffer, u32::MAX - 300, 2);
@@ -246,7 +246,7 @@ fn a_busy_export_isolated_from_admission_and_shutdown_drains_the_accepted_cut() 
     let (tx, rx) = mpsc::channel();
     recorder.saves.lock().unwrap().pending = Some(thread::spawn(move || {
         rx.recv_timeout(Duration::from_secs(4)).unwrap();
-        Err("simulated write failure")
+        Some(Err("simulated write failure"))
     }));
     assert_eq!(
         recorder.replay(request(version, Operation::Save)),

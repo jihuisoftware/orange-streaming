@@ -452,6 +452,7 @@ impl Recorder {
             })
             .map_err(|_| "recording thread unavailable")?;
         if redirect && let Some(mut previous) = job.take() {
+            previous.replay.disable();
             previous.tx = None;
             *retiring = Some(previous);
         }
@@ -523,7 +524,7 @@ impl Recorder {
             };
             job.enqueue(Item::Media(msg.clone(), snapshot, split));
             if job.tx.is_some() {
-                job.replay.push(headers, msg, key);
+                job.replay.push_frame(headers, msg, key, &job.tail);
             } else {
                 job.replay.disable();
             }

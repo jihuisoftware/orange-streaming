@@ -342,6 +342,8 @@ The independent studio can [choose approved facts for one question](answer-sourc
 
 [Save the recent programme](instant-replay.md) during recording. Replays preserve the recording canvas, original encoded pictures and recording audio across ordinary scene changes and file splits. Saved MP4s appear in the local session archive independently of rolling files. The feature starts off on every new recording run.
 
+[Delayed saves](replay-postroll.md) keep the selected lead-in and wait for further recording packets. No scene take is required. A pause, discontinuity or source loss discards an unfinished request.
+
 [Live review](instant-replay.md#review-a-saved-replay-during-the-show) reads a finished replay from the current recording run. Its muted timeline and waveform are independent of scene playback, audio monitoring and the replay buffer. Check screen sharing before viewing a private recording.
 
 ## 0.2.128 Live recording bookmarks

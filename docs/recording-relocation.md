@@ -10,7 +10,7 @@ Orange Streaming 0.2.176 can start the next segment in another directory without
 4. Click **确认换目录续录** within 30 seconds of the probe. Click **取消换目录** to discard the candidate. Before keyframe admission, **取消分段** can withdraw a submitted request. Pause, stop and input loss also cancel a request still waiting for a keyframe.
 5. Wait for **已换目录续录**. The next file begins at the first eligible keyframe admitted after the request. An external encoder controls that wait. Older audio may still be draining into the preceding file. Keep the drives connected until writing and any rolling retention work have finished.
 
-The change applies to this run. Existing files stay at their recorded paths. The selected view, container, canvas, audio routing, segment duration, disk reserve and retention policy remain in effect. Subsequent automatic splits, resumed recording and newly saved [instant replays](instant-replay.md) use the new location. An earlier replay save already in flight keeps its original location. The normal controls for starting a new run remain separate.
+The change applies to this run. Existing files stay at their recorded paths. The selected view, container, canvas, audio routing, segment duration, disk reserve and retention policy remain in effect. Subsequent automatic splits, resumed recording and newly saved [instant replays](instant-replay.md) use the new location. An earlier replay save already in flight keeps its original location, including a [delayed cut](replay-postroll.md) still waiting for further packets. The normal controls for starting a new run remain separate.
 
 ## Plan a one-time move
 

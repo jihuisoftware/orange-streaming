@@ -508,6 +508,14 @@ fn compare_mark(path: &Path, early: bool) -> Value {
 #[test]
 #[ignore = "requires FFmpeg, high profile AVC with B frames and local RTMP ingest"]
 fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
+    external_replay(false);
+}
+#[test]
+#[ignore = "packaged worker, FFmpeg and reordered external RTMP"]
+fn postroll_external_keeps_contiguous_reordered_video_and_stereo() {
+    external_replay(true);
+}
+fn external_replay(delayed: bool) {
     let dir = tempfile::tempdir().unwrap();
     let input = TcpListener::bind("127.0.0.1:0")
         .unwrap()
@@ -544,7 +552,7 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
                     "-i",
                     burst,
                     "-t",
-                    "2.5",
+                    if delayed {"5.5"}else{"2.5"},
                     "-c:v",
                     "libx264",
                     "-preset",
@@ -601,7 +609,33 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
             let r = &s["recording"]["replay"];
             r["ready"] == true && r["available_ms"].as_u64().unwrap_or_default() >= 650
         });
-        edit(&ready, json!({"op":"save"}));
+        if delayed {
+            edit(&ready, json!({"op":"save_after","seconds":2}));
+            let armed = wait(&addr, |s| {
+                s["recording"]["replay"]["collecting"]["after_ms"] == 2000
+            });
+            let before = armed["recording"]["replay"]["collecting"]["before_ms"]
+                .as_u64()
+                .unwrap();
+            let saved = wait(&addr, |s| {
+                let r = &s["recording"]["replay"];
+                assert!(r["last"]["error"].is_null() && r["notice"].is_null(), "{r}");
+                r["last"]["clip"]["number"] == count
+            });
+            let elapsed = saved["recording"]["replay"]["last"]["clip"]["duration_ms"]
+                .as_u64()
+                .unwrap();
+            assert!(
+                (before + 1800..=before + 2200).contains(&elapsed),
+                "{before} {elapsed}"
+            );
+            eprintln!(
+                "External postroll {}",
+                json!({"before_ms":before,"after_ms":2000,"duration_ms":elapsed})
+            );
+        } else {
+            edit(&ready, json!({"op":"save"}));
+        }
         wait_exit(&mut sender);
         let idle = wait(&addr, |s| {
             assert_ne!(s["recording"]["state"], "failed", "{s}");
@@ -623,7 +657,11 @@ fn external_avc_muxes_stereo_44100_and_preserves_composition_offsets() {
     assert_eq!(history.recordings.len(), 2);
     assert_eq!(history.recording_marks.len(), 2);
     assert_eq!(history.saved_clips.len(), 2);
-    let proof = evidence("mp4-external");
+    let proof = evidence(if delayed {
+        "mp4-external-postroll"
+    } else {
+        "mp4-external"
+    });
     for (i, part) in history.recordings.iter().enumerate() {
         assert!(part.complete);
         let path = Path::new(&part.path);

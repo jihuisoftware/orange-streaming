@@ -1,4 +1,5 @@
 //! Saved recording-only pictures and sound must never reach the live receivers.
+mod postroll;
 use super::*;
 use orange_program::{scene::media::Clip, video::Rate};
 use std::path::Path;

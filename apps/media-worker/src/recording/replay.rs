@@ -1,5 +1,6 @@
 //! Opt-in, bounded replay of the recording mix. Keep a complete, decodable
 //! suffix across normal file splits. Never touch the filesystem on admission.
+mod postroll;
 #[cfg(test)]
 mod tests;
 mod writer;
@@ -89,6 +90,8 @@ pub(super) struct Buffer {
     seconds: u32,
     revision: u64,
     window: Window,
+    postroll: Option<postroll::Plan>,
+    notice: Option<&'static str>,
 }
 impl Buffer {
     pub(super) fn disable(&mut self) {
@@ -99,6 +102,7 @@ impl Buffer {
     }
     pub(super) fn reset(&mut self) {
         if self.seconds != 0 {
+            self.abandon(postroll::INTERRUPTED);
             self.revision += 1;
             self.window = Window::default();
         }
@@ -120,7 +124,17 @@ impl Buffer {
         self.reset();
         Ok(())
     }
-    pub(super) fn push(&mut self, h: &Headers, msg: &Message, key: bool) {
+    #[cfg(test)]
+    fn push(&mut self, h: &Headers, msg: &Message, key: bool) {
+        self.push_frame(h, msg, key, &RecordingTail::default());
+    }
+    pub(super) fn push_frame(
+        &mut self,
+        h: &Headers,
+        msg: &Message,
+        key: bool,
+        tail: &RecordingTail,
+    ) {
         if self.seconds == 0 {
             return;
         }
@@ -177,6 +191,7 @@ impl Buffer {
             data: data.clone(),
             key,
         };
+        let extra = self.postroll.as_ref().map(|_| packet.clone());
         w.bytes += data.len();
         if video {
             w.video.push_back(packet);
@@ -188,7 +203,10 @@ impl Buffer {
         if w.video.is_empty() {
             // No decodable suffix survived the cap. Invalidate queued saves
             // for this window even if a new IDR arrives before the next poll.
+            self.abandon(postroll::INTERRUPTED);
             self.revision += 1;
+        } else if let Some(packet) = extra {
+            self.extend_cut(packet, video, tail);
         }
     }
 }
@@ -212,13 +230,17 @@ type Outcome = Result<Saved, &'static str>;
 #[derive(Default)]
 pub(super) struct Saves {
     count: u32,
-    pending: Option<JoinHandle<Outcome>>,
+    pending: Option<JoinHandle<Option<Outcome>>>,
     last: Option<Outcome>,
 }
 impl Saves {
     pub(super) fn finish(&mut self) {
         if let Some(handle) = self.pending.take() {
-            self.last = Some(handle.join().unwrap_or(Err("回放写入异常，请核对录像目录")));
+            match handle.join() {
+                Ok(Some(result)) => self.last = Some(result),
+                Ok(None) => self.count -= 1, // The reserved number never reached the file writer.
+                Err(_) => self.last = Some(Err("回放写入异常，请核对录像目录")),
+            }
         }
     }
     fn poll(&mut self) {
@@ -235,7 +257,8 @@ impl Saves {
         });
         json!({"revision":buffer.revision,"seen_ms":seen,"seconds":buffer.seconds,"available_ms":w.span(),
             "bytes":w.bytes,"limit":MAX_BYTES,"ready":w.ready() && self.count<LIMIT && self.pending.is_none(),
-            "saving":self.pending.is_some(),"count":self.count,"last":last})
+            "saving":self.pending.is_some(),"count":self.count.saturating_sub(u32::from(buffer.postroll.is_some())),"last":last,
+            "postroll_version":1,"collecting":buffer.postroll.as_ref().map(postroll::Plan::status),"notice":buffer.notice})
     }
 }
 
@@ -259,6 +282,13 @@ impl Recorder {
         {
             return Err(STALE);
         }
+        if request.operation == Operation::CancelAfter {
+            if !job.replay.abandon(postroll::CANCELLED) {
+                return Err(STALE);
+            }
+            job.replay.revision += 1;
+            return Ok(job.replay.revision);
+        }
         if request.operation == Operation::Disable {
             job.replay.disable();
             return Ok(job.replay.revision);
@@ -277,6 +307,7 @@ impl Recorder {
         }
         if let Operation::Enable { seconds } = request.operation {
             job.replay.enable(seconds)?;
+            job.replay.notice = None;
             return Ok(job.replay.revision);
         }
         let mut saves = self.saves.lock().unwrap();
@@ -298,18 +329,37 @@ impl Recorder {
             number: saves.count + 1,
             seconds: job.replay.seconds,
         };
+        let prepared = match request.operation {
+            Operation::Save => postroll::Export::Now(Box::new(cut)),
+            Operation::SaveAfter { seconds } => {
+                let (plan, receiver) = postroll::Plan::new(cut, seconds)?;
+                job.replay.postroll = Some(plan);
+                postroll::Export::After(receiver)
+            }
+            _ => return Err(STALE),
+        };
+        job.replay.notice = None;
         job.replay.revision += 1;
         let revision = job.replay.revision;
-        // The snapshot owns references to encoded packets. Release admission
-        // before creating the thread or invoking any IO or codec functions.
+        // Only the command thread starts a writer. A future cut signals
+        // this same writer through a bounded channel on the final packet.
         drop(guard);
         let history = history.clone();
-        saves.pending = Some(
-            thread::Builder::new()
-                .name("instant-replay".into())
-                .spawn(move || writer::write(cut, &history))
-                .map_err(|_| "replay writer unavailable")?,
-        );
+        let handle = thread::Builder::new()
+            .name("instant-replay".into())
+            .spawn(move || prepared.receive().map(|cut| writer::write(cut, &history)));
+        let Ok(handle) = handle else {
+            drop(saves);
+            let mut guard = self.job.lock().unwrap();
+            if Self::check(guard.as_ref(), Some(request.run)).is_ok()
+                && let Some(job) = guard.as_mut()
+                && job.replay.revision == revision
+            {
+                job.replay.abandon(postroll::INTERRUPTED);
+            }
+            return Err("replay writer unavailable");
+        };
+        saves.pending = Some(handle);
         saves.count += 1;
         Ok(revision)
     }

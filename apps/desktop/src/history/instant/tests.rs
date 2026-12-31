@@ -97,6 +97,38 @@ fn explicit_enable_save_once_and_disable_follow_worker_revisions() {
 }
 
 #[test]
+fn postroll_controls_use_fresh_revisions_and_cannot_race_immediate_save() {
+    let ctx = Context::default();
+    let mut panel = Live::default();
+    let mut s = status(10, 3);
+    let has =
+        |p: &mut Live, s: &Value, label: &str| {
+            draw(&ctx, p, s, vec![], true).0.shapes.iter().any(
+                |shape| matches!(&shape.shape,egui::Shape::Text(t) if t.galley.job.text==label),
+            )
+        };
+    assert!(!has(&mut panel, &s, "再录 2 秒"));
+    s["replay"]["postroll_version"] = 1.into();
+    assert!(!has(&mut panel, &s, "再录 10 秒"));
+    let arm = click(&ctx, &mut panel, &s, "再录 2 秒").unwrap();
+    assert_eq!(arm.operation, Operation::SaveAfter { seconds: 2 });
+    assert_eq!((arm.run, arm.revision), (4, 3));
+    assert!(click(&ctx, &mut panel, &s, "再录 5 秒").is_none());
+    s["replay"]["collecting"] = json!({"before_ms":710,"remaining_ms":1000});
+    s["replay"]["saving"] = true.into();
+    s["replay"]["revision"] = 4.into();
+    assert!(
+        draw(&ctx, &mut panel, &s, vec![key(Modifiers::NONE)], true)
+            .1
+            .is_none()
+    );
+    let cancel = click(&ctx, &mut panel, &s, "取消延后保存").unwrap();
+    assert_eq!(cancel.operation, Operation::CancelAfter);
+    assert_eq!(cancel.revision, 4);
+    assert!(!has(&mut panel, &s, "再录 2 秒"));
+}
+
+#[test]
 fn shortcut_requires_ready_current_recording_and_rejects_modifiers_and_held_keys() {
     let mut samples = vec![Value::Null, status(0, 0)];
     for state in [

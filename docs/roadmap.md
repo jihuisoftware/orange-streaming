@@ -244,6 +244,8 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.129** · [Instant replay](instant-replay.md) captures the recording mix in a bounded, optional buffer. A separate writer saves the latest decodable interval without opening old recording segments. Pause, input loss and format changes reset the buffer. Physical storage faults, platform playback and native Mac tests remain open.
 
+For [delayed replays](replay-postroll.md), check the lead-in and subsequent frames across original segment boundaries. Verify independent cancellation, timestamp rollover, private audio isolation, external B-frame continuity, stereo AAC coverage and shutdown while waiting.
+
 **0.2.130** · [Per-comment answer sources](answer-sources.md) let operators resolve ambiguous product questions using one to three reviewed entries from the room at launch. The worker checks the selected versions and keeps the turn separate from personal dialogue. Real platform and native Mac verification remain open.
 
 **0.2.131** · [Catalogue updates](catalogue-updates.md) support CSV comparisons, per-entry approval and optional updates to matching rundown segments. One undo restores the previous draft if it is still current. The same editor works in the independent studio and Windows rooms. Real channel and native Mac checks remain open.
