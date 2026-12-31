@@ -94,6 +94,7 @@ struct Progress {
     move_target: Option<std::path::PathBuf>,
     move_fault: Option<Fault>,
     move_plan: Option<split::Armed>,
+    recovery: Option<split::Recovery>,
     draining_directory: Option<std::path::PathBuf>,
     has_audio: bool,
     // A pause stops admission immediately, but only the writer can
@@ -185,7 +186,11 @@ impl Shared {
                 p.split.phase = orange_program::recording::split::Phase::Failed;
             }
             p.writing = false;
+            let backup_failed = p.recovering();
             drop(p);
+            if backup_failed {
+                self.event("recording_backup_failed");
+            }
             self.event("recording_failed");
             self.report(false);
         }
@@ -323,7 +328,7 @@ impl Job {
         json!({"state":state,"protection":protection, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "split":p.split_status(state=="recording"),
-             "relocation":{"version":1,"plans":true,"plan":p.planned_move(),"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
+             "relocation":{"version":1,"plans":true,"storage_fault":true,"recovery":p.recovery,"plan":p.planned_move(),"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -512,6 +517,26 @@ impl Recorder {
             if job.stop_if_due() {
                 return;
             }
+            let (split, recovery) = {
+                let mut progress = job.shared.progress.lock().unwrap();
+                let waiting = progress.recovering()
+                    && progress.split.phase == orange_program::recording::split::Phase::Waiting;
+                let tag = if key && headers.audio.is_some() && headers.video.is_some() {
+                    progress.claim_split()
+                } else {
+                    None
+                };
+                (tag, waiting)
+            };
+            if recovery {
+                // No pre-fault tail or pending replay may cross a disk gap.
+                job.replay.disable();
+                job.tail = Default::default();
+                if split.is_none() {
+                    return;
+                }
+                job.monitor_epoch = job.monitor_epoch.saturating_add(1);
+            }
             // The stop/pause lock also admits the matching recording mix.
             // A cut cannot include a later frame even while RTMP continues.
             match (msg, pcm) {
@@ -532,11 +557,7 @@ impl Recorder {
                     audio: headers.audio.clone(),
                 })
             });
-            let split = if key && headers.audio.is_some() && headers.video.is_some() {
-                job.shared.progress.lock().unwrap().claim_split()
-            } else {
-                None
-            };
+
             job.enqueue(Item::Media(msg.clone(), snapshot, split));
             if job.tx.is_some() {
                 job.replay.push_frame(headers, msg, key, &job.tail);
@@ -699,7 +720,12 @@ impl Recorder {
             }
         }
         let failed = self.clean_failed.load(Ordering::Acquire);
-        if active.tx.is_none() || status["state"] == "failed" || active.thread.is_finished() {
+        if active.tx.is_none()
+            || status["state"] == "failed"
+            || active.thread.is_finished()
+            || (status["relocation"]["recovery"].is_object()
+                && status["relocation"]["recovery"]["resumed_part"].is_null())
+        {
             active.replay.disable();
         } else {
             active.replay.expire();

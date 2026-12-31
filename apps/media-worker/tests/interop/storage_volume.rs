@@ -270,37 +270,19 @@ fn native_reserve_stops_only_the_recording() {
 #[test]
 #[ignore = "lock just the MP4 duration field of a temporary segment during rollover"]
 fn failed_duration_patch_preserves_the_next_segment() {
-    use std::os::windows::io::AsRawHandle;
-    use windows::Win32::{Foundation::HANDLE, Storage::FileSystem::LockFile};
     let output = tempfile::tempdir().unwrap();
     exercise(output.path(), 32, |_, start| {
-        assert_eq!(start["recording"]["parts"], 2);
-        let path = Path::new(start["recording"]["path"].as_str().unwrap())
-            .canonicalize()
-            .unwrap();
-        assert_eq!(
-            path.parent().unwrap(),
-            output.path().canonicalize().unwrap()
-        );
-        let mut file = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        let mut header = [0u8; 2048];
-        std::io::Read::read_exact(&mut file, &mut header).unwrap();
-        let offset = header
-            .windows(4)
-            .position(|chunk| chunk == b"mehd")
-            .unwrap()
-            + 8;
-        assert_eq!(&header[offset..offset + 4], &[0; 4]);
-        // SAFETY: this handle is owned by the test until the recording stops.
-        // Only the duration patch overlaps these bytes. Appends are unaffected.
-        unsafe { LockFile(HANDLE(file.as_raw_handle()), offset as u32, 0, 4, 0).unwrap() };
-        Some(file)
+        Some(recording_lock::lock_patch(output.path(), start, 2))
     });
 }
+
+#[cfg(windows)]
+#[path = "storage_volume/automatic.rs"]
+mod automatic;
+
+#[cfg(windows)]
+#[path = "../../../../tools/test-support/lock-recording.rs"]
+mod recording_lock;
 
 #[cfg(target_os = "macos")]
 mod disk_image {

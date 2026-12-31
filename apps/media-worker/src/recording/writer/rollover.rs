@@ -264,3 +264,119 @@ fn low_space_destination_needs_more_than_the_trigger_level() {
         assert_eq!(result.is_ok(), free == Some(128 * MIB + 1));
     }
 }
+
+#[test]
+fn storage_fault_uses_only_a_newly_admitted_keyframe_and_rechecks_target_space() {
+    use crate::recording::split::Armed;
+    use orange_program::recording::{
+        MIB,
+        split::{Plan, Trigger},
+    };
+    for target_free in [Some(128 * MIB), Some(8 * MIB), None] {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        let approved = b.path().canonicalize().unwrap();
+        let spec = Recording {
+            clean: false,
+            reserve_mib: 32,
+            keep_recent: None,
+            container: Container::Mp4,
+            directory: a.path().into(),
+            canvas: None,
+            segment_seconds: 60,
+        };
+        let shared = Shared::default();
+        {
+            let mut p = shared.progress.lock().unwrap();
+            p.split.from_part = 1;
+            p.split.phase = Phase::Waiting;
+            p.move_target = Some(b.path().into());
+            p.move_plan = Some(
+                Armed::new(
+                    Plan {
+                        trigger: Trigger::StorageFault,
+                        canonical: approved.clone(),
+                    },
+                    0,
+                    32,
+                    None,
+                )
+                .unwrap(),
+            );
+        }
+        let outcome = std::thread::scope(|scope| {
+            let (tx, rx) = std::sync::mpsc::channel();
+            let send = |item: Item| {
+                shared
+                    .queued_bytes
+                    .fetch_add(item.size(), Ordering::Relaxed);
+                shared.queued_packets.fetch_add(1, Ordering::Relaxed);
+                tx.send(item).unwrap();
+            };
+            // A space check on packet three will fail. Packet four is an IDR,
+            // but was queued before the error and must never reach the backup.
+            for item in [frame(0), audio(21), frame(1200), frame(1440), audio(1461)] {
+                send(item);
+            }
+            let mut first = true;
+            let shared_ref = &shared;
+            let writer = scope.spawn(move || {
+                run_with_space(&spec, shared_ref, &rx, |path| {
+                    if path == approved {
+                        target_free
+                    } else if std::mem::take(&mut first) {
+                        Some(128 * MIB)
+                    } else {
+                        Some(0)
+                    }
+                })
+            });
+            let end = std::time::Instant::now() + std::time::Duration::from_secs(4);
+            while !shared.progress.lock().unwrap().recovering() {
+                assert!(std::time::Instant::now() < end);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            let mut key = frame(2000);
+            let Item::Media(_, _, tag) = &mut key else {
+                unreachable!()
+            };
+            *tag = shared.progress.lock().unwrap().claim_split();
+            assert_eq!(*tag, Some(1));
+            send(key);
+            if target_free == Some(128 * MIB) {
+                send(audio(2021));
+            }
+            drop(tx);
+            writer.join().unwrap()
+        });
+        let p = shared.progress.lock().unwrap();
+        assert_eq!(p.recovery.as_ref().unwrap().cause, Fault::Reserve);
+        let files = std::fs::read_dir(b.path())
+            .unwrap()
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        match target_free {
+            Some(free) if free >= 32 * MIB => {
+                outcome.unwrap();
+                assert_eq!(p.parts, 2);
+                assert_eq!(p.split.phase, Phase::Complete);
+                assert_eq!(files.len(), 1);
+                assert_complete(&files[0].path(), 1);
+            }
+            other => {
+                assert_eq!(
+                    outcome.unwrap_err().code,
+                    if other.is_none() {
+                        Fault::SpaceUnknown
+                    } else {
+                        Fault::Reserve
+                    }
+                );
+                assert!(files.is_empty());
+                assert_eq!(p.split.phase, Phase::Failed);
+            }
+        }
+        assert_eq!(shared.queued_packets.load(Ordering::Relaxed), 0);
+        assert_eq!(shared.queued_bytes.load(Ordering::Relaxed), 0);
+    }
+}

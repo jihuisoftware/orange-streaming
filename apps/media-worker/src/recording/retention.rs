@@ -14,6 +14,11 @@ pub(super) struct State {
 }
 
 impl State {
+    // A storage fault closes the retention window. Existing files on the
+    // affected volume must never be removed to make room on the new one.
+    pub(super) fn leave_volume(&mut self) {
+        self.available.clear();
+    }
     pub fn open(&mut self, part: u32, path: PathBuf) {
         self.available.insert(
             part,

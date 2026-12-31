@@ -743,6 +743,7 @@ mod tests {
             })
         };
         if timed {
+            assert!(press("写盘故障时").is_none());
             assert!(press("按已录时长").is_none());
             assert!(press("5 秒后换目录").is_none());
         }

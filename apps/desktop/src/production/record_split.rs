@@ -12,6 +12,20 @@ pub(crate) fn show(
 ) -> Option<Request> {
     let session = session?;
     let status: Status = serde_json::from_value(rec.get("split")?.clone()).ok()?;
+    let recovery = &rec["relocation"]["recovery"];
+    if let Ok(cause) =
+        serde_json::from_value::<orange_program::recording::Fault>(recovery["cause"].clone())
+    {
+        let message = if let Some(part) = recovery["resumed_part"].as_u64() {
+            format!("录像曾中断，第 {part} 段起使用过备用目录。请检查原盘末段。")
+        } else if rec["state"] == "failed" {
+            "未能在备用目录恢复录像，请核对磁盘并手动重新录制。".into()
+        } else {
+            "录像中断，等待新关键帧和音频，在备用目录续录。".into()
+        };
+        ui.colored_label(ui.visuals().warn_fg_color, message)
+            .on_hover_text(cause.label());
+    }
     if rec["state"] != "recording" {
         return None;
     }
@@ -35,7 +49,9 @@ pub(crate) fn show(
                 Phase::Waiting => {
                     let plan = &rec["relocation"]["plan"];
                     if plan.is_object() && plan["due"] != true {
-                        if let Some(ms)=plan["remaining_ms"].as_u64(){
+                        if plan["trigger"]["kind"]=="storage_fault"{
+                            ui.label("已启用备用目录 · 写盘故障时尝试一次");
+                        } else if let Some(ms)=plan["remaining_ms"].as_u64(){
                             ui.label(format!("自动换目录 · 还需录制 {} 秒",ms.div_ceil(1000)));
                         }else if let Some(bytes)=plan["threshold_bytes"].as_u64(){
                             ui.label(format!("自动换目录 · 原盘剩余 {} MiB 时触发",bytes/orange_program::recording::MIB));
@@ -46,7 +62,7 @@ pub(crate) fn show(
                     }else{
                         ui.label("等待下一个关键帧分段，当前文件仍在写入");
                     }
-                    let label=if plan.is_object() {"取消自动换目录"} else {"取消分段"};
+                    let label=if plan["trigger"]["kind"]=="storage_fault" {"取消备用目录"}else if plan.is_object() {"取消自动换目录"} else {"取消分段"};
                     return ui
                         .add_enabled(enabled, egui::Button::new(label))
                         .clicked()
@@ -57,7 +73,7 @@ pub(crate) fn show(
                     ui.label(if moving {"正在更换目录并保存上一段"}else{"正在切换录像文件并保存上一段"});
                     return None;
                 }
-                Phase::Complete if status.from_part.checked_add(1) == Some(part) => {
+                Phase::Complete if status.from_part.checked_add(1) == Some(part) && recovery["resumed_part"]!=part => {
                     if moving {ui.strong("已换目录续录");}
                     ui.weak(format!("已保存第 {} 段", status.from_part));
                 }

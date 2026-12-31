@@ -1,6 +1,8 @@
 //! Both containers share the same segment clock, space checks, recovery
 //! boundaries and journal. Never copy external metadata or publishing keys.
+mod fallback;
 use super::{Fault, Headers, Issue, Item, Message, Recording, Shared};
+use fallback::Backup;
 use orange_program::recording::split::Phase;
 use orange_program::recording::{Container, mp4::Mux};
 use orange_sessions::RecordingFile;
@@ -174,7 +176,7 @@ impl Part {
         self.finish(spec, shared, retained)?;
         let mut p = shared.progress.lock().unwrap();
         p.draining_directory = None;
-        if p.split.phase == Phase::Sealing {
+        if p.split.phase == Phase::Sealing && !p.recovering() {
             p.split.phase = Phase::Complete;
             let moved = p.move_target.is_some();
             drop(p);
@@ -203,7 +205,10 @@ impl Part {
             shared.progress.lock().unwrap().bytes += buf.len() as u64;
         }
         let result = self.file.sync_all();
-        let healthy = shared.progress.lock().unwrap().failure.is_none();
+        let healthy = {
+            let p = shared.progress.lock().unwrap();
+            p.failure.is_none() && !p.recovering()
+        };
         // A failure before the new segment's first AAC packet leaves a
         // salvageable video prefix, not a playable two-track recording.
         let complete = result.is_ok() && (healthy || self.has_audio);
@@ -214,7 +219,7 @@ impl Part {
                 let mut progress = shared.progress.lock().unwrap();
                 // A producer can report queue overflow during the disk flush.
                 // Recheck under the same lock used to choose the victim.
-                if progress.failure.is_some() {
+                if progress.failure.is_some() || progress.recovering() {
                     return Ok(());
                 }
                 progress
@@ -320,33 +325,53 @@ fn run_with_space(
     spec: &Recording,
     shared: &Shared,
     rx: &Receiver<Item>,
-    space: impl FnMut(&std::path::Path) -> Option<u64>,
+    mut space: impl FnMut(&std::path::Path) -> Option<u64>,
 ) -> Result<()> {
     if !spec.directory.is_dir() {
         return Err(Fault::Directory.into());
     }
-    let mut segments = Segments::default();
-    let mut result = write_packets(&mut spec.clone(), shared, rx, space, &mut segments);
-    let _work = shared.begin_write();
-    shared.progress.lock().unwrap().writing = false;
-    // Disable expiration before closing any surviving segment. Preserve the
-    // first failure and always try to index the other file independently.
-    if let Err(issue) = result {
-        shared.fail(issue);
-    }
-    for (previous, pending) in [(true, segments.draining), (false, segments.active)] {
-        let Some(pending) = pending else { continue };
-        let closed = if previous {
-            pending.finish_previous(spec, shared, &mut segments.retained)
-        } else {
-            pending.finish(spec, shared, &mut segments.retained)
-        };
-        if let Err(issue) = closed {
-            shared.fail(issue);
-            result = result.and(Err(issue));
+    let mut spec = spec.clone();
+    let mut backup = None;
+    loop {
+        let mut segments = Segments::default();
+        let mut result = write_packets(
+            &mut spec,
+            shared,
+            rx,
+            &mut space,
+            &mut segments,
+            backup.take(),
+        );
+        let _work = shared.begin_write();
+        shared.progress.lock().unwrap().writing = false;
+        if let Err(issue) = result {
+            backup = Backup::claim(shared, issue);
+            if backup.is_none() {
+                shared.fail(issue);
+            }
+        }
+        // A failed mux or write already journaled and removed its part.
+        // Seal any surviving sibling separately, with expiration suspended.
+        for (previous, pending) in [(true, segments.draining), (false, segments.active)] {
+            let Some(pending) = pending else {
+                continue;
+            };
+            let closed = if previous {
+                pending.finish_previous(&spec, shared, &mut segments.retained)
+            } else {
+                pending.finish(&spec, shared, &mut segments.retained)
+            };
+            if let Err(issue) = closed
+                && backup.is_none()
+            {
+                shared.fail(issue);
+                result = result.and(Err(issue));
+            }
+        }
+        if backup.is_none() {
+            return result;
         }
     }
-    result
 }
 
 fn write_packets(
@@ -355,6 +380,7 @@ fn write_packets(
     rx: &Receiver<Item>,
     mut space: impl FnMut(&std::path::Path) -> Option<u64>,
     segments: &mut Segments,
+    mut backup: Option<Backup>,
 ) -> Result<()> {
     let Segments {
         active: part,
@@ -362,7 +388,7 @@ fn write_packets(
         retained,
     } = segments;
     let mut buf = Vec::new();
-    let mut sequence = 0;
+    let mut sequence = backup.as_ref().map_or(0, |b| b.from_part);
     let mut last_check = None;
     let mut since_check = 0usize;
     let mut checked_at = std::time::Instant::now();
@@ -384,6 +410,14 @@ fn write_packets(
                 .queued_bytes
                 .fetch_sub(item.size(), Ordering::Relaxed);
         }
+        if let Some(next) = &backup {
+            // Already queued pictures predate the fault. Wait for the
+            // first complete keyframe tagged by admission after the fault.
+            if !next.enter(spec, shared, &item)? {
+                continue;
+            }
+            backup = None;
+        }
         if let Item::AudioTail(tail) = item {
             if let Some(header) = part
                 .as_ref()
@@ -394,7 +428,13 @@ fn write_packets(
             continue;
         }
         let Item::Media(msg, headers, split) = item else {
-            shared.progress.lock().unwrap().writing = false;
+            {
+                let mut p = shared.progress.lock().unwrap();
+                p.writing = false;
+                if p.recovering() {
+                    return Err(p.recovery.as_ref().unwrap().cause.into());
+                }
+            }
             if let Some(old) = draining.take() {
                 old.finish_previous(spec, shared, retained)?;
             }
@@ -422,7 +462,12 @@ fn write_packets(
             let free = space(&spec.directory);
             #[cfg(test)]
             let free = shared.injection.free(shared, free);
-            shared.progress.lock().unwrap().free_bytes = free;
+            let mut p = shared.progress.lock().unwrap();
+            p.free_bytes = free;
+            if p.recovering() && free.is_none() {
+                return Err(Fault::SpaceUnknown.into());
+            }
+            drop(p);
             spec.check_space(free)?;
             last_check = Some(ts);
             since_check = 0;
@@ -570,14 +615,22 @@ fn write_packets(
             if spec.keep_recent.is_some() {
                 p.retention.open(current.number, current.path.clone());
             }
-            p.new_part(sequence, manual);
+            let recovering = p.recovering();
+            p.new_part(sequence, manual || recovering);
             p.parts = sequence;
             p.latest_video_ms = None;
             p.latest_video_at = None;
-            p.writing = true;
+            p.writing = !recovering;
         }
+        let resumed = kind == 8 && !trailing_audio && p.recovering() && p.failure.is_none();
         if kind == 8 && !trailing_audio {
             p.has_audio = true;
+            if resumed {
+                p.recovery.as_mut().unwrap().resumed_part = Some(sequence);
+                p.split.phase = Phase::Complete;
+                p.move_plan = None;
+                p.writing = true;
+            }
         }
         if kind == 9 {
             // Late AAC can still belong to the preceding file. Only the
@@ -598,10 +651,13 @@ fn write_packets(
         p.bytes += buf.len() as u64;
         p.duration_ms += u64::from(current.duration - previous);
         drop(p);
+        if resumed {
+            shared.event("recording_backup_resumed");
+        }
         if superseded {
             shared.event("recording_split_superseded");
         }
-        if first || previous / 1000 != current.duration / 1000 {
+        if first || resumed || previous / 1000 != current.duration / 1000 {
             shared.report(false);
         }
         // Commit the first matching AAC packet before closing the prior
@@ -613,6 +669,10 @@ fn write_packets(
         {
             old.finish_previous(spec, shared, retained)?;
         }
+    }
+    let p = shared.progress.lock().unwrap();
+    if p.recovering() {
+        return Err(p.recovery.as_ref().unwrap().cause.into());
     }
     Ok(())
 }

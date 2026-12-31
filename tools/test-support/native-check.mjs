@@ -59,17 +59,21 @@ function phases(encode, fields) {
     return `, pixels ${pixels} us, submit ${submit} us, wait ${wait} us`;
 }
 
+const count = n => Number.isSafeInteger(n) && n >= 0;
+function validMovie(m) {
+    return count(m?.frames) && m.frames > 125 && count(m.audio) && m.audio > 200 &&
+        count(m.pairs) && m.pairs >= 5 && Number.isFinite(m.abs_p95_ms) &&
+        m.abs_p95_ms >= 0 && m.abs_p95_ms <= 100;
+}
+
 function validStorage(r) {
-    const count = n => Number.isSafeInteger(n) && n >= 0;
     if (![r.parts, r.complete_parts, r.reserve_mib, r.free_before_mib, r.free_under_pressure_mib].every(count) ||
         r.complete_parts < 2 || r.parts < r.complete_parts || r.retries !== 0 ||
         r.reserve_mib < 1 || r.free_before_mib < r.reserve_mib) return false;
     if (r.fault === "sync") {
         if (r.parts !== 4 || r.complete_parts !== 3) return false;
     } else if (r.free_under_pressure_mib >= r.reserve_mib) return false;
-    return [r.wide, r.tall, r.resumed].every(m => count(m?.frames) && m.frames > 125 &&
-        count(m.audio) && m.audio > 200 && count(m.pairs) && m.pairs >= 5 &&
-        Number.isFinite(m.abs_p95_ms) && m.abs_p95_ms >= 0 && m.abs_p95_ms <= 100);
+    return [r.wide, r.tall, r.resumed].every(validMovie);
 }
 
 // Keep only validated case identifiers and numbers. The absolute trigger
@@ -112,6 +116,7 @@ export class NativeDiagnostics {
     #issues = new Map();
     #full = false;
     #reports = [];
+    #backups = [];
     #trials = [];
     #cycle;
     #encoderWork = [];
@@ -137,12 +142,14 @@ export class NativeDiagnostics {
             if (/Disposable volume reached ENOSPC at [1-9]\d* bytes of padding$/.test(line)) {
                 this.#full = true;
             }
-            const report = line.match(/(?:^| \.\.\. )Storage isolation (\{.+\})$/);
-            if (report && this.#reports.length < 3) {
+            const report = line.match(/(?:^| \.\.\. )Storage (isolation|backup evidence) (\{.+\})$/);
+            if (report) {
+                const rows = report[1] === "isolation" ? this.#reports : this.#backups;
+                if (rows.length >= 3) return;
                 try {
-                    this.#reports.push(JSON.parse(report[1]));
+                    rows.push(JSON.parse(report[2]));
                 } catch {
-                    this.#reports.push(null);
+                    rows.push(null);
                 }
             }
         }
@@ -222,6 +229,14 @@ export class NativeDiagnostics {
         if (!mac && !(faults.has("reserve") && faults.has("sync"))) {
             return "missing reserve or rollover fault";
         }
+        if (!mac) {
+            const [b] = this.#backups;
+            if (this.#backups.length !== 1 || b?.version !== this.#version || b.os !== "windows" ||
+                b.arch !== this.#arch || b.trigger !== "sync" || b.run !== 1 ||
+                b.parts !== 4 || b.sealed !== 3 || !count(b.backup_frames) || b.backup_frames <= 50 ||
+                b.recovered_copy !== true || b.timer_kept !== true || b.redacted !== true ||
+                b.retries !== 0 || !validMovie(b.wide) || !validMovie(b.tall)) return "missing or invalid recording backup";
+        }
         return null;
     }
 
@@ -253,6 +268,9 @@ export class NativeDiagnostics {
             const pairs = files.reduce((n, m) => n + m.pairs, 0);
             return prefix + `${r.fault}, ${r.complete_parts}/${r.parts} parts sealed, ${pairs} AV pairs, worst P95 ${peak.toFixed(2)} ms, zero retries`;
         });
+        if (this.#job === "windows-storage") {
+            notices.push(prefix + `Automatic storage recovery, ${this.#backups[0].backup_frames} backup frames, one run, timer preserved`);
+        }
         if (this.#cycle) notices.push(prefix + this.#cycle);
         return notices;
     }

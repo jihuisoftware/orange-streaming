@@ -138,8 +138,25 @@ fn conditions(
         {
             *choice = Some(Trigger::LowSpace { headroom_mib: 1024 });
         }
+        if r["relocation"]["storage_fault"] == true
+            && ui
+                .selectable_label(*choice == Some(Trigger::StorageFault), "写盘故障时")
+                .clicked()
+        {
+            *choice = Some(Trigger::StorageFault);
+        }
     });
     match choice {
+        Some(Trigger::StorageFault) => {
+            if r["relocation"]["storage_fault"] != true || checked.free.is_none() {
+                ui.weak("备用目录需要新版媒体进程和可用空间读数，请重新检查。");
+                return false;
+            }
+            ui.colored_label(ui.visuals().warn_fg_color,"建议选另一块磁盘。原盘写入失败或低于预留时，仅尝试一次。等待新关键帧期间录像会中断，原盘末段可能不完整。");
+            ui.weak(
+                "推流继续。即时回放缓存会关闭。磁盘长期卡住、写入队列溢出或编码故障不能触发续录。",
+            );
+        }
         None => return true,
         Some(Trigger::After { seconds }) => {
             ui.horizontal_wrapped(|ui| {
@@ -290,15 +307,21 @@ impl Panel {
                         } else {
                             ui.weak("试写成功，无法读取可用空间。");
                         }
-                        ui.weak("已有文件留在原处。后续分段和新保存的即时回放使用新目录。");
                         ui.weak("画幅、混音和格式保持不变。请先确认目标磁盘可用。");
-                        if let Some(n)=scope.split.keep_recent {
-                            ui.colored_label(ui.visuals().warn_fg_color,format!("新旧目录合计只保留最近 {n} 个完整分段。更早的未保护文件会被永久删除。"));
-                        }
                         let allowed = conditions(ui,&mut self.trigger,&scope,checked,r);
+                        let backup=self.trigger==Some(Trigger::StorageFault);
+                        if !backup {ui.weak("已有文件留在原处。后续分段和新保存的即时回放使用新目录。");}
+                        if let Some(n)=scope.split.keep_recent {
+                            let message=if backup {
+                                format!("故障发生后不再清理原有分段。备用目录重新计算滚动保留，仅保留最近 {n} 个完整分段及额外保护的文件。")
+                            } else {
+                                format!("新旧目录合计只保留最近 {n} 个完整分段。更早的未保护文件会被永久删除。")
+                            };
+                            ui.colored_label(ui.visuals().warn_fg_color,message);
+                        }
                         if !fresh {ui.weak("检查超过 30 秒，请重新选取并试写。");}
                         ui.horizontal_wrapped(|ui| {
-                            let label=if self.trigger.is_some() {"确认自动换目录"}else{"确认换目录续录"};
+                            let label=if backup {"确认启用备用目录"}else if self.trigger.is_some() {"确认自动换目录"}else{"确认换目录续录"};
                             if ui.add_enabled(enabled && fresh && allowed,egui::Button::new(label)).clicked(){
                                 Some(true)
                             } else if ui.button("取消换目录").clicked(){

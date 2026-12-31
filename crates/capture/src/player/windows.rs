@@ -47,6 +47,24 @@ impl Drop for Runtime {
     }
 }
 
+// Media Foundation treats a verbatim disk path as a URL on some Windows
+// versions. Use a DOS path only if it resolves to this exact local file.
+// Keep UNC paths, device names and ambiguous spellings untouched.
+fn reader_path(path: &Path) -> &Path {
+    use std::path::{Component, Prefix};
+    if let Some(plain) = path
+        .to_str()
+        .and_then(|s| s.strip_prefix(r"\\?\"))
+        .map(Path::new)
+        && plain.is_absolute()
+        && matches!(plain.components().next(),Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)))
+        && plain.canonicalize().is_ok_and(|p| p == path)
+    {
+        return plain;
+    }
+    path
+}
+
 pub(super) type Sample = IMFSample;
 pub(super) struct Reader {
     source: IMFSourceReader,
@@ -71,8 +89,9 @@ impl Reader {
                     .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
                     .map_err(|_| FAILED)?;
             }
-            let source = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), &attrs)
-                .map_err(|_| "Windows 无法打开此媒体文件")?;
+            let source =
+                MFCreateSourceReaderFromURL(&HSTRING::from(reader_path(path).as_os_str()), &attrs)
+                    .map_err(|_| "Windows 无法打开此媒体文件")?;
             let original = match source.GetNativeMediaType(index, 0) {
                 Err(e)
                     if e.code() == MF_E_INVALIDSTREAMNUMBER || e.code() == MF_E_NO_MORE_TYPES =>

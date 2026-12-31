@@ -522,6 +522,8 @@ The [recording start countdown](recording-start.md) can run without an attached 
 
 For [returning slides and loops](static-encoding.md#returning-to-a-scene), verify every decoded frame on a full stream and a new subscription. Measure repeated picture counts, encoder wait time and missing frames independently on both Mac targets. Check recovery during an interrupted transition and keep the 55 ms dispatch deadline.
 
+For [storage fault recovery](recording-relocation.md#arm-a-backup-directory), verify a single approved switch while publishing to two destinations, one recording run, an uninterrupted countdown and successful playback of the new file. Preserve earlier segments and verify a recording-only case with the desktop detached.
+
 **0.2.188** · [Connection recovery](dual-stack.md) now tries another server address while a preferred route is still waiting. Record the selected family and address attempt number per actual sending connection. Tests continue to require an independently decodable output after recovery and uninterrupted healthy destinations.
 
 The development build adds an [explicit RTMP and RTMPS connection check](route-check.md). The desktop can distinguish network, TLS and RTMP failures without a stream key. Normal preflight stays offline. Confirmed publication and viewer verification remain separate.

@@ -211,6 +211,89 @@ fn studio_arms_and_cancels_low_space_then_moves_while_detached() {
     );
 }
 
+#[cfg(windows)]
+#[path = "../../../../../tools/test-support/lock-recording.rs"]
+mod recording_lock;
+
+#[cfg(windows)]
+#[test]
+#[ignore = "packaged studio, disposable MP4 recording and Windows file lock"]
+fn studio_recovers_a_recording_in_the_background_after_storage_fault() {
+    let (dir, mut editor, mut panel) = prepare("studio-storage-fault");
+    let _cleanup = background::Cleanup;
+    panel.open = true;
+    panel.recording.as_mut().unwrap().segment_seconds = 5;
+    begin(&mut panel, &editor);
+    let initial = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["ready"] == true
+            && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 900
+    });
+    let session = initial["session_id"].as_str().unwrap();
+    let backup = dir.join("private-spare");
+    std::fs::create_dir(&backup).unwrap();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let arm = |p: &mut Panel, e: &mut Editor, s: &Value| {
+        p.record_move
+            .select(Some(session), &s["recording"], backup.clone());
+        for label in ["写盘故障时", "确认启用备用目录"] {
+            preload::click_in(&ctx, p, e, label, &[]);
+        }
+        wait(p.active.as_ref().unwrap(), |s| {
+            s["recording"]["relocation"]["plan"]["trigger"]["kind"] == "storage_fault"
+        })
+    };
+    let first = arm(&mut panel, &mut editor, &initial);
+    assert_eq!(first["recording"]["relocation"]["plan"]["due"], false);
+    preload::click_in(&ctx, &mut panel, &mut editor, "取消备用目录", &[]);
+    let cancelled = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["split"]["phase"] == "cancelled" && s["recording"]["split"]["ready"] == true
+    });
+    assert!(movies(&backup).is_empty());
+    let confirmed = arm(&mut panel, &mut editor, &cancelled);
+    let lock = recording_lock::lock_patch(&dir, &confirmed, 1);
+    background::detach(&mut panel);
+    drop(panel);
+    let limit = Instant::now() + Duration::from_secs(14);
+    while movies(&backup).is_empty() {
+        assert!(Instant::now() < limit);
+        thread::sleep(Duration::from_millis(75));
+    }
+    drop(lock);
+    let mut reopened = background::reopen(&mut editor);
+    let state = wait(reopened.active.as_ref().unwrap(), |s| {
+        s["recording"]["relocation"]["recovery"]["resumed_part"] == 3
+            && s["recording"]["segment_video_ms"].as_u64().unwrap_or(0) > 1100
+    });
+    assert_eq!(state["session_id"], session);
+    assert_eq!(state["recording"]["run"], 1);
+    assert_eq!(
+        state["recording"]["relocation"]["recovery"]["cause"],
+        "sync"
+    );
+    assert_eq!(state["recording"]["split"]["phase"], "complete");
+    assert_eq!(state["recording"]["split"]["revision"], 3);
+    assert_eq!(state["recording"]["state"], "recording");
+    assert!(state["destinations"].as_array().unwrap().is_empty());
+    stop(&mut reopened);
+    let log = orange_sessions::record(&background::root(), 1, session).unwrap();
+    assert_eq!(log.lost, 0);
+    assert_eq!(log.recordings.len(), 3);
+    assert_eq!(log.recordings.iter().filter(|r| r.complete).count(), 2);
+    assert_eq!(log.recording_runs.len(), 1);
+    assert!(log.recording_runs[0].closed);
+    let file = movies(&backup).pop().unwrap();
+    let saved = orange_program::recording::recovery::inspect(&file).unwrap();
+    assert!(saved.indexed && saved.frames >= 25 && saved.audio_packets > 35);
+    let mut bytes = Vec::new();
+    orange_sessions::export(&background::root(), 1, session, &mut bytes).unwrap();
+    assert!(!String::from_utf8(bytes).unwrap().contains("private-spare"));
+    println!(
+        "Studio storage backup {}",
+        json!({"cancelled_then_armed":true,"detached":true,"one_run":true,"fault":"sync","resumed_part":3,"backup_frames":saved.frames,"audio_packets":saved.audio_packets,"redacted":true})
+    );
+}
+
 fn exercise_split(relocate: bool) {
     let (dir, mut editor, mut panel) = prepare(if relocate {
         "move-recording"

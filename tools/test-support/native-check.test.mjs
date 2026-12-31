@@ -120,10 +120,15 @@ const reserve = {
 const sync = { ...reserve, fault: "sync", parts: 4, free_under_pressure_mib: 2050 };
 const image = { ...reserve, os: "macos", arch: "aarch64", fault: "disk_full",
     free_before_mib: 92, reserve_mib: 32, free_under_pressure_mib: 0 };
-function proof(host, results, full = false) {
+const backup = {version, os:"windows", arch:"x86_64", run:1, trigger:"sync", parts:4, sealed:3,
+    backup_frames:60, recovered_copy:true, timer_kept:true, redacted:true, retries:0, wide:movie, tall:movie};
+function proof(host, results, full = false, backups = [backup]) {
     const d = new NativeDiagnostics(host, host === "storage" ? "aarch64" : "x86_64");
     if (full) d.line("Disposable volume reached ENOSPC at 91373568 bytes of padding");
     for (const result of results) d.line("Storage isolation " + JSON.stringify(result));
+    if (host === "windows-storage") {
+        for (const row of backups) d.line("Storage backup evidence " + JSON.stringify(row));
+    }
     return d.annotations(0);
 }
 
@@ -137,6 +142,15 @@ test("require both Windows faults, the tested version, healthy outputs and resum
         { resumed: null }, { wide: { ...movie, pairs: 4 } },
         { tall: { ...movie, abs_p95_ms: 100.1 } }]) {
         assert.ok(proof("windows-storage", [{ ...reserve, ...bad }, sync]).length);
+    }
+});
+
+test("a successful manual restart cannot replace same-run storage recovery", () => {
+    const check = rows => proof("windows-storage", [reserve, sync], false, rows);
+    for (const rows of [[], [backup, backup], [null]]) assert.ok(check(rows).length);
+    for (const bad of [{run:2}, {sealed:4}, {timer_kept:false}, {redacted:false}, {backup_frames:50},
+        {trigger:"reserve"}, {recovered_copy:false}, {arch:"aarch64"}, {tall:null}, {wide:{...movie,pairs:1}}]) {
+        assert.ok(check([{...backup, ...bad}]).length);
     }
 });
 
@@ -241,8 +255,10 @@ test("storage notices include only approved metrics", () => {
     for (const r of [sync, reserve]) {
         d.line("Storage isolation " + JSON.stringify({ ...r, title: "never publish" }));
     }
+    d.line("Storage backup evidence " + JSON.stringify({...backup, path:"never publish"}));
     const notices = d.notices();
-    assert.equal(notices.length, 2);
+    assert.equal(notices.length, 3);
+    assert.match(notices[2], /60 backup frames/);
     assert.match(notices[0], /sync, 3\/4 parts sealed, 21 AV pairs/);
     assert.ok(notices.every(line => !line.includes("never publish")));
 });

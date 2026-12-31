@@ -27,11 +27,13 @@ pub struct Plan {
 pub enum Trigger {
     After { seconds: u32 },
     LowSpace { headroom_mib: u32 },
+    StorageFault,
 }
 
 impl Trigger {
     pub fn valid(self) -> bool {
         match self {
+            Self::StorageFault => true,
             Self::After { seconds } => (2..=86_400).contains(&seconds),
             Self::LowSpace { headroom_mib } => (64..=65_536).contains(&headroom_mib),
         }
@@ -39,7 +41,7 @@ impl Trigger {
 
     pub fn threshold(self, reserve_mib: u32) -> Option<u64> {
         match self {
-            Self::After { .. } => None,
+            Self::After { .. } | Self::StorageFault => None,
             Self::LowSpace { headroom_mib } => {
                 Some((u64::from(reserve_mib) + u64::from(headroom_mib)) * super::MIB)
             }

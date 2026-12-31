@@ -32,7 +32,7 @@ impl Armed {
                     .checked_add(u64::from(seconds) * 1000)
                     .ok_or("recording split limit")?,
             ),
-            Trigger::LowSpace { .. } => None,
+            Trigger::LowSpace { .. } | Trigger::StorageFault => None,
         };
         Ok(Self {
             plan,
@@ -42,7 +42,8 @@ impl Armed {
     }
 
     fn due(&self, p: &Progress) -> bool {
-        self.at_ms.is_some_and(|at| p.duration_ms >= at)
+        (self.plan.trigger == Trigger::StorageFault && p.recovering())
+            || self.at_ms.is_some_and(|at| p.duration_ms >= at)
             || self
                 .threshold
                 .zip(p.free_bytes)
@@ -50,7 +51,20 @@ impl Armed {
     }
 }
 
+#[derive(serde::Serialize)]
+pub(super) struct Recovery {
+    pub(super) cause: super::Fault,
+    pub(super) from_part: u32,
+    pub(super) resumed_part: Option<u32>,
+}
+
 impl Progress {
+    pub(super) fn recovering(&self) -> bool {
+        self.recovery
+            .as_ref()
+            .is_some_and(|r| r.resumed_part.is_none())
+    }
+
     pub(super) fn planned_move(&self) -> Option<serde_json::Value> {
         let active = self.move_plan.as_ref().filter(|_| self.split.busy())?;
         Some(serde_json::json!({"trigger":active.plan.trigger,
@@ -81,7 +95,7 @@ impl Progress {
             && self
                 .move_plan
                 .as_ref()
-                .is_none_or(|armed| self.has_audio && armed.due(self))
+                .is_none_or(|armed| (self.has_audio || self.recovering()) && armed.due(self))
         {
             self.split.phase = Phase::Queued;
             return Some(self.parts);
@@ -184,6 +198,7 @@ impl Recorder {
                     match armed.plan.trigger {
                         Trigger::After { .. } => "recording_move_timed",
                         Trigger::LowSpace { .. } => "recording_move_space",
+                        Trigger::StorageFault => "recording_backup_armed",
                     }
                 } else if target.is_some() {
                     "recording_move_requested"
