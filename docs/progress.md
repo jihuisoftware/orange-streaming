@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · First-frame programme masks (0.2.188 development preview)
+
+[Source d8fc92e3](https://github.com/jihuisoftware/orange-streaming/commit/d8fc92e3bcecf6baad686fca796e6169eb7fcac5) · [Setup guide](opening-masks.md) · [Measurements](evidence/windows-opening-masks-0.2.188.json)
+
+Local scene setups can prepare independent rectangles before preflight, merge reusable layouts and save the active layout to a new file. The worker initializes the same mask state used during the show. The launch check rejects an unconfigured masked canvas. A live release leaves the next opening selection intact.
+
+The Windows preview at `target/portable-0.2.188-opening-masks` applied masks at sample zero. Both 25 and 30 fps recordings and receivers had zero unprotected opening frames. In the staged case the receivers joined 1.68 seconds after the recording began and both first pictures were covered. All five packaged tests passed. The workspace passed 1,309 tests with 453 ignored. Strict Clippy passed for Windows and both Apple targets.
+
+The [earlier Apple silicon run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52921599040/job/163850098989) passed the native app job. The storage check sealed all three parts with 36 sync pairs and no retries. That build predates programme masks. [Native CI for this feature](https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938) was pending when checked. Physical devices, production accounts and release qualification remain open.
+
 ## 2026-12-31 · Live programme masks (0.2.188 development preview)
 
 [Source acc18ab4](https://github.com/jihuisoftware/orange-streaming/commit/acc18ab4abac2838e00c4e078a1c62812c69ffca) · [Operator guide](output-masks.md) · [Windows measurements](evidence/windows-output-masks-0.2.188.json)

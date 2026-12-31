@@ -1,0 +1,474 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "d8fc92e3bcecf6baad686fca796e6169eb7fcac5",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-opening-masks",
+  "sha256": {
+    "orange-avatar-worker.exe": "eb1292a779ba59f042dbcd83fa565b6df23770c0894a03c04ed5631b1c23aad8",
+    "orange-media-worker.exe": "2cab9aec1407cf5876d19d8a27c05d44102a74878875b3f2e5336cf5578ab674",
+    "orange-streaming.exe": "f70e978f0ef33ce4ef9cfc686e0cf318b140441c1cf887e624cdbc007717eb08",
+    "orange-team-server.exe": "f5778b105161fe46e32e10ed60a5c348d5cf77de2127cf6612a7eda31b09d74e",
+    "portable.json": "1cee331c5b62ee9717869cada2c8e2a505ed1456bcd188fc1bdcc53738069bf3",
+    "studio.md": "40d89e50ff708f265a736d211924bd2a1244a6deed667f2ea97c3331c7ce9d64"
+  },
+  "verified_portable_files": 11,
+  "embedded_example": "ScreenDemo.orange-masks",
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1309,
+      "failed": 0,
+      "ignored": 453,
+      "threads": 2
+    },
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "opening_inputs_start_at_zero_and_survive_reattachment",
+      "opening_masks_cover_reserved_destinations_when_publication_starts_later",
+      "opening_masks_protect_the_first_picture_on_both_canvases_and_clean_mp4",
+      "output_masks_survive_reattachment_a_dissolve_and_a_live_card",
+      "desktop_rechecks_before_launch_and_does_not_publish_the_test"
+    ],
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ]
+  },
+  "method": [
+    "Built from the source revision in an isolated directory. The example file was verified byte-for-byte inside the packaged Windows desktop. The test driver used actual studio controls and the packaged media worker. Two local RTMP receivers and one clean MP4 were decoded at 540p25 and 540p30.",
+    "In the opening cases the landscape mask covers the left quarter. The portrait mask covers the right quarter. The 25 fps trial cancelled the built-in example preview once and then explicitly merged it. The 30 fps trial edited each canvas separately. Both needed a sample-zero application receipt. A third opening case started recording with both publishers off, then enabled them with the studio target selector.",
+    "The before, covered and after counts cover every decoded frame. The outputs are the clean MP4, public landscape and public portrait in that order. FFmpeg scaled to 240 by 240. The 58 columns inside the selected edge had to be black while masked, leaving two pixels for the scaled boundary. On release the edge had to show the new scene. Checks also covered the unmasked centre, a moving transition, public card visibility, audio peak and handoff.",
+    "The two earlier live mask scenarios start unprotected and add the left quarter to both outputs. They verify that opening controls did not alter the existing live workflow. A separate classic room preflight test required a mask count, the selected input locks and no publisher connection.",
+    "State tests covered changed review rejection, room reset, missing canvases, strict file validation, no overwrite, exact duplicate handling and atomic overflow. The desktop file picker itself was not automated."
+  ],
+  "runs": [
+    {
+      "deferred": true,
+      "fps": 25,
+      "handoff": true,
+      "opening": true,
+      "outputs": [
+        {
+          "before_covered_after": [
+            0,
+            143,
+            65
+          ],
+          "clean": true,
+          "frames": 208,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            101,
+            65
+          ],
+          "clean": false,
+          "frames": 166,
+          "origin_48k": 80640,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 28
+        },
+        {
+          "before_covered_after": [
+            0,
+            131,
+            35
+          ],
+          "clean": false,
+          "frames": 166,
+          "origin_48k": 80640,
+          "peak": 4163,
+          "portrait": true,
+          "right_edge": true,
+          "visible_card_frames": 29
+        }
+      ],
+      "receipts": [
+        {
+          "landscape": 1,
+          "portrait": 1,
+          "revision": 1,
+          "sample_48k": 0
+        },
+        {
+          "landscape": 0,
+          "portrait": 1,
+          "revision": 2,
+          "sample_48k": 274560
+        },
+        {
+          "landscape": 0,
+          "portrait": 0,
+          "revision": 3,
+          "sample_48k": 332160
+        }
+      ],
+      "retries": 0,
+      "skipped": 0,
+      "stale_refused": true,
+      "transition_ms": 520
+    },
+    {
+      "deferred": false,
+      "fps": 25,
+      "handoff": true,
+      "opening": true,
+      "outputs": [
+        {
+          "before_covered_after": [
+            0,
+            114,
+            63
+          ],
+          "clean": true,
+          "frames": 177,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            114,
+            63
+          ],
+          "clean": false,
+          "frames": 177,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 28
+        },
+        {
+          "before_covered_after": [
+            0,
+            144,
+            33
+          ],
+          "clean": false,
+          "frames": 177,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": true,
+          "right_edge": true,
+          "visible_card_frames": 29
+        }
+      ],
+      "receipts": [
+        {
+          "landscape": 1,
+          "portrait": 1,
+          "revision": 1,
+          "sample_48k": 0
+        },
+        {
+          "landscape": 0,
+          "portrait": 1,
+          "revision": 2,
+          "sample_48k": 218880
+        },
+        {
+          "landscape": 0,
+          "portrait": 0,
+          "revision": 3,
+          "sample_48k": 276480
+        }
+      ],
+      "retries": 0,
+      "skipped": 0,
+      "stale_refused": true,
+      "transition_ms": 520
+    },
+    {
+      "deferred": false,
+      "fps": 30,
+      "handoff": true,
+      "opening": true,
+      "outputs": [
+        {
+          "before_covered_after": [
+            0,
+            137,
+            76
+          ],
+          "clean": true,
+          "frames": 213,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            137,
+            76
+          ],
+          "clean": false,
+          "frames": 213,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 36
+        },
+        {
+          "before_covered_after": [
+            0,
+            173,
+            40
+          ],
+          "clean": false,
+          "frames": 213,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": true,
+          "right_edge": true,
+          "visible_card_frames": 36
+        }
+      ],
+      "receipts": [
+        {
+          "landscape": 1,
+          "portrait": 1,
+          "revision": 1,
+          "sample_48k": 0
+        },
+        {
+          "landscape": 0,
+          "portrait": 1,
+          "revision": 2,
+          "sample_48k": 219200
+        },
+        {
+          "landscape": 0,
+          "portrait": 0,
+          "revision": 3,
+          "sample_48k": 276800
+        }
+      ],
+      "retries": 0,
+      "skipped": 0,
+      "stale_refused": true,
+      "transition_ms": 520
+    },
+    {
+      "deferred": false,
+      "fps": 25,
+      "handoff": true,
+      "opening": false,
+      "outputs": [
+        {
+          "before_covered_after": [
+            50,
+            74,
+            63
+          ],
+          "clean": true,
+          "frames": 187,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 0
+        },
+        {
+          "before_covered_after": [
+            50,
+            74,
+            63
+          ],
+          "clean": false,
+          "frames": 187,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 28
+        },
+        {
+          "before_covered_after": [
+            50,
+            103,
+            34
+          ],
+          "clean": false,
+          "frames": 187,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": true,
+          "right_edge": false,
+          "visible_card_frames": 29
+        }
+      ],
+      "receipts": [
+        {
+          "landscape": 1,
+          "portrait": 1,
+          "revision": 1,
+          "sample_48k": 96000
+        },
+        {
+          "landscape": 0,
+          "portrait": 1,
+          "revision": 2,
+          "sample_48k": 238080
+        },
+        {
+          "landscape": 0,
+          "portrait": 0,
+          "revision": 3,
+          "sample_48k": 293760
+        }
+      ],
+      "retries": 0,
+      "skipped": 0,
+      "stale_refused": true,
+      "transition_ms": 520
+    },
+    {
+      "deferred": false,
+      "fps": 30,
+      "handoff": true,
+      "opening": false,
+      "outputs": [
+        {
+          "before_covered_after": [
+            51,
+            86,
+            75
+          ],
+          "clean": true,
+          "frames": 212,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 0
+        },
+        {
+          "before_covered_after": [
+            51,
+            86,
+            75
+          ],
+          "clean": false,
+          "frames": 212,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": false,
+          "right_edge": false,
+          "visible_card_frames": 36
+        },
+        {
+          "before_covered_after": [
+            51,
+            121,
+            40
+          ],
+          "clean": false,
+          "frames": 212,
+          "origin_48k": 0,
+          "peak": 4163,
+          "portrait": true,
+          "right_edge": false,
+          "visible_card_frames": 36
+        }
+      ],
+      "receipts": [
+        {
+          "landscape": 1,
+          "portrait": 1,
+          "revision": 1,
+          "sample_48k": 81600
+        },
+        {
+          "landscape": 0,
+          "portrait": 1,
+          "revision": 2,
+          "sample_48k": 219200
+        },
+        {
+          "landscape": 0,
+          "portrait": 0,
+          "revision": 3,
+          "sample_48k": 275200
+        }
+      ],
+      "retries": 0,
+      "skipped": 0,
+      "stale_refused": true,
+      "transition_ms": 520
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938",
+  "limits": [
+    "Synthetic local sources and receivers only. The new opening mask feature still needs native Mac runtime checks. Devices, production accounts, live viewing, endurance and release qualification remain open."
+  ],
+  "prior_native_run": {
+    "revision": "de23a35d55a287062393d58a4e60ba859569841d",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52921599040/job/163850098989",
+    "runner": "macos-26",
+    "conclusion": "success",
+    "playlist": {
+      "cases": 9,
+      "reused": 2836,
+      "completed": 4508,
+      "peak_scheduled_delay_ms": 34,
+      "hardware_lanes_per_trial": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ]
+    },
+    "storage": {
+      "fault": "reserve",
+      "sealed_parts": 3,
+      "total_parts": 3,
+      "av_pairs": 36,
+      "worst_p95_ms": 0,
+      "retries": 0,
+      "reused": 766,
+      "completed": 816
+    },
+    "staged_publishing": {
+      "reused": 610,
+      "completed": 768
+    },
+    "aac": {
+      "reported": 2112,
+      "measured": 2112,
+      "residual": 0
+    },
+    "note": "Prior Apple silicon native run. Numeric results are taken from public check annotations. This revision predates opening and live programme masks."
+  }
+}
