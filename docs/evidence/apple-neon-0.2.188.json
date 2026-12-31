@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "revision": "be2a0392bdab0d565a5c3726af7e459e758d2dd6",
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "rustc": "1.100.1",
+  "target_checks": [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin"
+  ],
+  "cross_check": "cargo clippy --locked --all-targets -p orange-program -p orange-media-worker -- -D warnings for each target",
+  "windows": {
+    "converter_passed": 6,
+    "benchmark_ignored": 1,
+    "parallel_encoder_passed": 4
+  },
+  "command": "python tools/test-support/apple-nv12-check.py",
+  "verification": {
+    "target": "aarch64-apple-darwin",
+    "emulator": "2.1.4",
+    "row_pairs": 858,
+    "widths": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12,
+      14,
+      16,
+      18,
+      20,
+      22,
+      24,
+      26,
+      28,
+      30,
+      32,
+      34,
+      36,
+      38,
+      40,
+      42,
+      44,
+      46,
+      48,
+      50,
+      52,
+      54,
+      56,
+      58,
+      60,
+      62,
+      64,
+      66,
+      540,
+      720,
+      960,
+      1080,
+      1280,
+      1920
+    ],
+    "alignment_offsets": 16,
+    "output_bytes": 503052,
+    "mismatched": 0,
+    "padding_unchanged": true,
+    "source_unchanged": true
+  },
+  "scope": [
+    "Compiled the actual nv12_pair function and Apple NEON module with optimizations into a freestanding Mach-O and ran the ARM instructions in a local emulator.",
+    "Each width used 16 alignments and six solid cases. Compared luma and interleaved chroma against a separate integer formula and checked input and guard bytes.",
+    "The Windows 0.2.188 packages remain tied to 1d86ba1. No Windows runtime path changed here."
+  ],
+  "source_of_regression": {
+    "job": "Native Mac app (macos-26)",
+    "result": "failure",
+    "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52711589950/job/163141129200",
+    "steps": [
+      {
+        "name": "Edit Windows scene and legacy room",
+        "result": "success"
+      },
+      {
+        "name": "Build ad-hoc app and test native media without input devices",
+        "result": "failure"
+      },
+      {
+        "name": "Verify recording isolation on a full 96 MiB disposable image",
+        "result": "success"
+      },
+      {
+        "name": "Locate tools for the independent receiver checks",
+        "result": "success"
+      },
+      {
+        "name": "Cross-check the native recording against encoded packets",
+        "result": "skipped"
+      },
+      {
+        "name": "Verify playlist timing and final packets on two receivers",
+        "result": "failure"
+      },
+      {
+        "name": "Verify recording and session timers with receivers",
+        "result": "success"
+      }
+    ],
+    "measurements": [
+      "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation/timing.rs:246 (process exit 1) · 30 fps, output 0, skipped 2, lagged 0, max encoder skips 2, late 1, peak encode 132542 us",
+      "reserve, 3/3 parts sealed, 36 AV pairs, worst P95 0.00 ms, zero retries",
+      "Mac app / deferred publishing at apps/desktop/src/production/tests/deferred.rs:414 (process exit 101) · parts 2, skipped 10, lagged 0, encoder skips 10, late 2, peak dispatch 14237 us + encode 449412 us"
+    ]
+  },
+  "native_check_at_review": {
+    "id": 52877694912,
+    "run_number": 206,
+    "head_sha": "be2a0392bdab0d565a5c3726af7e459e758d2dd6",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52877694912"
+  },
+  "limits": [
+    "This validates row conversion only. It cannot establish VideoToolbox acceptance of 420v, native encoding throughput, presentation latency or recovery. Repeat both deferred publishing and the 30 fps playlist check on Apple silicon."
+  ]
+}

@@ -2,6 +2,14 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Apple silicon encoder input (0.2.188 development build)
+
+[Source be2a039](https://github.com/jihuisoftware/orange-streaming/commit/be2a0392bdab0d565a5c3726af7e459e758d2dd6) · [Reproduction](parallel-encoding.md#reproduce) · [Byte checks](evidence/apple-neon-0.2.188.json)
+
+- The Apple silicon encoder now tries a video-range 420v input pool with BT.601 conversion. A failed pool, format or test-frame check falls back to packed BGRA before publication. The shared 55 ms deadline and receiver assertions are unchanged.
+- Cross-target Clippy passed for the programme and worker crates on both Mac architectures. The optional instruction emulator ran the optimized Apple ARM converter on 858 row pairs across 39 widths. All 503,052 output bytes matched the reference. Input and padding checks passed. Ten Windows converter and parallel encoder tests also passed.
+- The [native run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52877694912) was pending at review. The previous Apple silicon job reported late frames in deferred publishing and playlist playback. The emulator does not establish real-time performance. The Windows packages below are unchanged.
+
 ## 2026-12-31 · Windows 0.2.188 beta and dual-stack publishing
 
 [Source 1d86ba1](https://github.com/jihuisoftware/orange-streaming/commit/1d86ba1c94b62ab28deec1cb1c043faa8a911dbc) · [Packages](windows-beta.md) · [Connection details](dual-stack.md) · [Measurements and hashes](evidence/windows-0.2.188-beta-and-dual-stack.json)
