@@ -1,0 +1,349 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "6b6b2937301bbdb4b699c20f66c168b4c518c2f1",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-opening",
+  "sha256": {
+    "orange-avatar-worker.exe": "efa46df05c81fb829745314bb524342f19f6b477d246675e85f2ef8bcc49e40f",
+    "orange-media-worker.exe": "ac54d34d60098cc1e55768d9fde82a7c9d192ab2dc05fddf712942990ddd7279",
+    "orange-streaming.exe": "25117d16e8c7dd3914a3d1bdf3f93cac5bf340aed3dfa39627fc3c045df44d54",
+    "orange-team-server.exe": "c4d2c654936aeb5f33de4cb3ee5197c2daabc02523add62f92a27e47f04240ec",
+    "portable.json": "8ff845dc221810be764a48749bcdb2c9cbf44639b2ddca6cb76d0db5e970316a",
+    "studio.md": "9f6f81e0bffd61755193cec84ea89f60b8427eb4e22f481a6007991510e0cb7e"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1245,
+      "failed": 0,
+      "ignored": 424,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays",
+      "opening_inputs_cover_first_encoded_frames_on_all_outputs",
+      "capture_curtain_prearms_both_groups_and_survives_reattachment",
+      "opening_inputs_start_at_zero_and_survive_reattachment",
+      "desktop_rechecks_before_launch_and_does_not_publish_the_test"
+    ]
+  },
+  "method": [
+    "Used a source snapshot of the committed changes without unrelated working directory changes. The studio exercise clicked the opening controls, recorded locally and reattached the desk. The Windows room preflight verified the scene summary and excluded pattern mode without publishing.",
+    "Fed distinct synthetic microphone, system and programme samples through the first mixer block. Checked every sample on stream, recording and monitor for each combination of audio locks.",
+    "Captured only a dedicated test window. Compared protected startup and a later manual block at 25 and 30 fps. Each output array lists clean MP4, landscape loopback RTMP and portrait loopback RTMP in that order. Sampled test colours on every decoded frame of the direct and delayed layers. Checked continuous media audio, a dissolve, refusal of stale releases, and release of the window group while the camera group stayed covered in the protected case.",
+    "Ran a separate 720p25 synthetic recording and preview check with the packaged desktop."
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "opening_desk": {
+    "mute": {
+      "input": "both",
+      "locks": {
+        "microphone": true,
+        "system": true
+      },
+      "outcome": "muted",
+      "revision": 1,
+      "sample_48k": 0
+    },
+    "same_recording": true,
+    "same_session": true,
+    "sample_48k": 0,
+    "selection": {
+      "audio": {
+        "microphone": true,
+        "system": true
+      },
+      "picture": {
+        "cameras": true,
+        "screens": true
+      }
+    }
+  },
+  "window_capture": [
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": false,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 72960
+        },
+        {
+          "mask": {
+            "cameras": false,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 144000
+        }
+      ],
+      "fps": 25,
+      "mute": null,
+      "opening": false,
+      "outputs": [
+        {
+          "before_covered_after": [
+            38,
+            37,
+            28
+          ],
+          "frames": 103,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            38,
+            37,
+            28
+          ],
+          "frames": 103,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            38,
+            37,
+            28
+          ],
+          "frames": 103,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    },
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": false,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 70400
+        },
+        {
+          "mask": {
+            "cameras": false,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 139200
+        }
+      ],
+      "fps": 30,
+      "mute": null,
+      "opening": false,
+      "outputs": [
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    },
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": true,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 0
+        },
+        {
+          "mask": {
+            "cameras": true,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 136320
+        }
+      ],
+      "fps": 25,
+      "mute": {
+        "input": "both",
+        "locks": {
+          "microphone": true,
+          "system": true
+        },
+        "outcome": "muted",
+        "revision": 1,
+        "sample_48k": 0
+      },
+      "opening": true,
+      "outputs": [
+        {
+          "before_covered_after": [
+            0,
+            71,
+            28
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            71,
+            28
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            71,
+            28
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    },
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": true,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 0
+        },
+        {
+          "mask": {
+            "cameras": true,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 139200
+        }
+      ],
+      "fps": 30,
+      "mute": {
+        "input": "both",
+        "locks": {
+          "microphone": true,
+          "system": true
+        },
+        "outcome": "muted",
+        "revision": 1,
+        "sample_48k": 0
+      },
+      "opening": true,
+      "outputs": [
+        {
+          "before_covered_after": [
+            0,
+            87,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            87,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            0,
+            87,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    }
+  ],
+  "limits": [
+    "Covers and locks affect output. Source acquisition and editor previews can continue.",
+    "The capture test used a generated window and an audio clip. No physical camera, system sound capture, microphone, desktop, user window or public platform was used.",
+    "Native Mac runs for this revision, hardware and platform acceptance, endurance, installation and upgrade remain pending."
+  ]
+}

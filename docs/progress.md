@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Protect inputs from the first frame (0.2.188 development preview)
+
+[Source 6b6b293](https://github.com/jihuisoftware/orange-streaming/commit/6b6b2937301bbdb4b699c20f66c168b4c518c2f1) · [Operator guide](opening-inputs.md) · [Measurements and hashes](evidence/windows-opening-inputs-0.2.188.json)
+
+- Local scene setups can start with window and display layers, cameras, microphone and system audio protected independently. The preflight audio plan reflects the locks. Scene files and saved mix levels remain unchanged.
+- The Windows studio test confirmed both cover and mute events at sample zero and the same recording after reattachment. The room check reported only the selected groups. Synthetic PCM checks covered all four lock combinations across three buses.
+- In the dedicated window test the first 71 frames at 25 fps and 87 frames at 30 fps were covered on each of two loopback streams and the clean MP4. No frame showed the window before release. Media audio continued through a 600 ms dissolve. Neither connection skipped frames or retried.
+- Windows x64 portable preview · `target/portable-0.2.188-opening/orange-streaming.exe`. Verified all 11 files and the embedded sample. A separate 720p25 trial recorded 10,069 ms at 25.02 fps. The original installer is unchanged.
+- Workspace tests passed 1,245 with 424 ignored. Five selected integration tests also passed separately. Formatting and strict Clippy passed on Windows and Clippy passed for the desktop, worker, programme and session crates on both Mac targets. Native Mac, real equipment, accounts, endurance, installation and upgrade checks remain open.
+
 ## 2026-12-31 · Independent screen and camera covers (0.2.188 development preview)
 
 [Source cd4d013](https://github.com/jihuisoftware/orange-streaming/commit/cd4d013dcb9f6e983abbadb8d58f4c5ff613cff2) · [Operator guide](capture-curtain.md) · [Measurements and hashes](evidence/windows-capture-cover-0.2.188.json)
