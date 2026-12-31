@@ -1,0 +1,352 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "system": "Windows x64, build 26300",
+  "version": "0.2.188",
+  "revision": "58faa8a9de8253da14895b69c3f7bac0ab2527cd",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-recording-backup",
+  "verified_portable_files": 11,
+  "sha256": {
+    "orange-avatar-worker.exe": "c2c02bc29267e695ad693651e4f12d58f8fd11131edf938def17c3e5ca1c38f7",
+    "orange-media-worker.exe": "8e691bc8d9dad6f01159587b6f105c93ea1b813dbecc2622474592bcbdcb6672",
+    "orange-streaming.exe": "e0bc1f7cd857ec32c04aaa3bd7e63dae552f146877cfe80bfd684b997278d6cb",
+    "orange-team-server.exe": "250622abdac1d9e203efb993c2f67d3b3fc2e32aa93baae22e6f286bfbefa0c2",
+    "portable.json": "8a635347af951d545619e8b9b35a07cd6ddb539bc324008eda86ec10e316755d",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1336,
+      "failed": 0,
+      "ignored": 462,
+      "threads": 2
+    },
+    "node_tests": 23,
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, capture, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "recording::storage_volume::automatic::storage_fault_moves_one_run_to_a_preapproved_folder",
+      "recording::storage_volume::failed_duration_patch_preserves_the_next_segment",
+      "recording::storage_volume::native_reserve_stops_only_the_recording",
+      "production::tests::publish::studio_arms_and_cancels_low_space_then_moves_while_detached",
+      "production::tests::publish::studio_recovers_a_recording_in_the_background_after_storage_fault",
+      "relay::recording::tests::windows_room_changes_directory_while_both_outputs_continue",
+      "relay::recording::tests::windows_room_plans_one_timed_recording_move",
+      "recording::mp4::manual_split::external_directory_change_waits_for_the_next_upstream_keyframe",
+      "recording::mp4::manual_split::timed_external_move_uses_an_upstream_keyframe",
+      "routing::instant::instant_replay_tracks_a_directory_change_without_resetting_the_buffer"
+    ]
+  },
+  "method": [
+    "Used a disposable Windows profile and recording directories on one volume. Tests used the verified portable worker, synthetic video, test tones and two local RTMP receivers. No platform account or physical capture device was used.",
+    "Armed a backup while the first MP4 was open. Applied a Windows byte-range lock to the duration patch of part two. Part three had already received a keyframe and audio when part two failed to close. The worker sealed the surviving part and waited for a new keyframe and audio in the approved folder. Part four remained in run one and the original recording countdown continued.",
+    "Compared decoded picture counts with the MP4 index on every complete part. The incomplete file was preserved byte for byte while its recovered copy was decoded. The native Windows player now checks that a DOS spelling resolves to the same canonical local file when opening a verbatim drive path.",
+    "The recording-only studio used the actual approval and cancellation controls. The desk detached before a separate lock caused a rollover failure, then reopened after the worker continued in the backup folder. Earlier time and space plans and Windows room moves were checked independently.",
+    "Simulated writer tests cover storage-full errors, a reserve crossing with previously queued pictures, stale aliases, missing audio, a missing free-space reading, loss of upstream, stopping before the next usable keyframe and protection of earlier rolling segments. Encoder, queue and container failures cannot invoke this plan.",
+    "An initial Windows playback check failed for the canonical file path. It passed after the reader fix. During a separate control for manual restart the reserve threshold was crossed before the intended pressure step while builds were active. All three storage tests passed together after compilation, with the original thresholds.",
+    "The external-input controls exercised both ordinary and timed moves at the next upstream keyframe. The immediate replay controls compared every video packet in four clips across successful planned moves. They did not inject disk faults into an upstream relay."
+  ],
+  "dual_output": {
+    "arch": "x86_64",
+    "backup_frames": 60,
+    "os": "windows",
+    "parts": 4,
+    "recovered_copy": true,
+    "redacted": true,
+    "retries": 0,
+    "run": 1,
+    "sealed": 3,
+    "tall": {
+      "abs_p95_ms": 0,
+      "audio": 535,
+      "change_ms": 0,
+      "duration_ms": 11414,
+      "frames": 285,
+      "pairs": 10
+    },
+    "timer_kept": true,
+    "trigger": "sync",
+    "version": "0.2.188",
+    "wide": {
+      "abs_p95_ms": 0,
+      "audio": 535,
+      "change_ms": 0,
+      "duration_ms": 11414,
+      "frames": 285,
+      "pairs": 10
+    }
+  },
+  "storage_controls": [
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "sync",
+      "free_before_mib": 505547,
+      "free_under_pressure_mib": 505547,
+      "os": "windows",
+      "parts": 4,
+      "reserve_mib": 32,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7411,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      },
+      "version": "0.2.188",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 863,
+        "change_ms": 0,
+        "duration_ms": 18411,
+        "frames": 460,
+        "pairs": 17
+      }
+    },
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "reserve",
+      "free_before_mib": 505547,
+      "free_under_pressure_mib": 505500,
+      "os": "windows",
+      "parts": 3,
+      "reserve_mib": 505539,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7405,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      },
+      "version": "0.2.188",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      }
+    }
+  ],
+  "detached": {
+    "audio_packets": 69,
+    "backup_frames": 37,
+    "cancelled_then_armed": true,
+    "detached": true,
+    "fault": "sync",
+    "one_run": true,
+    "redacted": true,
+    "resumed_part": 3
+  },
+  "planned": {
+    "complete": 3,
+    "detached": true,
+    "export_clean": true,
+    "first_part": 1,
+    "limit_mib": 1152,
+    "low_cancelled": true,
+    "observed_after_ms": 6580,
+    "one_run": true,
+    "switched_from": 2,
+    "time_armed_ms": 680
+  },
+  "windows_room": [
+    {
+      "connections_kept": true,
+      "parts": [
+        50,
+        23
+      ],
+      "pointer": true,
+      "single_run": true,
+      "stale_refused": true,
+      "streams": [
+        73,
+        73
+      ],
+      "version": "0.2.188"
+    },
+    {
+      "connections_kept": true,
+      "parts": [
+        175,
+        23
+      ],
+      "pointer": true,
+      "single_run": true,
+      "stale_refused": true,
+      "streams": [
+        198,
+        198
+      ],
+      "version": "0.2.188"
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.05,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52948075222",
+  "limits": [
+    "After a storage fault the file sequence can have a gap. A hung disk, an unavailable backup or the absence of a fresh upstream keyframe can prevent recovery.",
+    "The byte-range lock tests used separate local folders on one Windows volume. They do not demonstrate hardware removal or recovery between physical drives. Native Mac execution and platform and endurance trials remain open."
+  ],
+  "additional_checks": [
+    {
+      "check": "External move evidence",
+      "fps": 25,
+      "frames": [
+        75,
+        35
+      ],
+      "still_waiting_ms": 1680,
+      "version": "0.2.188"
+    },
+    {
+      "check": "Timed external evidence",
+      "fps": 25,
+      "frames": [
+        75,
+        35
+      ],
+      "still_waiting_ms": 1680,
+      "version": "0.2.188"
+    },
+    {
+      "check": "Replay move evidence",
+      "buffered_bytes": 173821,
+      "buffered_ms": 9800,
+      "canvas": "landscape",
+      "clips": [
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 48,
+          "bytes": 192370,
+          "duration_ms": 9840,
+          "frames": 246,
+          "number": 1,
+          "recording_bands": [
+            0.01595415299221474,
+            4096.083248853772,
+            0.15406010042644258
+          ],
+          "tail_us": -334
+        },
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 6,
+          "bytes": 30632,
+          "duration_ms": 1440,
+          "frames": 36,
+          "number": 2,
+          "recording_bands": [
+            0.06710333684110538,
+            4094.895829525233,
+            0.25251318835719855
+          ],
+          "tail_us": -667
+        }
+      ],
+      "container": "mp4",
+      "duplicate_refused": true,
+      "expired_segments": 7,
+      "fps": 25,
+      "new_run_disabled": true,
+      "paused_bytes": 0,
+      "same_connection": true,
+      "stale_refused": true,
+      "stream_audio_windows": 71,
+      "stream_bands": [
+        4094.6743806014847,
+        0.38058017812962713,
+        0.1830932220959674
+      ],
+      "stream_frames": 362
+    },
+    {
+      "check": "Replay move evidence",
+      "buffered_bytes": 124757,
+      "buffered_ms": 5966,
+      "canvas": "portrait",
+      "clips": [
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 29,
+          "bytes": 136370,
+          "duration_ms": 6018,
+          "frames": 180,
+          "number": 1,
+          "recording_bands": [
+            0.06700028214236517,
+            4094.8963051394085,
+            0.2530859780592305
+          ],
+          "tail_us": 17999
+        },
+        {
+          "all_video_hashes_match": true,
+          "audio_windows": 6,
+          "bytes": 35452,
+          "duration_ms": 1451,
+          "frames": 43,
+          "number": 2,
+          "recording_bands": [
+            0.018940085255702108,
+            4095.4676441284223,
+            0.3097220621187768
+          ],
+          "tail_us": 17333
+        }
+      ],
+      "container": "flv",
+      "duplicate_refused": true,
+      "expired_segments": 5,
+      "fps": 30,
+      "new_run_disabled": true,
+      "paused_bytes": 0,
+      "same_connection": true,
+      "stale_refused": true,
+      "stream_audio_windows": 51,
+      "stream_bands": [
+        4094.6743806014847,
+        0.38058017812962713,
+        0.1830932220959674
+      ],
+      "stream_frames": 314
+    }
+  ]
+}

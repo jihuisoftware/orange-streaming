@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Backup recording after a storage fault (0.2.188 development preview)
+
+[Source 58faa8a9](https://github.com/jihuisoftware/orange-streaming/commit/58faa8a9de8253da14895b69c3f7bac0ab2527cd) · [Operator guide](recording-relocation.md#arm-a-backup-directory) · [Measurements](evidence/windows-recording-backup-0.2.188.json)
+
+During a healthy recording the operator can approve a backup folder for one storage failure. The worker preserves the remaining original files and waits for a fresh keyframe and audio before reporting recovery. The gap remains visible in the session history. A drive that stops responding can exhaust the writer queue before returning an error.
+
+A Windows test locked the duration field of a temporary MP4. Both RTMP receivers kept their connections and decoded 285 frames each, with ten audio and video pairs per receiver and a P95 offset of 0 ms. The worker kept the recording timer and wrote 60 frames to the backup. All three sealed parts and a recovered copy of the damaged part played locally. A separate recording-only test continued while the desktop was closed. Both directories were on the same volume.
+
+The workspace passed 1,336 tests with 462 ignored. Ten additional Rust tests and 23 Node tests passed. Strict Clippy passed on Windows and both Apple targets. The local preview is at `target/portable-0.2.188-recording-backup`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52948075222) was queued when checked. Physical drive failure, native Mac recovery and live accounts remain open.
+
 ## 2026-12-31 · Returning scenes and mid-show subscriptions (0.2.188 development preview)
 
 [Source 89194d8a](https://github.com/jihuisoftware/orange-streaming/commit/89194d8a5e5ecbec3df77a66edb333a707affcd9) · [Playback rules](static-encoding.md#returning-to-a-scene) · [Measurements](evidence/windows-returning-scenes-0.2.188.json)
