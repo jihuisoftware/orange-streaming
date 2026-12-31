@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Windows 0.2.192 beta and offline node checks
+
+[Source 4066587d](https://github.com/jihuisoftware/orange-streaming/commit/4066587dd627f898ade14c8f2c917896cd6161b7) · [Beta guide](windows-beta.md) · [Deployment check](node-package.md) · [Measurements and hashes](evidence/windows-beta-0.2.192.json)
+
+The unsigned Windows x64 build produced a portable folder, desktop MSI and node ZIP. The verifier checked 11 portable files, nine node files and the final beta receipt. MSI inspection verified 11 payload hashes, the embedded guard and upgrade identity against 0.2.191. No installation was performed.
+
+The new offline command checks an extracted node before database setup. A copied earlier worker with a rewritten manifest passed the internal consistency check but failed `--match-local` against the trusted portable build. The check also refused a same-version schema 27 manifest. Team schema 28 upgrades from 25 and 27 passed on disposable databases. Back up and upgrade off air.
+
+The 720p25 programme ran at 25.05 fps with nine measured picture and sound pairs and no missing pairs. Both local receiver tests passed, including portrait reconnection. Three runs each passed media restart, timed microphone protection and audio continuity. The handoff trial recovered both local receivers in 1,537 ms from the request and within 3,850 ms with a simulated stalled target.
+
+Windows passed 1,442 workspace tests with 482 skipped in both runs, plus 44 Node tests. Both Apple targets passed cross-target lint. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53034866272), real installation, device, platform and endurance trials remain open.
+
+
 ## 2027-01-01 · Short recording encoder delays (0.2.192 development preview)
 
 [Source 55e649ba](https://github.com/jihuisoftware/orange-streaming/commit/55e649bad2b40e7a32a7986ce2bc99fa6308738a) · [Operator guide](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) · [Measurements](evidence/windows-file-encoder-0.2.192.json)
