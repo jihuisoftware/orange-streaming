@@ -33,8 +33,12 @@ pub(super) fn report(snapshot: &Value) {
             sum.checked_add(lane["timing"][field].as_u64()?)
         })
     };
+    let phases = peak
+        .and_then(|p| serde_json::from_value::<[u32; 3]>(p["phases_us"].clone()).ok())
+        .map(|[pixels, submit, wait]| format!(" vt {pixels} {submit} {wait}"))
+        .unwrap_or_default();
     eprintln!(
-        "Picture delivery {} {} {} {} {} {} {} {} {}",
+        "Picture delivery {} {} {} {} {} {} {} {} {}{phases}",
         metric(snapshot["recording"]["parts"].as_u64()),
         metric(max("skipped_frames")),
         metric(max("lagged_packets")),

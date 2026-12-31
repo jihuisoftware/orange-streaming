@@ -185,7 +185,7 @@ impl Variant {
             Encoder::Hardware(lane) => lane.begin(&self.rgba, sample, key),
             Encoder::Concurrent(lane) => {
                 if key {
-                    lane.request_keyframe();
+                    lane.request_join();
                 }
             }
         }

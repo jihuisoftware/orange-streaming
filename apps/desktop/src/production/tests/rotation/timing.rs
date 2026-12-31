@@ -229,13 +229,15 @@ fn scheduled_rounds(trial: Trial) {
             let (ra, na, ha, da) = timing(a);
             let (rb, nb, hb, db) = timing(b);
             let accelerated = ha.zip(hb).map_or(-1, |(l, r)| i32::from(l) + i32::from(r));
+            let reentries = |lane: &Value| lane["timing"]["reentries"].as_u64().unwrap_or(0);
             eprintln!(
-                "Receiver encoder work {} {} {} {} {}",
+                "Receiver encoder work {} {} {} {} {} {}",
                 rate.fps(),
                 ra + rb,
                 na + nb,
                 accelerated,
-                da.max(db)
+                da.max(db),
+                reentries(a) + reentries(b)
             );
         }
         assert_eq!(done["scene"]["version"], 4);
@@ -258,12 +260,21 @@ fn scheduled_rounds(trial: Trial) {
                 };
                 let skips = quality["skipped_frames"].as_i64().unwrap_or(-1);
                 let lag = quality["lagged_packets"].as_i64().unwrap_or(-1);
+                let peak = lanes
+                    .iter()
+                    .map(|lane| &lane["timing"]["peak"])
+                    .max_by_key(|p| p["encode_us"].as_u64());
+                let phases = peak
+                    .and_then(|p| serde_json::from_value::<[u32; 3]>(p["phases_us"].clone()).ok())
+                    .map(|[pixels, submit, wait]| format!(" vt {pixels} {submit} {wait}"))
+                    .unwrap_or_default();
                 eprintln!(
-                    "Receiver frame gap {} {i} {skips} {lag} {} {} {}",
+                    "Receiver frame gap {} {i} {skips} {lag} {} {} {}{phases}",
                     rate.fps(),
                     max("/skipped"),
                     max("/timing/late"),
-                    max("/timing/peak/encode_us")
+                    peak.and_then(|p| p["encode_us"].as_u64())
+                        .unwrap_or_default()
                 );
             }
             assert_eq!(quality["skipped_frames"], 0);

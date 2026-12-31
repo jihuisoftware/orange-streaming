@@ -20,6 +20,8 @@ struct Cost {
     encode_us: u64,
     reused: bool,
     hardware: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    phases_us: Option<[u32; 3]>,
 }
 impl Cost {
     fn elapsed(self) -> u64 {
@@ -33,6 +35,7 @@ impl Cost {
 pub(super) struct Timing {
     replies: u64,
     reused: u64,
+    reentries: u64,
     hardware: Option<bool>,
     late: u64,
     peak: Option<Cost>,
@@ -88,10 +91,17 @@ trait Codec {
     fn hardware_active(&self) -> Option<bool> {
         None
     }
+    fn phases_us(&self) -> Option<[u32; 3]> {
+        None
+    }
     fn header(&self) -> Result<Message>;
     fn compress(&mut self, pixels: &[u8], at: u64, key: bool) -> Result<Vec<Message>>;
 }
 impl Codec for VideoEncoder {
+    #[cfg(target_os = "macos")]
+    fn phases_us(&self) -> Option<[u32; 3]> {
+        VideoEncoder::phases_us(self)
+    }
     #[cfg(target_os = "macos")]
     fn hardware_active(&self) -> Option<bool> {
         self.accelerated()
@@ -158,6 +168,7 @@ fn run<C: Codec>(
                 encode_us: started.elapsed().as_micros() as u64,
                 reused: codec.reused(),
                 hardware: codec.hardware_active(),
+                phases_us: codec.phases_us(),
             };
             let failed = packets.is_err();
             if results
@@ -205,10 +216,11 @@ pub(super) struct Lane {
     next: u64,
     step: u64,
     refresh: bool,
+    join: bool,
     #[cfg(any(target_os = "macos", test))]
-    cycle: Option<Box<still::Cycle>>,
+    cache: still::Cache,
     #[cfg(any(target_os = "macos", test))]
-    local: Option<(Message, Cost)>,
+    local: Option<(Message, Cost, bool)>,
     pub(super) header: Message,
     pub(super) timing: Timing,
     #[cfg(all(test, windows))]
@@ -249,16 +261,22 @@ impl Lane {
             state: State::Idle,
             timing: Timing::default(),
             #[cfg(any(target_os = "macos", test))]
-            cycle: None,
+            cache: Default::default(),
             #[cfg(any(target_os = "macos", test))]
             local: None,
             next: 0,
             step,
             refresh: false,
+            join: false,
             header,
             #[cfg(all(test, windows))]
             fault: 0,
         })
+    }
+    /// A subscriber needs an IDR for the current picture. Unlike recovery,
+    /// a join does not invalidate a healthy decoder configuration.
+    pub(super) fn request_join(&mut self) {
+        self.join = true;
     }
     pub(super) fn request_keyframe(&mut self) {
         self.refresh = true;
@@ -298,28 +316,31 @@ impl Lane {
             return Err(Miss::Order);
         }
         let len = pixels.len();
-        let key = std::mem::take(&mut self.refresh) || at != self.next;
-        // No second thread or channel on an exact hit. The worker remains
-        // idle at the end of the original group. A later submission skips
-        // codec time and therefore has to produce a fresh IDR.
+        let refresh = std::mem::take(&mut self.refresh) || at != self.next;
+        let join = std::mem::take(&mut self.join);
+        // A local return leaves the codec idle. Its next live submission
+        // will skip codec time, requiring a new independently coded picture.
         #[cfg(any(target_os = "macos", test))]
-        if let Some(cycle) = &mut self.cycle {
+        if refresh {
+            self.cache = Default::default();
+        } else {
             let started = Instant::now();
-            if !key && let Some(packet) = cycle.repeat(pixels, at, self.step) {
+            if let Some((packet, restarted)) = self.cache.lookup(pixels, at, self.step, join) {
                 let cost = Cost {
                     sample_48k: at,
                     dispatch_us: 0,
                     encode_us: started.elapsed().as_micros() as u64,
                     reused: true,
                     hardware: self.timing.hardware,
+                    phases_us: None,
                 };
-                self.local = Some((packet, cost));
+                self.local = Some((packet, cost, restarted));
                 self.next = at + self.step;
                 self.state = State::Waiting(at, len);
                 return Ok(());
             }
-            self.cycle = None;
         }
+        let key = refresh || join;
         let request = Request {
             submitted: Instant::now(),
             at,
@@ -354,7 +375,8 @@ impl Lane {
             return Err(Miss::Order);
         }
         #[cfg(any(target_os = "macos", test))]
-        if let Some((packet, cost)) = self.local.take() {
+        if let Some((packet, cost, restarted)) = self.local.take() {
+            self.timing.reentries = self.timing.reentries.saturating_add(u64::from(restarted));
             self.state = State::Idle;
             self.timing.observe(cost, false);
             return Ok(vec![packet]);
@@ -373,7 +395,11 @@ impl Lane {
             }) if returned == at => {
                 #[cfg(any(target_os = "macos", test))]
                 {
-                    self.cycle = cycle;
+                    if let Ok(frames) = &packets {
+                        self.cache.encoded(frames, cycle);
+                    } else {
+                        self.cache = Default::default();
+                    }
                 }
                 self.timing.observe(cost, false);
                 *pixels = buffer;
@@ -386,6 +412,10 @@ impl Lane {
             other => {
                 // Replace the one buffer still in flight, only on the first
                 // missed tick. Later ticks just poll the old request.
+                #[cfg(any(target_os = "macos", test))]
+                {
+                    self.cache = Default::default();
+                }
                 pixels.resize(len, 0);
                 if matches!(other, Err(RecvTimeoutError::Timeout)) {
                     self.state = State::Late;

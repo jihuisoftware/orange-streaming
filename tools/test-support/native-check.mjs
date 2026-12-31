@@ -51,6 +51,14 @@ function location(line) {
     return { file, row: Number(row) };
 }
 
+// Only accept timings attached to the same peak. They cover a subset of
+// the encoding interval, which also includes packet and history handling.
+function phases(encode, fields) {
+    const [pixels, submit, wait] = fields.map(Number);
+    if (!(pixels + submit + wait <= encode)) return "";
+    return `, pixels ${pixels} us, submit ${submit} us, wait ${wait} us`;
+}
+
 function validStorage(r) {
     const count = n => Number.isSafeInteger(n) && n >= 0;
     if (![r.parts, r.complete_parts, r.reserve_mib, r.free_before_mib, r.free_under_pressure_mib].every(count) ||
@@ -151,14 +159,14 @@ export class NativeDiagnostics {
         // Plain integer counters only. Bind each measurement to its own
         // job and source so an unrelated diagnostic cannot inherit it.
         if (this.#job.endsWith("storage") || this.#job === "app") {
-            const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})(?: (\d{1,9}) (\d{1,9})| -1 -1)?$/);
+            const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})(?: (\d{1,9}) (\d{1,9})| -1 -1)?(?: vt (\d{1,9}) (\d{1,9}) (\d{1,9}))?$/);
             if (picture && !(+picture[2] > +picture[3])) {
                 this.#cycle = +picture[3] > 0 ? `reused ${picture[2]}/${picture[3]} pictures` : undefined;
                 const [parts, skips, lag, missed, late, dispatch, encode] = picture[1].split(" ");
                 const file = this.#job === "app" ? "apps/desktop/src/production/tests/deferred.rs"
                     : "apps/media-worker/tests/interop/storage_volume.rs";
                 this.#observations.set(file,
-                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us` + (this.#cycle ? `, ${this.#cycle}` : ""));
+                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us` + phases(+encode, picture.slice(4)) + (this.#cycle ? `, ${this.#cycle}` : ""));
             }
         }
         // Publish only bounded numeric observations from receiver fixtures.
@@ -170,12 +178,12 @@ export class NativeDiagnostics {
                 if (sealed <= parts) this.#observations.set("apps/desktop/src/production/tests/rotation.rs",
                     `recording parts ${sealed}/${parts} sealed, encoder events ${encoder}, recording faults ${faults}, skipped ${skipped}, lagged ${lagged}, lost events ${lost}`);
             }
-            const work = line.match(/(?:^| \.\.\. )Receiver encoder work (25|30) (\d{1,6}) (\d{1,6}) (-1|[012]) (\d{1,9})$/);
-            if (work && this.#encoderWork.length < 6 && +work[3] > 0 && +work[2] <= +work[3]) {
-                this.#encoderWork.push({fps:+work[1], reused:+work[2], replies:+work[3], hardware:+work[4], dispatch:+work[5]});
+            const work = line.match(/(?:^| \.\.\. )Receiver encoder work (25|30) (\d{1,6}) (\d{1,6}) (-1|[012]) (\d{1,9})(?: (\d{1,6}))?$/);
+            if (work && this.#encoderWork.length < 6 && +work[3] > 0 && +work[2] <= +work[3] && +(work[6] ?? 0) <= +work[2]) {
+                this.#encoderWork.push({fps:+work[1], reused:+work[2], replies:+work[3], hardware:+work[4], dispatch:+work[5], reentries:+(work[6] ?? 0)});
             }
             const audio = line.match(/(?:^| \.\.\. )Receiver audio boundary (25|30) (-?\d{1,7}) (-?\d{1,7})$/);
-            const gap = line.match(/(?:^| \.\.\. )Receiver frame gap (25|30) ([01]) (-1|\d{1,6}) (-1|\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,9})$/);
+            const gap = line.match(/(?:^| \.\.\. )Receiver frame gap (25|30) ([01]) (-1|\d{1,6}) (-1|\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,9})(?: vt (\d{1,9}) (\d{1,9}) (\d{1,9}))?$/);
             if (audio) this.#observations.set("finish.rs",
                 `AAC ${audio[1]} fps, start ${audio[2]}, end ${audio[3]} samples from target`);
             if (gap) {
@@ -184,7 +192,7 @@ export class NativeDiagnostics {
                     ? `, picture reuse ${last.reused}/${last.replies}, hardware lanes ${last.hardware}, peak dispatch component ${last.dispatch} us`
                     : "";
                 this.#observations.set("timing.rs",
-                    `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us` + detail);
+                    `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us` + phases(+gap[7], gap.slice(8)) + detail);
             }
         }
         const at = location(line);
@@ -235,7 +243,7 @@ export class NativeDiagnostics {
             if (this.#encoderWork.length === 6) {
                 const total = key => this.#encoderWork.reduce((sum, t) => sum + t[key], 0);
                 const hardware = this.#encoderWork.map(t => t.hardware).join("/");
-                notices.push(prefix + `Picture reuse ${total("reused")}/${total("replies")} frames, hardware lanes per trial ${hardware} (-1 unknown)`);
+                notices.push(prefix + `Picture reuse ${total("reused")}/${total("replies")} frames, hardware lanes per trial ${hardware} (-1 unknown), IDR returns ${total("reentries")}`);
             }
             return notices;
         }

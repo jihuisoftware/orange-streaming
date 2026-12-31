@@ -143,6 +143,7 @@ fn static_work_stays_per_lane_and_counts_only_timely_replies() {
             dispatch_us: 500,
             encode_us: 100,
             hardware: Some(true),
+            phases_us: None,
             reused: true,
         },
         true,
@@ -226,4 +227,98 @@ fn static_work_accepts_only_single_immediate_avc_pictures() {
     }
     assert!(Encoder::<Probe>::picture(std::slice::from_ref(&good), 0, true).is_none());
     assert!(Encoder::<Probe>::picture(&[good], 40, false).is_none());
+}
+
+#[test]
+fn static_work_one_stalled_lane_forgets_history_while_its_peer_keeps_replaying() {
+    use super::super::{Lane, Miss, State};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    struct Gated {
+        probe: Probe,
+        release: mpsc::Receiver<()>,
+    }
+    impl Codec for Gated {
+        fn header(&self) -> Result<Message> {
+            self.probe.header()
+        }
+        fn compress(&mut self, pixels: &[u8], at: u64, key: bool) -> Result<Vec<Message>> {
+            if pixels[0] == 77 {
+                self.release.recv_timeout(Duration::from_secs(5))?;
+            }
+            self.probe.compress(pixels, at, key)
+        }
+    }
+
+    let (release, resume) = mpsc::sync_channel(1);
+    let mut resume = Some(resume);
+    let step = 1920;
+    let profile = Profile {
+        rate: Rate::Fps25,
+        ..Default::default()
+    };
+    let mut left = Lane::start(step, move || {
+        let release = resume.take().ok_or("unexpected restart")?;
+        Ok(Encoder::new(
+            Gated {
+                probe: Probe::default(),
+                release,
+            },
+            &profile,
+        ))
+    })
+    .unwrap();
+    let mut right = Lane::start(step, || {
+        Ok(Encoder::new(
+            Probe::default(),
+            &Profile {
+                rate: Rate::Fps25,
+                ..Default::default()
+            },
+        ))
+    })
+    .unwrap();
+    let (mut a, mut b) = (vec![31; 128], vec![93; 128]);
+    let until = || Instant::now() + Duration::from_secs(3);
+    for t in 0..29 {
+        left.begin(t * step, &mut a).unwrap();
+        right.begin(t * step, &mut b).unwrap();
+        left.finish(t * step, &mut a, until()).unwrap();
+        right.finish(t * step, &mut b, until()).unwrap();
+    }
+    a[0] = 77;
+    left.begin(29 * step, &mut a).unwrap();
+    assert!(matches!(
+        left.finish(29 * step, &mut a, Instant::now()),
+        Err(Miss::Late)
+    ));
+    a.fill(31);
+    for t in 29..36 {
+        if t > 29 {
+            assert_eq!(left.begin(t * step, &mut a), Err(Miss::Late));
+        }
+        if t == 31 {
+            right.request_join();
+        }
+        right.begin(t * step, &mut b).unwrap();
+        assert!(right.local.is_some());
+        let frames = right.finish(t * step, &mut b, Instant::now()).unwrap();
+        assert!(matches!(&frames[0],Message::Video(_,v) if v[5]==93 && (v[0]==0x17)==(t==31)));
+    }
+    release.send(()).unwrap();
+    let limit = until();
+    while left.state == State::Late {
+        assert!(Instant::now() < limit);
+        left.reclaim();
+        std::thread::yield_now();
+    }
+    assert_eq!(left.timing.late, 1);
+    // Even at the next IDR boundary the old group cannot be revived.
+    left.begin(50 * step, &mut a).unwrap();
+    assert!(left.local.is_none());
+    let fresh = left.finish(50 * step, &mut a, until()).unwrap();
+    assert!(matches!(&fresh[0],Message::Video(_,p) if p[0]==0x17 && p[5]==31 && p[6]==27));
+    assert_eq!(right.timing.reentries, 1);
+    assert_eq!(right.timing.late, 0);
 }

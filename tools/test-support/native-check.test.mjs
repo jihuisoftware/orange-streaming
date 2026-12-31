@@ -82,6 +82,26 @@ test("receiver failure annotations attach only the matching numeric measurements
     assert.doesNotMatch(audio + video, /private|warning|%/);
 });
 
+test("VideoToolbox phases belong to one peak and cannot exceed its cost", () => {
+    const path = "apps/desktop/src/production/tests/rotation/timing.rs";
+    for (const [job, file, row] of [
+        ["receivers", path, "Receiver frame gap 25 0 1 0 2 1 70001"],
+        ["storage", source, "Picture delivery 1 1 0 2 1 90 70001 100 201"],
+        ["app", "apps/desktop/src/production/tests/deferred.rs", "Picture delivery 1 1 0 2 1 90 70001"],
+    ]) {
+        const diagnostic = suffix => {
+            const d = new NativeDiagnostics(job);
+            d.line(row + suffix);
+            d.line("thread 'hidden' panicked at " + file + ":20:1:");
+            return d.annotations(1)[0];
+        };
+        assert.match(diagnostic(" vt 1623 540 67000"), /pixels 1623 us, submit 540 us, wait 67000 us/);
+        for (const bad of ["", " vt 1100 900 69000", " vt 3 4 5%0A", " vt 4 5 secret", " vt -1 2 3"]) {
+            assert.doesNotMatch(diagnostic(bad), /pixels|secret|%/);
+        }
+    }
+});
+
 test("a long worker line cannot displace a later panic", () => {
     const d = new NativeDiagnostics("storage");
     const feed = lines(line => d.line(line));
@@ -184,7 +204,10 @@ test("publish bounded reuse counts only after all receiver trials pass", () => {
     const d = playlists();
     for (let i = 0; i < 5; i++) d.line("Receiver encoder work 30 17 300 -1 280");
     assert.equal(d.notices().length, 1);
-    d.line("Receiver encoder work 25 42 301 2 12");
+    d.line("Receiver encoder work 25 42 301 2 12 43");
+    assert.equal(d.notices().length,1);
+    d.line("Receiver encoder work 25 42 301 2 12 7");
+    assert.match(d.notices()[1], /IDR returns 7/);
     assert.match(d.notices()[1], /Picture reuse 127\/1801 frames, hardware lanes per trial -1\/-1\/-1\/-1\/-1\/2/);
 });
 

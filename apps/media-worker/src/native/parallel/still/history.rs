@@ -73,8 +73,12 @@ impl History {
         true
     }
 
-    /// Called only in sequence, starting at the next programme second.
-    /// A mismatch permanently retires this history.
+    pub(super) fn still(&self) -> bool {
+        self.updates.first().is_some_and(Vec::is_empty)
+    }
+
+    /// Use in sequence or restart at zero. The first update restores
+    /// every block that changed, even after an interrupted comparison.
     pub(super) fn matches(&mut self, index: usize, pixels: &[u8]) -> bool {
         let old = self.pixels.as_chunks_mut::<BLOCK>().0;
         for change in &self.updates[index] {

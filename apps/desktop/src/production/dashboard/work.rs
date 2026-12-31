@@ -34,13 +34,23 @@ fn encoder_cost(health: &Value, key: &str) -> Option<String> {
     } else {
         "最慢返回"
     };
-    Some(format!(
+    let mut detail = format!(
         "{label} · 节目 {:.2} 秒 · 共 {:.2} ms · 调度 {:.2} · 编码 {:.2} ms",
         sample as f64 / 48000.,
         total as f64 / 1000.,
         dispatch as f64 / 1000.,
         encode as f64 / 1000.
-    ))
+    );
+    if mark["reused"] != true
+        && let Ok(parts) = serde_json::from_value::<[u32; 3]>(mark["phases_us"].clone())
+        && parts.into_iter().map(u64::from).sum::<u64>() <= encode
+    {
+        let [pixels, submit, wait] = parts.map(|n| f64::from(n) / 1000.);
+        detail.push_str(&format!(
+            " · 像素准备 {pixels:.2} · 提交 {submit:.2} · 等待 {wait:.2} ms"
+        ));
+    }
+    Some(detail)
 }
 
 fn static_work(health: &Value) -> Option<String> {
@@ -57,9 +67,14 @@ fn static_work(health: &Value) -> Option<String> {
         None if reused > 0 => "编码方式未知",
         None => return None,
     };
-    Some(format!(
-        "{mode} · 重复画面复用 {reused} 帧 · 共完成 {replies} 帧"
-    ))
+    let mut detail = format!("{mode} · 重复画面复用 {reused} 帧 · 共完成 {replies} 帧");
+    if let Some(n) = timing["reentries"]
+        .as_u64()
+        .filter(|n| *n > 0 && *n <= reused)
+    {
+        detail.push_str(&format!(" · 从已有关键帧恢复 {n} 次"));
+    }
+    Some(detail)
 }
 
 fn breakdown(ui: &mut egui::Ui, programme: &Value) {
@@ -121,6 +136,14 @@ fn static_work_separates_runtime_acceleration_from_reuse() {
     );
     lane["timing"]["hardware"] = false.into();
     assert!(static_work(&lane).unwrap().contains("软件编码"));
+    lane["timing"]["reentries"] = 2.into();
+    assert!(
+        static_work(&lane)
+            .unwrap()
+            .contains("从已有关键帧恢复 2 次")
+    );
+    lane["timing"]["reentries"] = 26.into();
+    assert!(!static_work(&lane).unwrap().contains("从已有关键帧"));
     lane["timing"]["reused"] = 26.into();
     assert!(static_work(&lane).is_none());
 }
@@ -136,6 +159,14 @@ fn encoder_details_require_completed_measurements_and_skip_legacy_snapshots() {
         assert!(label.contains(expected));
     }
     assert!(encoder_cost(&lane, "last_late").is_none());
+    lane["timing"]["peak"]["phases_us"] = serde_json::json!([100, 1400, 49900]);
+    assert!(
+        encoder_cost(&lane, "peak")
+            .unwrap()
+            .contains("等待 49.90 ms")
+    );
+    lane["timing"]["peak"]["phases_us"] = serde_json::json!([100, 1400, 49901]);
+    assert!(!encoder_cost(&lane, "peak").unwrap().contains("像素准备"));
     lane["timing"]["late"] = 1.into();
     assert!(
         encoder_cost(&lane, "last_late")

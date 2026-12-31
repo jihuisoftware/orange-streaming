@@ -1,5 +1,7 @@
 //! Collect a bounded, independently decodable second on the codec thread.
-//! A completed cycle belongs to the programme lane until the first mismatch.
+//! The programme lane alone decides when to reuse a completed group.
+mod cache;
+pub(super) use cache::Cache;
 mod history;
 use super::{Codec, Message, Profile, Result};
 use bytes::Bytes;
@@ -15,6 +17,7 @@ const SECOND: u64 = crate::encode::RATE as u64;
 pub(super) struct Cycle {
     history: history::History,
     group: Vec<Bytes>,
+    limit: usize,
 }
 
 impl Cycle {
@@ -75,6 +78,13 @@ impl<C: Codec> Codec for Encoder<C> {
     fn header(&self) -> Result<Message> {
         self.codec.header()
     }
+    fn phases_us(&self) -> Option<[u32; 3]> {
+        if self.reused {
+            None
+        } else {
+            self.codec.phases_us()
+        }
+    }
     fn hardware_active(&self) -> Option<bool> {
         self.codec.hardware_active()
     }
@@ -83,6 +93,7 @@ impl<C: Codec> Codec for Encoder<C> {
             return None;
         }
         self.bytes = 0;
+        self.cycle.limit = self.max_bytes;
         Some(Box::new(std::mem::take(&mut self.cycle)))
     }
     fn reused(&self) -> bool {
@@ -111,9 +122,9 @@ impl<C: Codec> Codec for Encoder<C> {
         // During reuse the decoder followed the cached GOP and the native
         // codec did not advance. No prediction may cross back into live video.
         let resuming = std::mem::take(&mut self.reused);
-        let packets = self
-            .codec
-            .compress(pixels, at, key || discontinuity || resuming)?;
+        let packets =
+            self.codec
+                .compress(pixels, at, key || index == 0 || discontinuity || resuming)?;
         if (resuming || discontinuity) && Self::picture(&packets, ms, true).is_none() {
             return Err("missing IDR after video reuse or discontinuity".into());
         }

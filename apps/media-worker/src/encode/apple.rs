@@ -18,7 +18,7 @@ use orange_program::video::{Encoder, Profile};
 use std::{
     ptr::{self, NonNull},
     sync::mpsc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 mod audio;
 mod pixels;
@@ -102,6 +102,7 @@ impl Drop for Session {
 }
 pub struct VideoEncoder {
     accelerated: Option<bool>,
+    phases_us: Option<[u32; 3]>,
     session: Session,
     pool: Option<CFRetained<CVPixelBufferPool>>,
     width: usize,
@@ -247,6 +248,7 @@ impl VideoEncoder {
         };
         let mut encoder = Self {
             accelerated: None,
+            phases_us: None,
             // SAFETY: the prepared session outlives all frame submissions.
             // No compression properties change after preparation.
             pool: unsafe { session.0.pixel_buffer_pool() },
@@ -314,8 +316,15 @@ impl VideoEncoder {
             Ok(buffer)
         }
     }
-    fn encode(&self, rgba: &[u8], at: u64, key: bool) -> Result<AccessUnit> {
+    pub fn phases_us(&self) -> Option<[u32; 3]> {
+        self.phases_us
+    }
+
+    fn encode(&mut self, rgba: &[u8], at: u64, key: bool) -> Result<AccessUnit> {
+        self.phases_us = None;
+        let start = Instant::now();
         let buffer = self.pixel_buffer(rgba)?;
+        let prepared = Instant::now();
         let (tx, rx) = mpsc::sync_channel(1);
         let callback = RcBlock::new(
             move |status: i32, flags: VTEncodeInfoFlags, sample: *mut CMSampleBuffer| {
@@ -331,7 +340,7 @@ impl VideoEncoder {
                 let _ = tx.try_send(result);
             },
         );
-        unsafe {
+        let (submitted, result) = unsafe {
             let force = key.then(|| {
                 CFDictionary::from_slices(
                     &[kVTEncodeFrameOptionKey_ForceKeyFrame],
@@ -351,15 +360,25 @@ impl VideoEncoder {
                 ),
                 "提交 H.264 视频帧",
             )?;
-            // A synchronous callback has already copied the entire access
-            // unit. Avoid a redundant session-wide drain on that fast path.
-            if let Ok(result) = rx.try_recv() {
-                return result;
-            }
-            check(self.session.0.complete_frames(pts), "等待 H.264 视频帧")?;
-        }
-        rx.recv_timeout(Duration::from_secs(3))
-            .map_err(|_| "H.264 编码器未返回画面")?
+            let submitted = Instant::now();
+            // A synchronous callback is part of submission. A delayed one
+            // includes the drain and the wait for the owned access unit.
+            let result = if let Ok(result) = rx.try_recv() {
+                result
+            } else {
+                check(self.session.0.complete_frames(pts), "等待 H.264 视频帧")?;
+                rx.recv_timeout(Duration::from_secs(3))
+                    .map_err(|_| "H.264 编码器未返回画面")?
+            };
+            (submitted, result)
+        };
+        let micros = |d: Duration| d.as_micros().min(u128::from(u32::MAX)) as u32;
+        self.phases_us = Some([
+            micros(prepared.duration_since(start)),
+            micros(submitted.duration_since(prepared)),
+            micros(submitted.elapsed()),
+        ]);
+        result
     }
     #[cfg(test)]
     pub(super) fn has_source_pool(&self) -> bool {

@@ -39,11 +39,14 @@ fn peak_dispatch_and_encode_times_never_mix_different_frames() {
                 encode_us: encode,
                 reused: false,
                 hardware: None,
+                phases_us: Some([10, 20, encode as u32 - 30]),
             },
             late,
         );
     }
     let peak = timing.peak.unwrap();
+    assert_eq!(peak.phases_us, Some([10, 20, 2970]));
+    assert_eq!(timing.last_late.unwrap().phases_us, peak.phases_us);
     assert_eq!(
         (peak.sample_48k, peak.dispatch_us, peak.encode_us),
         (1600, 53000, 3000)

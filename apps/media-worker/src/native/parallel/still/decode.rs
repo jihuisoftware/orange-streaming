@@ -126,35 +126,133 @@ fn decode_rgb(avc: Vec<u8>, scale: &str) -> Vec<u8> {
     result.stdout
 }
 
+fn concurrent(rate: Rate) -> super::super::Lane {
+    let step = rate.samples() as u64;
+    super::super::Lane::start(step, move || {
+        let profile = Profile {
+            rate,
+            ..Default::default()
+        };
+        #[cfg(target_os = "macos")]
+        let codec = VideoEncoder::concurrent(1280, 720, &profile)?;
+        #[cfg(not(target_os = "macos"))]
+        let codec = VideoEncoder::new(1280, 720, &profile)?;
+        Ok(Encoder::new(codec, &profile))
+    })
+    .unwrap()
+}
+
+#[test]
+#[ignore = "native AVC, two returning slides, an independent subscriber and FFmpeg"]
+fn static_work_decodes_returning_slides_and_a_new_subscriber() {
+    use std::time::{Duration, Instant};
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let n = u64::from(rate.fps());
+        let step = rate.samples() as u64;
+        let mut lane = concurrent(rate);
+        let mut all = Vec::new();
+        let mut late = Vec::new();
+        append(lane.header.clone(), 0, &mut all);
+        append(lane.header.clone(), 0, &mut late);
+        let mut pixels = vec![0; 1280 * 720 * 4];
+        let cuts = [2 * n + 5, 4 * n + 5, 6 * n + 7, 7 * n + 4, 8 * n];
+        let join = 5 * n + 6;
+        let refresh = 8 * n + 8;
+        let end = 9 * n;
+        let red = |i: u64| cuts.partition_point(|&v| v <= i).is_multiple_of(2);
+        let mut hits = 0;
+        for i in 0..end {
+            let at = i * step;
+            pixels.as_chunks_mut::<4>().0.fill(if red(i) {
+                [210, 25, 30, 255]
+            } else {
+                [25, 30, 210, 255]
+            });
+            if i == join {
+                lane.request_join();
+            }
+            if i == refresh {
+                lane.request_keyframe();
+            }
+            lane.begin(at, &mut pixels).unwrap();
+            let hit = lane.local.is_some();
+            let expected = (n..cuts[0]).contains(&i) || (4 * n..refresh).contains(&i);
+            assert_eq!(hit, expected, "reuse on frame {i} at {rate:?}");
+            hits += u64::from(hit);
+            let until = Instant::now()
+                + if hit {
+                    Duration::ZERO
+                } else {
+                    Duration::from_secs(3)
+                };
+            let packets = lane.finish(at, &mut pixels, until).unwrap();
+            let [picture] = packets.as_slice() else {
+                panic!("frame count at {i}")
+            };
+            if i.is_multiple_of(n) || cuts.contains(&i) || i == join || i == refresh {
+                assert!(
+                    matches!(picture,Message::Video(_,b) if b[0]==0x17),
+                    "missing IDR {i}"
+                );
+            }
+            append(picture.clone(), (at / 48) as u32, &mut all);
+            if i >= join {
+                append(picture.clone(), (at / 48) as u32, &mut late);
+            }
+        }
+        assert_eq!(lane.timing.replies, end);
+        assert_eq!(lane.timing.reused, hits);
+        assert_eq!(lane.timing.reentries, 5);
+        assert_eq!(lane.timing.late, 0);
+        for (start, video) in [(0, all), (join, late)] {
+            let rgb = decode_rgb(video, "scale=16:16:flags=area");
+            let (frames, tail) = rgb.as_chunks::<768>();
+            assert!(tail.is_empty());
+            assert_eq!(frames.len() as u64, end - start);
+            for (j, frame) in frames.iter().enumerate() {
+                let i = start + j as u64;
+                assert!(
+                    frame.as_chunks::<3>().0.iter().all(|&[r, _, b]| if red(i) {
+                        r > 155 && b < 80
+                    } else {
+                        b > 155 && r < 80
+                    }),
+                    "wrong slide {i} at {rate:?}"
+                );
+            }
+        }
+        println!(
+            "Return AVC evidence {}",
+            serde_json::json!({
+                "fps":n,"frames":end,"late_subscriber_frames":end-join,"join":join,"refresh":refresh,
+                "cuts":cuts,"reused":hits,"reentries":lane.timing.reentries,"hardware":lane.timing.hardware
+            })
+        );
+    }
+}
+
 #[test]
 #[ignore = "native AVC, exact loop reuse and FFmpeg"]
 fn static_work_decodes_motion_with_a_midcycle_cut() {
-    use super::super::Lane;
     use orange_program::{canvas::Canvas, signal::TestPattern};
     use std::time::{Duration, Instant};
     for rate in [Rate::Fps25, Rate::Fps30] {
         let n = u64::from(rate.fps());
         let step = rate.samples() as u64;
-        let mut lane = Lane::start(step, move || {
-            let profile = Profile {
-                rate,
-                ..Default::default()
-            };
-            #[cfg(target_os = "macos")]
-            let codec = VideoEncoder::concurrent(1280, 720, &profile)?;
-            #[cfg(not(target_os = "macos"))]
-            let codec = VideoEncoder::new(1280, 720, &profile)?;
-            Ok(Encoder::new(codec, &profile))
-        })
-        .unwrap();
+        let mut lane = concurrent(rate);
         let mut avc = vec![];
         append(lane.header.clone(), 0, &mut avc);
         let mut pixels = vec![0; 1280 * 720 * 4];
         let cut = 3 * n + 7;
         let mut local = 0;
-        for i in 0..4 * n {
+        let restore = 4 * n;
+        let join = restore + 8;
+        for i in 0..6 * n {
             let at = i * step;
-            if i < cut {
+            if i == join {
+                lane.request_join();
+            }
+            if i < cut || i >= restore {
                 TestPattern::default().paint(Canvas::Landscape, at, &mut pixels);
             } else {
                 for pixel in pixels.as_chunks_mut::<4>().0 {
@@ -163,7 +261,8 @@ fn static_work_decodes_motion_with_a_midcycle_cut() {
             }
             lane.begin(at, &mut pixels).unwrap();
             let hit = lane.local.is_some();
-            assert_eq!(hit, (n..cut).contains(&i), "frame {i} at {rate:?}");
+            let reused = (n..cut).contains(&i) || (restore..join).contains(&i) || i >= 5 * n;
+            assert_eq!(hit, reused, "frame {i} at {rate:?}");
             local += u64::from(hit);
             // Hits must be ready even with no time left to wait.
             let until = Instant::now()
@@ -176,22 +275,23 @@ fn static_work_decodes_motion_with_a_midcycle_cut() {
             let [picture] = packet.as_slice() else {
                 panic!("packet count at {i}")
             };
-            if i == cut || i % n == 0 {
+            if i == cut || i == join || i % n == 0 {
                 assert!(matches!(picture,Message::Video(_,b) if b[0]==0x17));
             }
             append(picture.clone(), (at / 48) as u32, &mut avc);
         }
         assert_eq!(lane.timing.reused, local);
-        assert_eq!(lane.timing.replies, 4 * n);
+        assert_eq!(lane.timing.replies, 6 * n);
+        assert_eq!(lane.timing.reentries, 2);
         let rgb = decode_rgb(avc, "scale=320:180:flags=area");
         let (frames, tail) = rgb.as_chunks::<{ 320 * 180 * 3 }>();
         assert!(tail.is_empty());
-        assert_eq!(frames.len() as u64, 4 * n);
+        assert_eq!(frames.len() as u64, 6 * n);
         let mut max_error = 0;
         for (i, frame) in frames.iter().enumerate() {
             let i = i as u64;
             let pixels = frame.as_chunks::<3>().0;
-            if i >= cut {
+            if (cut..restore).contains(&i) {
                 assert!(
                     pixels.iter().all(|&[r, _, b]| r < 80 && b > 150),
                     "stale frame {i}"
@@ -221,7 +321,7 @@ fn static_work_decodes_motion_with_a_midcycle_cut() {
         }
         println!(
             "Loop AVC evidence {}",
-            serde_json::json!({"fps":n,"frames":4*n,"first_blue":cut,"reused":local,
+            serde_json::json!({"fps":n,"frames":6*n,"first_blue":cut,"reused":local,"restore":restore,"join":join,"reentries":lane.timing.reentries,
            "sweep_error_px_at_320":max_error,"hardware":lane.timing.hardware})
         );
     }
