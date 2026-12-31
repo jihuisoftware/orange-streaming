@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Live programme masks (0.2.188 development preview)
+
+[Source acc18ab4](https://github.com/jihuisoftware/orange-streaming/commit/acc18ab4abac2838e00c4e078a1c62812c69ffca) · [Operator guide](output-masks.md) · [Windows measurements](evidence/windows-output-masks-0.2.188.json)
+
+The independent studio and Windows room share controls for up to eight fixed black rectangles per canvas. Operators can cover both layouts in one operation and confirm each removal separately. The masks survive cuts and controller handoff, cover user graphics and clean recordings, and leave attribution and standby material visible.
+
+At 25 and 30 fps the Windows exercise decoded every frame on both RTMP receivers and the clean MP4. The landscape mask lasted 71 and 86 frames respectively, matching the 48 kHz receipts. The portrait mask remained for 100 and 122 frames. Both routes kept their connections with zero skips or retries. The local preview is at `target/portable-0.2.188-output-masks`.
+
+The workspace passed 1,306 tests with 451 ignored. Four additional packaged regressions passed. Strict Clippy passed on Windows and for both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52928650911) was pending when checked. Hardware, accounts, native Mac operation and release qualification remain open.
+
 ## 2026-12-31 · Independent capture holds (0.2.188 development preview)
 
 [Source bd96b5c7](https://github.com/jihuisoftware/orange-streaming/commit/bd96b5c72e52dd4036824eed9d53a748df42dc4f) · [Operator guide](capture-holds.md) · [Windows measurements](evidence/windows-capture-holds-0.2.188.json)
