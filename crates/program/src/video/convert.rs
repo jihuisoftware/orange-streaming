@@ -3,6 +3,8 @@
 
 #[cfg(target_arch = "x86_64")]
 mod avx2;
+#[cfg(all(target_os = "macos", target_arch = "aarch64", target_feature = "neon"))]
+mod neon;
 #[cfg(test)]
 mod tests;
 
@@ -61,6 +63,9 @@ pub fn nv12_pair(
         }
         return Ok(());
     }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64", target_feature = "neon"))]
+    neon::rows(top, bottom, above, below, chroma);
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64", target_feature = "neon")))]
     rows(top, bottom, above, below, chroma);
     Ok(())
 }

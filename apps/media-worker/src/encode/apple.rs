@@ -125,12 +125,13 @@ impl VideoEncoder {
         if profile.encoder.as_deref().is_some_and(|key| key != ID) {
             return Err("请重新选择本机视频编码器".into());
         }
-        // Prefer the shared AVX2 conversion on Intel. Select a format only
-        // after its pool, compression properties and first IDR all work.
+        // Keep the packed fallback until the exact 420v pool, compression
+        // properties and a real test IDR have all succeeded on this Mac.
         #[cfg(target_arch = "x86_64")]
-        if std::is_x86_feature_detected!("avx2")
-            && let Ok(encoder) = Self::open(w, h, profile, NV12)
-        {
+        let direct = std::is_x86_feature_detected!("avx2");
+        #[cfg(not(target_arch = "x86_64"))]
+        let direct = cfg!(all(target_arch = "aarch64", target_feature = "neon"));
+        if direct && let Ok(encoder) = Self::open(w, h, profile, NV12) {
             return Ok(encoder);
         }
         Self::open(w, h, profile, kCVPixelFormatType_32BGRA)

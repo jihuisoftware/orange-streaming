@@ -242,3 +242,22 @@ fn nv12_pair_invalid_layout_is_atomic() {
         assert_eq!((a, b, c), ([13; 4], [14; 4], [15; 4]));
     }
 }
+
+// Compare the exact vector block against the scalar formula on the target.
+// Sweep arbitrary alpha and nonuniform 2x2 cells, including rounding ties.
+#[cfg(all(target_os = "macos", target_arch = "aarch64", target_feature = "neon"))]
+#[test]
+fn neon_cells_match_reference_at_every_lane() {
+    let input = fixture(8, 8192);
+    let mut expected = [0; 24];
+    let mut actual = [0; 24];
+    for pair in input.as_chunks::<64>().0 {
+        reference(pair, 8, 2, &mut expected);
+        let (a, b) = pair.split_at(32);
+        let [above, below, uv] = actual.as_chunks_mut::<8>().0 else {
+            unreachable!()
+        };
+        neon::rows(a, b, above, below, uv);
+        assert_eq!(actual, expected);
+    }
+}
