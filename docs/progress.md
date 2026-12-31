@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Hidden audio and monitor verification (0.2.190 development preview)
+
+[Source b3382b28](https://github.com/jihuisoftware/orange-streaming/commit/b3382b28fafcf9cce8b421ac2d6c47cb43f373de) · [Operator guide](sound-desk.md#开播前核对声音去向) · [Measurements](evidence/windows-audio-review-0.2.190.json)
+
+Opening checks identify video audio left in a clean recording and presenter speech on a layout without a visible character. Each warning follows that output's actual send. Tests covered a clean overlay, a disabled recording send, a transparent portrait host, presenter routing and visual-only mode.
+
+The packaged Windows worker passed both native route cases. Preflight opened no publishing connections. The local recording and loopback receiver each decoded 105 pictures. The landscape recording was silent with nine flash changes. The portrait hid the clip and its audio peaked at 4,191. The dedicated monitor delivered 144,000 continuous samples in 75 blocks with a peak of 4,163. No playback device was opened.
+
+The [earlier Mac step](https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687/job/164043237054) omitted the Cargo test subcommand. The command rejected the target argument before running either case. A regression check now compares both platforms' commands and filters. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52989364309) was pending when checked. Actual Mac routing and device behaviour still require verification.
+
+Windows passed 1,384 workspace tests with 472 ignored. All 29 diagnostic tests passed. Strict Clippy passed on Windows and both Apple targets. The unsigned Windows preview is at `target/portable-0.2.190-audio-review`.
+
+
 ## 2026-12-31 · Window recovery and delayed pictures (0.2.190 development preview)
 
 [Source 6124b80e](https://github.com/jihuisoftware/orange-streaming/commit/6124b80e4ae2130015a1afdbc1b19b71c08e136a) · [Operator guide](native-capture.md#short-interruptions-and-delayed-layers) · [Measurements](evidence/windows-window-recovery-0.2.190.json)

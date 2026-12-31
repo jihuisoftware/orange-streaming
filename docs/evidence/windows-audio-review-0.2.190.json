@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.190",
+  "revision": "b3382b28fafcf9cce8b421ac2d6c47cb43f373de",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 build using locked dependencies and the packaging profile, isolated from local edits.",
+  "portable": "target/portable-0.2.190-audio-review",
+  "sha256": {
+    "orange-avatar-worker.exe": "bf86742e0d6138e691a8e2c945960418c515cdcb7f1d7fc9d5683731a724220a",
+    "orange-media-worker.exe": "d2ab816659a8597d02a04ab91c30d9da5182534116d1520b50cd9fe8c01f1788",
+    "orange-streaming.exe": "b5aa42ff7c41aab59e7cbf433496d8f660b211e137ee3b0c40060fba951ebd82",
+    "orange-team-server.exe": "65ef670d74a0b4f63d1ae86bda560ebe61e4dffdcaeb42263380fd7b527d1393",
+    "portable.json": "03808057c53f6293cc794a9d283f409798cf65d5785c75d4ca70f0b683fff164",
+    "studio.md": "b1c2b59e1d6edf4634754ff2e77f0b8ceda3d3ce01c17ef0ea0d9e8d90a7f476"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1384,
+      "failed": 0,
+      "ignored": 472,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 29,
+    "additional_packaged_tests": [
+      "preflight::audio_review_matches_decoded_stream_and_recording",
+      "preflight::estimates_network_and_storage_before_publishing"
+    ]
+  },
+  "routes": {
+    "arch": "x86_64",
+    "audio": {
+      "monitor": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "recording": {
+        "media": [],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "stream": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      }
+    },
+    "clean_overlay_warning": true,
+    "flash_changes": 9,
+    "hidden_video_warning": true,
+    "landscape_live": true,
+    "local_frames": 105,
+    "monitor": {
+      "audible_blocks": 3,
+      "blocks": 75,
+      "peak": 4163,
+      "rate": 48000,
+      "samples": 144000
+    },
+    "os": "windows",
+    "portrait_hidden": true,
+    "portrait_opening": null,
+    "portrait_reused": 0,
+    "preflight_connections": 0,
+    "recorded_peak": 0,
+    "remote_frames": 105,
+    "streamed_peak": 4191,
+    "version": "0.2.190"
+  },
+  "capacity": {
+    "destinations": 16,
+    "loopback": 1,
+    "minutes": 240,
+    "network_bytes": 70092000000,
+    "network_kbps": 38940,
+    "recording_bytes": 4672800000,
+    "total_kbps": 41536,
+    "version": "0.2.190"
+  },
+  "method": [
+    "Use the Windows route command from docs/sound-desk.md with the matching packaged worker and the same workspace. The tests use a generated clip and a local receiver without input or output devices.",
+    "Check both the ordinary rehearsal and the clean recording rehearsal before starting a receiver. Only the ordinary rehearsal is then recorded. Decode the local landscape and the received portrait files. Independently read 75 consecutive 1920-sample blocks from the session monitor. Count a block as audible if the absolute PCM peak exceeds 500.",
+    "The clean recording and hidden presenter checks test the opening plan, with presenter sends and visual-only mode varied in unit tests. The playback test uses a media layer. No speech model or live presenter is needed."
+  ],
+  "previous_workflow": {
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687/job/164043237054",
+    "exit": 1,
+    "problem": "The Mac routing step omitted the Cargo test subcommand. The old command rejected --target before starting a test. The workflow now passes the same test filters as Windows and specifies the native host."
+  },
+  "open": [
+    "Native execution of the updated Mac route step",
+    "Physical playback and capture, external services, audience checks, endurance and signed release acceptance"
+  ],
+  "native_workflow_at_check": {
+    "id": 52989364309,
+    "run_number": 248,
+    "head_sha": "b3382b28fafcf9cce8b421ac2d6c47cb43f373de",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52989364309"
+  }
+}
