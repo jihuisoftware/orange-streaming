@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Reviewed keyword replies (0.2.188 development preview)
+
+[Source 8c8bac39](https://github.com/jihuisoftware/orange-streaming/commit/8c8bac39856576e192af6c7b179aece041869c4c) · [Operator guide](keyword-replies.md) · [Windows measurements](evidence/windows-keyword-replies-0.2.188.json)
+
+Operators can approve a set of fixed responses for one scene, choose chat inputs and limit time, interval and submissions. Exact new messages select a reviewed body. The desk skips busy intervals and stops on a connection or scene change. A worker accepts automatic replies only in a free slot with an eligible source and no speech.
+
+The Windows workspace passed 1,295 tests with 449 ignored. Six additional packaged regressions passed. Both loopback receivers and the ordinary MP4 showed the expected cards, with withdrawal on deletion and feed loss. The Windows room exercise verified page review and explicit stop. The local preview is at `target/portable-0.2.188-keyword-replies`.
+
+Strict Clippy passed on Windows and for both Apple targets. The tests used synthetic chat. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52924001446) was pending when checked. Real accounts, physical equipment, native Mac operation and release qualification remain open.
+
 ## 2026-12-31 · Reviewed poll announcements (0.2.188 development preview)
 
 [Source 932d4f5f](https://github.com/jihuisoftware/orange-streaming/commit/932d4f5f6b146b1598b22e05a2873361dabc5ba6) · [Pet Street rehearsal](poll-followups.md) · [Windows measurements](evidence/windows-poll-followups-0.2.188.json)

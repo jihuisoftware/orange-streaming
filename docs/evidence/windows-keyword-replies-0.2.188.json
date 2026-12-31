@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "8c8bac39856576e192af6c7b179aece041869c4c",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-keyword-replies",
+  "sha256": {
+    "orange-avatar-worker.exe": "3344491edde23ea137fef4d101b9821fb4802ea9ba6bdbf6252c481659e205bc",
+    "orange-media-worker.exe": "04bc5606a192ec1fe4eba77843bd135b157cc57198c7d74c09e8f4c8d59043f9",
+    "orange-streaming.exe": "2d18d76604a99ad3d621ac581a4b32232a49530d092021d003199d731604ef6f",
+    "orange-team-server.exe": "846d9df7b57c587afcd97ae503b54d862ca7108338d0878ad898aa8ce7dc2719",
+    "portable.json": "ff7387bfb296df43f19b3d6ba4d9e8a82a6dfd0af442b5dbf9f3011cf942e182",
+    "studio.md": "157619f0f548e2159a010282759b93fece57121e4fcd3b23da9bced87d0b6923"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1295,
+      "failed": 0,
+      "ignored": 449,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "keyword_deletion_and_feed_loss_withdraw_only_approved_replies",
+      "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts",
+      "muting_a_viewer_retires_exactly_their_live_comment_card",
+      "on_screen_replies_follow_one_viewer_and_never_start_speech",
+      "room_keyword_replies_require_page_review_and_stop_on_request",
+      "room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it"
+    ]
+  },
+  "method": [
+    "Used an isolated copy of the committed source, local desktop tests, the packaged worker and FFmpeg. Two synthetic chat feeds delivered test rows into the ordinary moderation inbox. No platform credentials or external viewers participated.",
+    "The first keyword produced an upper moving reply. The second produced a lower still reply on a different destination. Both used fixed reviewed copy. Records in marks_48k give first appearance, observed removal, second appearance and observed removal after feed loss. The test rejected a manual payload flagged as automatic, an attempted replacement of a visible card and a speech request.",
+    "The outputs are ordinary MP4, landscape RTMP and portrait RTMP. FFmpeg decoded each at 25 fps. Visible pairs count light text and accent pixels in the expected region. The opposite region and three samples outside display intervals had to be clear. The test also required continuous video connections, no skipped frames, no lost journal events, no spoken answers and a redacted export.",
+    "The Windows room exercise clicked the embedded Pet Street example, saved the deck, selected two keywords and attempted activation before reviewing the second page. It then visited that page, approved, simulated a trigger and stopped the automatic reply. Counts cover before, during and after display.",
+    "Other regressions covered manual visual replies, local viewer mutes, recording-only practice and an independently approved poll announcement. State tests checked identity and time limits, held or old rows, no deferred publication, duplicate selectors, stale approvals, controller loss and scene changes."
+  ],
+  "studio": {
+    "deletion_withdrawn": true,
+    "events": 4,
+    "feed_loss_stopped": true,
+    "marks_48k": [
+      117120,
+      336000,
+      426240,
+      506880
+    ],
+    "occupied_rejected": true,
+    "outputs": [
+      {
+        "clear": 3,
+        "frames": 304,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            294,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 304,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            294,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 304,
+        "portrait": true,
+        "visible": [
+          [
+            245,
+            451
+          ],
+          [
+            312,
+            75
+          ]
+        ]
+      }
+    ],
+    "preexisting_ignored": true,
+    "redacted": true,
+    "retries": 0,
+    "skipped": 0,
+    "speech_rejected": true
+  },
+  "room": {
+    "destinations": 0,
+    "explicit_stop": true,
+    "frames": 192,
+    "hidden_by_48k": 318720,
+    "pages": 2,
+    "redacted": true,
+    "start_48k": 96000,
+    "upper_pixels": [
+      [
+        0,
+        0
+      ],
+      [
+        307,
+        411
+      ],
+      [
+        0,
+        0
+      ]
+    ]
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52924001446",
+  "limits": [
+    "Isolated Windows tests used simulated or local comments and loopback receivers. No Pet Street app, real platform, physical device or Mac runtime was exercised. Endurance and release acceptance remain open."
+  ]
+}
