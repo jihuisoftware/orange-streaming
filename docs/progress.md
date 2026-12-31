@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Capacity during live handoffs (0.2.192 development preview)
+
+[Source 75db4111](https://github.com/jihuisoftware/orange-streaming/commit/75db411166b94025b7cb56e5dfa76c1d57f1a628) · [Operator guide](node-transfers.md#capacity-during-a-handoff) · [Upgrade](team-upgrades.md) · [Measurements](evidence/windows-transfer-capacity-0.2.192.json)
+
+Team schema 28 holds the target slot as the sending supervisor stops. The receiver has up to three seconds after release to claim the show using that slot and the team's existing seat. The first 0.2.192 preview and the 0.2.191 beta used schema 27. Back up and upgrade off air. The local studio requires no database change.
+
+Two teams competed for one slot in a disposable database. One move was accepted. The overlapping request aborted and a retry could not use the committed hold. Separate upgrade trials from schemas 25 and 27 passed, including rollback on a failed final migration from the older baseline.
+
+Two local supervisors and two receivers exercised the packaged service. Both receivers decoded video 1,531 ms after the move request. With a simulated stalled target, fallback took 3,801 and 3,802 ms from the request. These are local observations. Physical node and platform tests remain open.
+
+Windows passed 1,430 tests and skipped 480 in the standard run. The database and handoff tests ran separately. Both Apple targets passed cross-target lint. The [earlier macOS 26 job](https://github.com/jihuisoftware/orange-streaming/actions/runs/53020529043/job/164176581935) failed two timed microphone checks. Native verification remains open.
+
+
 ## 2027-01-01 · Whole-show node planning (0.2.192 development preview)
 
 [Source 991bbe69](https://github.com/jihuisoftware/orange-streaming/commit/991bbe69c18505ef830748ec8fdd7ec8e64e4210) · [Operator guide](node-maintenance.md#keep-one-node-throughout-a-show) · [Measurements](evidence/windows-node-coverage-0.2.192.json)

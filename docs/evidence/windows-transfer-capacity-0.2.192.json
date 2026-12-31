@@ -1,0 +1,247 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "75db411166b94025b7cb56e5dfa76c1d57f1a628",
+  "version": "0.2.192",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.192-transfer-capacity",
+  "sha256": {
+    "orange-avatar-worker.exe": "db23c6d87f21f35ef51681a0ea6d3e336e17f0493e02b30f65c429c149c54b67",
+    "orange-media-worker.exe": "e3a75b71c822fd37c516d4ebe17093f0e1dd77ff02d97d8475e911ab13609eec",
+    "orange-streaming.exe": "19afead22f0cab851d0e612c7ef3fdc3470741cfee89e0e479684eb2368c352d",
+    "orange-team-server.exe": "91b5a406619a0cfc897bd009e7900cf6529794724f4e227ec60c15b8037af2ce",
+    "portable.json": "331735f046049bb82c9f01dd19f60a0c97d5c686ff9bafb38c60006ca7c62295",
+    "studio.md": "2c3cabdf3aefcbffc2ae4d6e6820127f582d26d03bc2cfaf59c383dd7c601010",
+    "team-service.md": "2e8737d7f2a31656ed0f63774bb08107ec9e3127f4e87caa88c8695778be68cc"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 28,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1430,
+      "failed": 0,
+      "ignored": 480,
+      "threads": "default"
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, team server, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "local_workspace_with_pet_street_checked": true,
+    "additional_tests": [
+      "postgres_database_preflight_and_controlled_upgrade",
+      "postgres_capacity_upgrade_from_schema_27",
+      "postgres_node_maintenance_impact_is_scoped_and_read_only",
+      "native_operator_inspects_node_impact_without_changing_policy",
+      "native_operator_compares_maintenance_windows"
+    ]
+  },
+  "method": [
+    "Disposable PostgreSQL clusters on Windows. Service binary matched the verified portable package. Previous schema 25 and 27 builds were 0.2.178 and 0.2.191 respectively.",
+    "Two teams booked shows and requested moves over HTTP. The fixture injected worker state, exercised the actual release trigger with overlapping PostgreSQL transactions and inspected slot checks for competing candidates.",
+    "Separate loopback exercise with two local supervisors, one slot per live node, two FFmpeg receivers and a simulated stalled target. Times to decoded output start with the request and do not measure a platform viewer's interruption."
+  ],
+  "hold": {
+    "busy_aborted": true,
+    "committed_hold_blocks_retry": true,
+    "concurrent_winners": 1,
+    "exact_receiver": true,
+    "freed_on": [
+      "abort",
+      "scheduled_end",
+      "expired_grant",
+      "changed_generation",
+      "expired_priority"
+    ],
+    "preflight_hidden": true,
+    "slots": 1,
+    "team_limit": true,
+    "teams": 2,
+    "unlimited_preserved": true
+  },
+  "handoff": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      58,
+      58
+    ],
+    "fallback_release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3798,
+        "heard_sound": false,
+        "video_report_ms": 3592
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3880,
+        "heard_sound": false,
+        "video_report_ms": 3592
+      }
+    ],
+    "fallback_release_to_send_ms": 3587,
+    "fallback_request_to_decoded_ms": [
+      3801,
+      3802
+    ],
+    "first_confirmation_preserved": true,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "loopback_platform_recognition_rejected": true,
+    "maintenance_checked": true,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "ordinary_observation_excluded": true,
+    "original_frames": [
+      59,
+      59
+    ],
+    "outputs": 2,
+    "pending_impact": true,
+    "protected_frames": [
+      58,
+      58
+    ],
+    "release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 988,
+        "heard_sound": false,
+        "video_report_ms": 759
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 1094,
+        "heard_sound": false,
+        "video_report_ms": 759
+      }
+    ],
+    "release_to_sending_ms": 748,
+    "request_to_decoded_ms": [
+      1531,
+      1531
+    ],
+    "request_to_sending_ms": 1786,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stale_recognition_rejected": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.192"
+  },
+  "upgrade_27": {
+    "applied": {
+      "applied": 1,
+      "from": 27,
+      "installed_schema": 28,
+      "version": "0.2.192"
+    },
+    "current": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 0
+      },
+      "installed_schema": 28,
+      "pending_migrations": 0,
+      "required_schema": 28,
+      "status": "current",
+      "version": "0.2.192"
+    },
+    "initial": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 0
+      },
+      "installed_schema": 27,
+      "pending_migrations": 1,
+      "required_schema": 28,
+      "status": "upgrade_required",
+      "version": "0.2.192"
+    }
+  },
+  "upgrade_25": {
+    "ambiguous_check_refused": true,
+    "applied": {
+      "applied": 3,
+      "from": 25,
+      "installed_schema": 28,
+      "version": "0.2.192"
+    },
+    "blocked_activity": [
+      "active",
+      "due",
+      "recent_worker"
+    ],
+    "concurrent_winners": 1,
+    "current": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 28,
+      "pending_migrations": 0,
+      "required_schema": 28,
+      "status": "current",
+      "version": "0.2.192"
+    },
+    "ddl_rollback": true,
+    "empty_audio_target_rejected": true,
+    "initial": {
+      "activity": {
+        "active_shows": 1,
+        "due_now": 1,
+        "recent_workers": 1,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 25,
+      "pending_migrations": 3,
+      "required_schema": 28,
+      "status": "upgrade_required",
+      "version": "0.2.192"
+    },
+    "invalid_commands": 9,
+    "preserved_schedules": 4,
+    "prior_alert_preserved": true,
+    "read_only": true,
+    "refused": [
+      "unrecognized",
+      "wrong_baseline",
+      "newer",
+      "gap",
+      "missing_column",
+      "disabled_capacity_guard"
+    ],
+    "strict_start": true
+  },
+  "open": [
+    "The earlier macOS 26 job on b64d90a6 failed packaged timed microphone protection and the stalled reader relock check. Apple cross-target lint does not verify native runtime behavior.",
+    "Independent physical hosts, actual device and account tests, sustained output, signed installers and cross-platform migration remain open."
+  ],
+  "native_workflow_at_check": {
+    "id": 53028457713,
+    "run_number": 263,
+    "head_sha": "75db411166b94025b7cb56e5dfa76c1d57f1a628",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53028457713"
+  }
+}
