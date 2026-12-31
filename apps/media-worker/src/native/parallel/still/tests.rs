@@ -106,6 +106,114 @@ fn static_work_invalidates_refresh_gap_partial_and_oversized_groups() {
 }
 
 #[test]
+fn static_work_verified_midpoint_preserves_every_phase_across_joins() {
+    use super::super::Lane;
+    use std::time::{Duration, Instant};
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let n = u64::from(rate.fps());
+        let step = rate.samples() as u64;
+        let mut lane = Lane::start(step, move || {
+            Ok(Encoder::new(
+                Probe::default(),
+                &Profile {
+                    rate,
+                    ..Default::default()
+                },
+            ))
+        })
+        .unwrap();
+        let mut pixels = vec![0; 128 * 100];
+        for i in 0..n {
+            pixels[0] = i as u8;
+            lane.submit(i * step, &mut pixels, i == n / 2).unwrap();
+            lane.finish(
+                i * step,
+                &mut pixels,
+                Instant::now() + Duration::from_secs(2),
+            )
+            .unwrap();
+        }
+        assert_eq!(lane.cache.join_frame(), Some((n / 2) as usize));
+        // Every possible join must leave the existing prediction chain
+        // intact. No native work can complete inside this zero wait.
+        let mut keys = Vec::new();
+        for i in n..3 * n {
+            pixels[0] = (i % n) as u8;
+            lane.request_join();
+            lane.begin(i * step, &mut pixels).unwrap();
+            assert!(lane.local.is_some());
+            let packets = lane.finish(i * step, &mut pixels, Instant::now()).unwrap();
+            let [Message::Video(t, p)] = &packets[..] else {
+                panic!("missing picture")
+            };
+            assert_eq!(*t, (i * step / 48) as u32);
+            assert_eq!(p[5], (i % n) as u8);
+            if p[0] == 0x17 {
+                keys.push(i);
+            }
+        }
+        assert_eq!(keys, [n, n + n / 2, 2 * n, 2 * n + n / 2]);
+        for join in n..2 * n {
+            let first = *keys.iter().find(|&&i| i >= join).unwrap();
+            assert!((first - join) * step < SECOND / 2);
+        }
+        assert_eq!(lane.timing.deferred_joins, 2 * n - 4);
+        assert_eq!(lane.timing.reused, 2 * n);
+        assert_eq!(lane.timing.late, 0);
+        // Even on a pending join a one-byte change has to leave the cycle.
+        pixels[0] = 0;
+        lane.begin(3 * n * step, &mut pixels).unwrap();
+        lane.finish(3 * n * step, &mut pixels, Instant::now())
+            .unwrap();
+        pixels[0] = 1;
+        *pixels.last_mut().unwrap() = 1;
+        lane.request_join();
+        let at = (3 * n + 1) * step;
+        lane.begin(at, &mut pixels).unwrap();
+        assert!(lane.local.is_none());
+        let fresh = lane
+            .finish(at, &mut pixels, Instant::now() + Duration::from_secs(2))
+            .unwrap();
+        assert!(matches!(&fresh[0],Message::Video(_,p) if p[0]==0x17 && p[6]==n as u8+1));
+    }
+}
+
+#[test]
+fn static_work_midpoint_needs_motion_a_real_idr_and_the_same_byte_budget() {
+    let profile = Profile {
+        rate: Rate::Fps25,
+        bitrate_kbps: 500,
+        ..Default::default()
+    };
+    for (motion, missing, oversized) in [
+        (false, false, false),
+        (true, true, false),
+        (true, false, true),
+    ] {
+        let mut encoder = Encoder::new(Probe::default(), &profile);
+        let mut pixels = [0; 128 * 100];
+        for i in 0..25 {
+            if motion {
+                pixels[0] = i as u8;
+            }
+            if i == 12 {
+                encoder.prepare_midpoint();
+            }
+            encoder.codec.bad_key = missing && i == 12;
+            encoder.codec.oversized = oversized && i == 12;
+            packet(&mut encoder, &pixels, i, false);
+        }
+        assert_eq!(encoder.codec.calls[12].1, motion);
+        let saved = encoder.take_cycle();
+        if missing || oversized {
+            assert!(saved.is_none());
+        } else {
+            assert!(!saved.unwrap().midpoint);
+        }
+    }
+}
+
+#[test]
 fn static_work_stays_per_lane_and_counts_only_timely_replies() {
     use super::super::{Cost, Lane, Timing};
     use std::time::{Duration, Instant};

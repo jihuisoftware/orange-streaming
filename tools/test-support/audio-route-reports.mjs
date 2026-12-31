@@ -74,7 +74,9 @@ export class RouteReports {
     }
 
     encoder(measurement) {
-        if (this.#stage === "route source") this.#encoder = measurement;
+        // The second source snapshot arrives after monitoring. Retain its
+        // full interval counters rather than the initial two-picture sample.
+        if (this.#stage === "route source" || this.#stage === "route monitor") this.#encoder = measurement;
     }
 
     get observation() {

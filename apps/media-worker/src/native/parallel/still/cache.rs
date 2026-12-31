@@ -19,6 +19,11 @@ impl Cache {
         self.playing.is_some()
     }
 
+    pub(in crate::native::parallel) fn join_frame(&self) -> Option<usize> {
+        let cycle = self.playing.as_ref()?;
+        cycle.midpoint.then_some(cycle.group.len() / 2)
+    }
+
     pub(in crate::native::parallel) fn encoded(
         &mut self,
         packets: &[Message],
@@ -88,6 +93,13 @@ impl Cache {
         let mut restarted = false;
         let mut index = frame - self.offset;
         let continued = active.as_mut().is_some_and(|cycle| {
+            // A prepared moving sequence has two independently coded starts.
+            // Continue feeding the current subscribers in order. A new one
+            // ignores deltas until the next IDR (at most 12 or 14 ticks).
+            // Never rotate a moving sequence or serve a mismatched phase.
+            if cycle.midpoint {
+                return cycle.history.matches(index, pixels);
+            }
             if frame != 0 && (join || (cycle.split != 0 && index == cycle.split)) {
                 let Some(first) = self.start(cycle, pixels, frame) else {
                     return false;

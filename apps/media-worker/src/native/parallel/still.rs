@@ -20,6 +20,8 @@ pub(super) struct Cycle {
     // A still first seen after a cut can span the next second boundary.
     // The two independent chains begin at this phase and at frame zero.
     split: usize,
+    // Two verified entry points in an unrotated moving opening.
+    midpoint: bool,
     limit: usize,
 }
 
@@ -78,6 +80,13 @@ impl<C> Encoder<C> {
 }
 
 impl<C: Codec> Codec for Encoder<C> {
+    fn prepare_midpoint(&mut self) {
+        // Only a real, ordered first half with changing pixels needs a
+        // second IDR. A completely hidden pattern keeps normal still joins.
+        self.cycle.midpoint = self.cycle.split == 0
+            && self.cycle.group.len() == (SECOND / self.step / 2) as usize
+            && !self.cycle.history.still();
+    }
     fn header(&self) -> Result<Message> {
         self.codec.header()
     }
@@ -125,14 +134,17 @@ impl<C: Codec> Codec for Encoder<C> {
 
         // During reuse the decoder followed the cached GOP and the native
         // codec did not advance. No prediction may cross back into live video.
+        let frames = (SECOND / self.step) as usize;
+        let midpoint = self.cycle.midpoint && index == frames / 2;
         let resuming = std::mem::take(&mut self.reused);
-        let packets =
-            self.codec
-                .compress(pixels, at, key || index == 0 || discontinuity || resuming)?;
+        let packets = self.codec.compress(
+            pixels,
+            at,
+            key || index == 0 || midpoint || discontinuity || resuming,
+        )?;
         if (resuming || discontinuity) && Self::picture(&packets, ms, true).is_none() {
             return Err("missing IDR after video reuse or discontinuity".into());
         }
-        let frames = (SECOND / self.step) as usize;
         if after_reuse && index >= 2 && index + 1 < frames {
             self.cycle.split = index;
         }
@@ -146,7 +158,8 @@ impl<C: Codec> Codec for Encoder<C> {
         }
         let split = self.cycle.split;
         if index == (split + self.cycle.group.len()) % frames && !pixels.is_empty() {
-            if let Some(data) = Self::picture(&packets, ms, index == 0 || index == split)
+            if let Some(data) =
+                Self::picture(&packets, ms, index == 0 || index == split || midpoint)
                 && data.len() <= self.max_bytes.saturating_sub(self.bytes)
                 && self.cycle.history.record(pixels)
             {

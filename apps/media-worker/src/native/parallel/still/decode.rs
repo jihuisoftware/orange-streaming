@@ -1,5 +1,6 @@
 //! Decode actual native AVC packets after reuse, refresh and a mid-GOP cut.
 use super::*;
+mod joins;
 mod layouts;
 mod opening;
 use crate::encode::VideoEncoder;

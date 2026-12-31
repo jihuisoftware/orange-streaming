@@ -41,6 +41,8 @@ pub(super) struct Timing {
     replies: u64,
     reused: u64,
     reentries: u64,
+    #[cfg(any(target_os = "macos", test))]
+    deferred_joins: u64,
     hardware: Option<bool>,
     late: u64,
     peak: Option<Cost>,
@@ -69,6 +71,8 @@ impl Timing {
 struct Request {
     #[cfg(any(target_os = "macos", test))]
     shifted: bool,
+    #[cfg(any(target_os = "macos", test))]
+    midpoint: bool,
     submitted: Instant,
     at: u64,
     pixels: Vec<u8>,
@@ -88,6 +92,8 @@ enum Reply {
     Reopened(Message),
 }
 trait Codec {
+    #[cfg(any(target_os = "macos", test))]
+    fn prepare_midpoint(&mut self) {}
     #[cfg(any(target_os = "macos", test))]
     fn take_cycle(&mut self) -> Option<Box<still::Cycle>> {
         None
@@ -130,6 +136,10 @@ fn encode(codec: &mut impl Codec, request: &Request) -> Result<Vec<Message>> {
     #[cfg(any(target_os = "macos", test))]
     if request.shifted {
         return warm::encode(codec, request);
+    }
+    #[cfg(any(target_os = "macos", test))]
+    if request.midpoint {
+        codec.prepare_midpoint();
     }
     codec.compress(&request.pixels, request.at, request.key)
 }
@@ -326,6 +336,20 @@ impl Lane {
         }
     }
     pub(super) fn begin(&mut self, at: u64, pixels: &mut Vec<u8>) -> std::result::Result<(), Miss> {
+        self.submit(
+            at,
+            pixels,
+            #[cfg(any(target_os = "macos", test))]
+            false,
+        )
+    }
+
+    fn submit(
+        &mut self,
+        at: u64,
+        pixels: &mut Vec<u8>,
+        #[cfg(any(target_os = "macos", test))] midpoint: bool,
+    ) -> std::result::Result<(), Miss> {
         self.reclaim();
         match self.state {
             State::Idle => {}
@@ -358,6 +382,9 @@ impl Lane {
                     hardware: self.timing.hardware,
                     phases_us: None,
                 };
+                if join && matches!(&packet,Message::Video(_,data) if data.first()==Some(&0x27)) {
+                    self.timing.deferred_joins = self.timing.deferred_joins.saturating_add(1);
+                }
                 self.local = Some((packet, cost, restarted));
                 self.next = at + self.step;
                 self.state = State::Waiting(at, len);
@@ -368,6 +395,8 @@ impl Lane {
         let request = Request {
             #[cfg(any(target_os = "macos", test))]
             shifted: self.timing.opening.is_some(),
+            #[cfg(any(target_os = "macos", test))]
+            midpoint,
             submitted: Instant::now(),
             at,
             pixels: std::mem::take(pixels),

@@ -85,6 +85,16 @@ fn static_work(health: &Value) -> Option<String> {
         {
             detail.push_str(&format!(" · 开场合成 {renders} 次"));
         }
+        if ready && matches!(frames, 25 | 30) && opening["join_frame"].as_u64() == Some(frames / 2)
+        {
+            detail.push_str(" · 每秒两个接入点");
+            if let Some(n) = timing["deferred_joins"]
+                .as_u64()
+                .filter(|n| *n > 0 && *n <= reused)
+            {
+                detail.push_str(&format!(" · 等待下一关键帧 {n} 次"));
+            }
+        }
     }
     if let Some(n) = timing["reentries"]
         .as_u64()
@@ -165,7 +175,17 @@ fn static_work_separates_runtime_acceleration_from_reuse() {
     assert!(static_work(&lane).unwrap().contains("开场合成 1 次"));
     lane["timing"]["opening"]["renders"] = 26.into();
     assert!(!static_work(&lane).unwrap().contains("开场合成"));
+    lane["timing"]["opening"]["join_frame"] = 12.into();
+    lane["timing"]["deferred_joins"] = 2.into();
+    assert!(
+        static_work(&lane)
+            .unwrap()
+            .contains("每秒两个接入点 · 等待下一关键帧 2 次")
+    );
+    lane["timing"]["deferred_joins"] = 26.into();
+    assert!(!static_work(&lane).unwrap().contains("等待下一关键帧"));
     lane["timing"]["opening"]["ready"] = false.into();
+    assert!(!static_work(&lane).unwrap().contains("两个接入点"));
     assert!(static_work(&lane).unwrap().contains("开场预编码未复用"));
     lane["timing"]["reentries"] = 2.into();
     assert!(

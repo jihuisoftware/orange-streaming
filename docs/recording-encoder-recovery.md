@@ -11,6 +11,8 @@ A generated programme can publish landscape and portrait and record a clean view
 
 ## Scope and timing
 
+A new subscriber to a [prepared moving opening](static-encoding.md#joining-a-prepared-moving-opening) can wait for the next independently coded picture. Existing viewers and recordings continue along the verified sequence. The extra entry point applies only to matching prepared cycles. It cannot repair a late submission on live camera or movie footage.
+
 A Mac encoder returning from [static picture reuse](static-encoding.md) must produce a fresh keyframe. A missing IDR enters the ordinary encoder recovery path. A request discarded at the shared deadline cannot satisfy a later tick.
 
 Sessions with more than one encoded picture run the native video encoders on their own threads. Multiple publishers of one identical picture share the same encoder. A single software picture still uses the direct path. Existing Windows hardware scheduling stays in place. External compressed RTMP relay does not enter this encoder path.

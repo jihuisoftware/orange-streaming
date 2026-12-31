@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { match as matchStage } from "./staged-match.mjs";
 import { checkPackaged } from "./microphone-reports.mjs";
 import { NativeDiagnostics, lines } from "./native-check.mjs";
 
@@ -181,6 +182,45 @@ test("route checks require both decoded views, separate mixes and the full offli
     assert.match(routes(true,a=>a.portrait_opening.ready=false).annotations(0)[0],/invalid route/);
     assert.match(routes(true,a=>a.portrait_reused=0).annotations(0)[0],/invalid route/);
     assert.match(new NativeDiagnostics("routes").annotations(0)[0],/missing/);
+});
+
+test("the staged and prepared subscriber checks run in native workflows", () => {
+    const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n","\n");
+    assert.ok(workflow.includes("node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME"));
+    assert.match(workflow,/Decode a prepared sweep from both subscriber entry points\n +run: \|\n +\$report = .*--exact --nocapture native::parallel::still::decode::joins::static_work_decodes_prepared_motion_for_midcycle_subscribers/);
+    assert.ok(workflow.includes("grep -c 'Prepared join evidence {'"));
+});
+
+test("staged publication matches repeated content at its actual start on both clocks", () => {
+    const video = t => ({pts_time:t, data_hash:"key"});
+    const audio = t => ({dts_time:t, data_hash:"tone"});
+    const source = {video:[video(0),video(1),video(2)], audio:[audio(.01),audio(1.01),audio(2.01)]};
+    const receiver = {video:[video(0),video(1)], audio:[audio(.01),audio(1.01)]};
+    const report = matchStage(source, receiver, 1000);
+    assert.equal(report.first_video, 1);
+    assert.equal(report.first_audio, 1);
+    assert.throws(() => matchStage(source,receiver,undefined));
+    assert.throws(() => matchStage(source,receiver,1500));
+    assert.throws(() => matchStage(source,receiver,2000));
+    source.video[2].data_hash = "other";
+    assert.throws(() => matchStage(source,receiver,1000));
+    assert.equal(matchStage(source,receiver,1000,false).first_audio,1);
+    source.audio[2].data_hash = "other";
+    assert.throws(() => matchStage(source,receiver,1000,false));
+});
+
+test("a later encoder observation supersedes the opening metrics on a recording failure", () => {
+    const d = new NativeDiagnostics("routes");
+    d.line("Orange check > route source");
+    d.line("Picture delivery 1 0 0 0 0 81 17200 1 2 vt 421 15000 21 pre 1 1 200040");
+    d.line("Orange check > route monitor");
+    d.line("Picture delivery 5 0 0 4 3 81 72000 93 208 vt 421 70508 21 pre 1 1 200040");
+    d.line("Orange check > route local decode");
+    d.line("Route recording 0 5 5");
+    d.line("thread 'test' panicked at apps/media-worker/tests/interop/preflight.rs:504:11:");
+    const [note] = d.annotations(101);
+    assert.match(note,/sealed 5\/5 parts, parts 5, skipped 0, lagged 0, encoder skips 4, late 3/);
+    assert.doesNotMatch(note,/17200/);
 });
 
 test("monitor errors show only bounded measurements for the active stage", () => {

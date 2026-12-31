@@ -177,6 +177,16 @@ jobs:
           $report = cargo test --locked -p orange-streaming --bin orange-streaming production::tests::deferred::record_then_select_routes_without_restarting_the_programme -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Staged publication .*"connections_before_confirmation":0')) { throw 'Missing staged publishing check' }
+          node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
+          if ($LASTEXITCODE -ne 0) { throw 'Staged output packet verification failed' }
+      - name: Decode a prepared sweep from both subscriber entry points
+        run: |
+          $report = node tools/test-support/native-check.mjs windows-tests cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture native::parallel::still::decode::joins::static_work_decodes_prepared_motion_for_midcycle_subscribers
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Prepared subscriber playback failed' }
+          foreach ($fps in 25, 30) {
+            if (@($report -match ('Prepared join evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing prepared join at $fps fps" }
+          }
       - name: Cancel and cover an automatic take before bringing a presenter on air
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -482,6 +492,7 @@ jobs:
           test "$(grep -c 'Short visit evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Opening AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Layout AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
+          test "$(grep -c 'Prepared join evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

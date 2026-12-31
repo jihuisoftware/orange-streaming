@@ -1,6 +1,7 @@
 // Independent decoder and packet checks for the isolated staged-output test.
 // No platform accounts. Never include a path, key or raw payload in the report.
 import assert from "node:assert/strict";
+import { match } from "./staged-match.mjs";
 import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import {readFileSync, readdirSync, statSync} from "node:fs";
@@ -47,29 +48,6 @@ function inspect(dir,key,expected){
     });
 }
 
-// Every delivered access unit must be a contiguous slice from its upstream.
-// AAC may begin up to one frame later than the keyframe. Vertical video is
-// independently encoded, so only its audio is compared with the local file.
-function match(source,received,origin,compareVideo=true){
-    function offset(left,right){
-        const first=left.findIndex((p,i)=>i+right.length<=left.length &&
-            p.data_hash===right[0].data_hash && right.every((r,n)=>r.data_hash===left[i+n].data_hash));
-        assert.ok(first>=0,"downstream packet sequence not found");
-        return first;
-    }
-    const firstAudio=offset(source.audio,received.audio);
-    const audioOrigin=Math.round(1000*(source.audio[firstAudio].dts_time-received.audio[0].dts_time));
-    const result={matched_audio:received.audio.length,first_audio:firstAudio,audio_origin_ms:audioOrigin};
-    if(compareVideo){
-        const firstVideo=offset(source.video,received.video);
-        const start=Math.round(1000*source.video[firstVideo].pts_time);
-        Object.assign(result,{matched_video:received.video.length,first_video:firstVideo,video_origin_ms:start});
-        if(origin===undefined) origin=start;
-        assert.ok(Math.abs(start-origin)<=1);
-    }
-    assert.ok(Number.isSafeInteger(origin)&&Math.abs(audioOrigin-origin)<=2);
-    return result;
-}
 const [local]=inspect("staged","local",1);
 const [wide,resumed]=inspect("wide","wide",2);
 const [tall]=inspect("tall","tall",1);

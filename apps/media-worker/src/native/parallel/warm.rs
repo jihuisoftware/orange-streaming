@@ -14,6 +14,8 @@ pub(super) struct Report {
     renders: u64,
     elapsed_us: u64,
     ready: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    join_frame: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,8 +183,15 @@ pub(super) fn prime(
                 }
                 target.renders += 1;
             }
-            target.failed =
-                Instant::now() >= until || target.lane.begin(at, target.pixels).is_err();
+            target.failed = Instant::now() >= until
+                || target
+                    .lane
+                    .submit(
+                        at,
+                        target.pixels,
+                        target.opening == Opening::Sweep && i == SECOND / step / 2,
+                    )
+                    .is_err();
         }
         for target in targets.iter_mut().filter(|t| t.active()) {
             target.failed = target.lane.finish(at, target.pixels, until).is_err();
@@ -209,6 +218,7 @@ pub(super) fn prime(
                 renders: target.renders,
                 elapsed_us,
                 ready,
+                join_frame: lane.cache.join_frame(),
             }),
             hardware: lane.timing.hardware,
             ..Default::default()
