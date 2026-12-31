@@ -9,6 +9,8 @@ use orange_youtube::{Event, Page};
 use tokio::sync::mpsc::Sender;
 mod continuations;
 #[cfg(any(windows, target_os = "macos"))]
+mod followup;
+#[cfg(any(windows, target_os = "macos"))]
 mod output;
 
 fn text_at(id: &str, author: &str, text: &str, at_ms: i64) -> Event {

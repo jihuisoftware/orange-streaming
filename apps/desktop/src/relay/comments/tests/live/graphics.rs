@@ -1,5 +1,6 @@
 //! Operator clicks, real programme clock, private MP4 and optional loopback RTMP.
 //! Only the two provider event streams are simulated.
+mod followup;
 mod rotation;
 use super::*;
 use crate::production::chat::cards::card_pixels;
@@ -73,6 +74,7 @@ enum Scenario {
     Recording,
     Practice,
     PracticeReply,
+    Followup,
     ReadNotice,
     PracticeTicker,
     HeldReply,
@@ -101,7 +103,9 @@ fn exercise_graphics(scenario: Scenario) {
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if matches!(scenario, Scenario::ReadNotice) {
+    let dir = home.join(if matches!(scenario, Scenario::Followup) {
+        "graphics-followup"
+    } else if matches!(scenario, Scenario::ReadNotice) {
         "graphics-narration"
     } else if ticker {
         "graphics-ticker"
@@ -224,6 +228,10 @@ fn exercise_graphics(scenario: Scenario) {
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if matches!(scenario, Scenario::Followup) {
+        followup::exercise(&mut desk, &mut run, &initial, &dir);
+        return;
+    }
     if matches!(scenario, Scenario::ReadNotice) {
         rotation::spoken(&mut desk, &mut run, &dir);
         return;
@@ -623,6 +631,12 @@ fn room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it() {
 fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
     exercise_graphics(Scenario::Reply);
 }
+#[test]
+#[ignore = "isolated Windows room, packaged worker and FFmpeg"]
+fn room_poll_followup_rehearses_a_runoff_then_confirms_the_original_card() {
+    exercise_graphics(Scenario::Followup);
+}
+
 #[test]
 #[ignore = "requires Windows Mandarin voice, isolated profile, packaged worker and FFmpeg"]
 fn room_public_announcement_and_selected_deck_pages_require_new_voice_approval() {

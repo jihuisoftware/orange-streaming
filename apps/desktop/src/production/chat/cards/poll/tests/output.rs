@@ -30,12 +30,13 @@ fn pump(desk: &mut Desk, run: &Run, test: impl Fn(&Round) -> bool) -> Value {
         thread::sleep(Duration::from_millis(65));
     }
 }
-fn inspect(file: &Path, portrait: bool, origin: u64, first: u64, second: u64) -> Value {
+fn inspect(file: &Path, portrait: bool, origin: u64, first: u64, second: u64, third: u64) -> Value {
     let (frames, pixels) = card_pixels(file, portrait, origin);
     let mut visible = Vec::new();
     for (sample, upper) in [
         (first + 24000, false),
         (first + 9 * 48000, false),
+        (third + 4 * 48000, true),
         (second + 24000, true),
     ] {
         let counts = pixels(sample, upper);
@@ -82,6 +83,10 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
     let session = s["session_id"].as_str().unwrap().to_owned();
     let d = &mut panel.chat;
     let [youtube, twitch] = subscribe(d);
+    let saved = super::followup::fixture();
+    let mut cards = crate::production::playlist::CardLibrary::default();
+    cards.update(&saved.cards);
+    d.polls.form.cards.0[1] = Some(super::super::followup::Key(cards.rows()[1].0));
     d.polls.form.seconds = 10;
     let ctx = egui::Context::default();
     d.polls.preview(&ctx, &d.sources, &s).unwrap();
@@ -93,6 +98,7 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
             run.try_command(v)
         })
         .unwrap();
+    assert!(!command.to_string().contains("小红球"));
     let active = pump(d, run, |r| r.phase == Phase::Open);
     let first = active["card"]["start_sample_48k"].as_u64().unwrap();
     assert!(active["card"]["poll"]["counts"].is_null());
@@ -176,8 +182,46 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
         assert_eq!(connection(&s, n), connection(&result, n));
     }
     thread::sleep(Duration::from_millis(1300));
+    let before = run.state().snapshot;
+    d.polls
+        .preview_followup(&ctx, &d.sources, &before, &cards)
+        .unwrap();
+    assert_eq!(run.state().snapshot["card"]["id"], result["card"]["id"]);
+    d.polls
+        .submit_followup(&d.sources, &before, &cards, |cmd| {
+            assert_eq!(cmd["edit"]["spec"], json!(saved.cards[1]));
+            for excluded in [
+                "sources",
+                "counts",
+                "continuation",
+                "private-",
+                "card_sha256",
+                "read_aloud",
+            ] {
+                assert!(!cmd.to_string().contains(excluded));
+            }
+            run.try_command(cmd)
+        })
+        .unwrap();
+    let notice = wait(run, |s| {
+        s["card"]["ticker"] == "left" && s["card"]["start_sample_48k"].is_u64()
+    });
+    d.tick(&notice, run);
+    let third = notice["card"]["start_sample_48k"].as_u64().unwrap();
+    assert!(notice["card"]["poll"].is_null() && notice["card"]["origin"].is_null());
+    assert_eq!(notice["scene"]["version"], s["scene"]["version"]);
+    assert_eq!(d.polls.round.as_ref().unwrap().totals, [1, 3, 2, 0]);
     d.polls.cancel(&mut d.sources, "");
-    d.tick(&run.state().snapshot, run);
+    d.tick(&notice, run);
+    let held = wait(run, |s| {
+        s["mix"]["input_mute"]["through_48k"].as_u64().unwrap_or(0) > third + 240000
+    });
+    assert_eq!(held["card"]["id"], notice["card"]["id"]);
+    for n in [1, 2] {
+        assert_eq!(connection(&s, n), connection(&held, n));
+    }
+    run.fixture_command(json!({"command":"hide_card","id":notice["card"]["id"]}))
+        .unwrap();
     wait(run, |s| s["card"]["last"] == "hidden");
     stop(&mut panel);
     finish(&mut wide);
@@ -200,7 +244,8 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
         .filter(|e| e.2 == "live_card")
         .map(|e| e.3.clone())
         .collect::<Vec<_>>();
-    assert_eq!(events.len(), 4);
+    assert_eq!(events.len(), 6);
+    assert!(events.iter().any(|e| e.contains("向左滚动")));
     assert!(events.iter().any(|note| note.contains("1 / 3 / 2 / 0")));
     let mut diag = Vec::new();
     orange_sessions::export(&root, 1, &session, &mut diag).unwrap();
@@ -209,6 +254,8 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
         "private-",
         "shared",
         "fixture-",
+        "小红球",
+        "豆豆",
         "下一站",
         "橘猫",
         "studio-check",
@@ -220,12 +267,12 @@ fn dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts() {
     let videos = movies(&dir);
     assert_eq!(videos.len(), 1);
     let origin = |i: usize| s["destinations"][i]["source_origin_ms"].as_u64().unwrap() * 48;
-    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"starts_48k":[first,second],
+    let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,"fps":25,"starts_48k":[first,second,third],"followup_separately_approved":true,"remained_after_vote_closed":true,
         "history":events,"initial":[1,4,1,1],"moderated":[1,3,1,0],"final":[1,3,2,0],"delay_window_seconds":5,
         "retries":0,"lost":0,"privacy_checked":true,"rehearsal_on_live_refused":true,"result_approval_required":true,
-        "recording":inspect(&videos[0],false,0,first,second),
-        "wide":inspect(&dir.join("wide.flv"),false,origin(0),first,second),
-        "tall":inspect(&dir.join("tall.flv"),true,origin(1),first,second)});
+        "recording":inspect(&videos[0],false,0,first,second,third),
+        "wide":inspect(&dir.join("wide.flv"),false,origin(0),first,second,third),
+        "tall":inspect(&dir.join("tall.flv"),true,origin(1),first,second,third)});
     fs::write(
         dir.join("verified.json"),
         serde_json::to_vec_pretty(&report).unwrap(),

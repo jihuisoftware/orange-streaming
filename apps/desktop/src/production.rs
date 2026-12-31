@@ -1050,6 +1050,10 @@ impl Panel {
                 None,
                 false,
             );
+            editor
+                .poll_collection()
+                .0
+                .sync_cards(self.card_deck.saved_cards());
             editor.prepare_polls(ui);
             if self.host.enabled {
                 self.speaker.prepare_model(ui);
@@ -1746,6 +1750,14 @@ impl Panel {
         } else {
             self.host.studio_materials()
         };
+        editor
+            .poll_collection()
+            .0
+            .sync_cards(if self.background.attached {
+                &[]
+            } else {
+                self.card_deck.saved_cards()
+            });
         self.chat.graphics(ui, s, run, materials, editor);
         let card_resolution =
             serde_json::from_value(s["programme"]["profile"]["resolution"].clone())

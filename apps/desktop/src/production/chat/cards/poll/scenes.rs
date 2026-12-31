@@ -11,7 +11,7 @@ pub(super) struct Routes {
     feedback: String,
 }
 
-fn winner(counts: &[u32]) -> Option<usize> {
+pub(super) fn winner(counts: &[u32]) -> Option<usize> {
     let best = counts.iter().copied().max()?;
     if best == 0 {
         return None;

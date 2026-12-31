@@ -3,7 +3,7 @@ use crate::relay::scenes::Editor;
 use orange_program::scene::card::{TITLE_LIMIT, poll::MAX_CHOICES};
 
 impl Form {
-    fn show(&mut self, ui: &mut egui::Ui, sources: &Sources, s: &Value, editor: &Editor) {
+    fn show(&mut self, ui: &mut egui::Ui, sources: &Sources, s: &Value, editor: &mut Editor) {
         if local(s) {
             ui.weak("仅录像排练 · 可手动模拟投票。画面和场次记录将标为模拟。");
         } else {
@@ -32,9 +32,15 @@ impl Form {
                 }
             }
         }
-        self.fields(ui, editor.saved_layouts());
+        let (book, scenes) = editor.poll_collection();
+        self.fields(ui, scenes, &book.cards);
     }
-    pub(super) fn fields(&mut self, ui: &mut egui::Ui, scenes: &[orange_program::scene::Scene]) {
+    pub(super) fn fields(
+        &mut self,
+        ui: &mut egui::Ui,
+        scenes: &[orange_program::scene::Scene],
+        cards: &crate::production::playlist::CardLibrary,
+    ) {
         ui.horizontal_wrapped(|ui| {
             ui.label("问题");
             if ui.button("宠物街示例").clicked() {
@@ -42,6 +48,7 @@ impl Form {
                 self.question = sample.question;
                 self.choices = sample.choices;
                 self.routes = Default::default();
+                self.cards = Default::default();
             }
         });
         ui.add(
@@ -63,6 +70,7 @@ impl Form {
                     .changed()
                 {
                     self.routes.clear(i);
+                    self.cards.0[i] = None;
                 }
             });
         }
@@ -82,6 +90,7 @@ impl Form {
             {
                 self.choices.pop();
                 self.routes.clear(self.choices.len());
+                self.cards.0[self.choices.len()] = None;
             }
             ui.label("投票时长");
             ui.add(
@@ -91,6 +100,7 @@ impl Form {
             );
         });
         self.routes.edit(ui, &self.choices, scenes);
+        self.cards.edit(ui, &self.choices, cards);
     }
 }
 
@@ -225,6 +235,7 @@ impl Panel {
     ) {
         if s["card"]["poll_version"] != 1 || (!local(s) && sources.is_empty()) {
             self.browsing = false;
+            self.followup = None;
             return;
         }
         let heading = if let Some(round) = &self.round {
@@ -237,9 +248,21 @@ impl Panel {
         let panel = egui::CollapsingHeader::new(heading)
             .id_salt("studio-audience-poll")
             .show(ui, |ui| {
-                if let Some(review) = &self.review {
+                if self.followup.is_some() {
+                    self.draw_followup(
+                        ui,
+                        sources,
+                        s,
+                        &editor.poll_collection().0.cards,
+                        ready,
+                        send,
+                    );
+                } else if let Some(review) = &self.review {
                     review.show(ui, s);
                     self.form.routes.describe(ui, &review.board);
+                    review
+                        .cards
+                        .describe(ui, &review.board, &editor.poll_collection().0.cards);
                     let label = match (&review.board.counts, &review.board.continuation) {
                         (Some(_), _) => "确认发布投票结果",
                         (None, Some(c)) if c.kind == Next::Runoff => "确认上屏并开始加赛",
@@ -257,6 +280,8 @@ impl Panel {
                     });
                 } else {
                     let mut preview = Some("预览投票");
+                    let mut followup = false;
+                    let ready = ready && self.pending_card.is_none();
                     let mut next = None;
                     if let Some(round) = &mut self.round {
                         round.summary(ui);
@@ -265,6 +290,11 @@ impl Panel {
                             self.form
                                 .routes
                                 .offer(ui, &round.board, &round.totals, editor);
+                            followup = round.offer_card(
+                                ui,
+                                &editor.poll_collection().0.cards,
+                                ready && self.hiding.is_none(),
+                            );
                             if s["card"]["poll_continuations"] == true {
                                 let enabled = ready && self.hiding.is_none();
                                 let top = round.totals.iter().copied().max().unwrap_or(0);
@@ -325,7 +355,16 @@ impl Panel {
                         }
                         self.form.show(ui, sources, s, editor);
                     }
-                    if let Some(kind) = next {
+                    if followup {
+                        if let Err(e) = self.preview_followup(
+                            ui.ctx(),
+                            sources,
+                            s,
+                            &editor.poll_collection().0.cards,
+                        ) {
+                            self.note = e.into();
+                        }
+                    } else if let Some(kind) = next {
                         if let Err(e) = self.prepare_review(ui.ctx(), sources, s, Some(kind)) {
                             self.note = e.into();
                         }
@@ -345,6 +384,7 @@ impl Panel {
         if panel.body_returned.is_none() {
             self.browsing = false;
             self.review = None;
+            self.followup = None;
         }
     }
 }

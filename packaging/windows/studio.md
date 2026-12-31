@@ -275,6 +275,8 @@ Before the start, **取消定时开录** cancels both times. During the run, you
 
 Use **投票题单** before the show to prepare up to 24 questions. Enter a question, choices, duration and optional preview scenes. Click **加入题单**. Use **另存题单…** to save the entries to a new .orange-polls file before closing the room. Select **宠物街题单示例** for a three-question rehearsal. On import, check all questions before appending. If scenes differ, **仅追加题目** discards all imported links.
 
+To show a winner's introduction, load **宠物街回应卡示例** in **信息卡编排** and save it in a spare room. Open **宠物街回应题单示例** in the question collection. For your own choices use **关联信息卡（可选）**. After the vote, choose **预览领先信息卡** for the unique leader and check both layouts. Only **确认领先信息卡上屏** sends the announcement. It can remain on air after the poll closes. Use **立即撤下** to remove it early.
+
 During a local scene show, open **观众投票 → 从题单选题…** and choose **填入本轮草稿**. Verify the current chat inputs, then preview and confirm as usual. Select the next question after ending this round. A winning scene needs a manual preview and a separate take. Files contain your question and choice text, durations and optional scene references. They contain no votes, channel settings or devices.
 
 使用本机场景开始录制或推流。独立工作台展开「录制与推流 → 观众投票」，Windows 房间展开「直播中控 → 观众投票」。不需要虚拟主持或模型。外部 RTMP 直转不支持画面叠加。

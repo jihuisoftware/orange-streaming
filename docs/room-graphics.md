@@ -38,6 +38,8 @@ Choose which connected feeds count toward a poll. Each account contributes its f
 
 After a tie use [a runoff](audience-polls.md#break-a-tie-or-repeat-a-question) to present just the leaders. A repeat restarts all current choices. Both require a new two-layout review and retain the same chat sources. Check the new numbers and ask viewers to vote again.
 
+In **关联信息卡（可选）**, assign a saved announcement to a choice. A unique leader allows a [separate card review](poll-followups.md). A runoff keeps the original card despite changes to choice numbers.
+
 ## Recovery and privacy
 
 - The [room controller](../apps/desktop/src/relay/comments/graphics.rs) sends session-bound display actions on an ordered queue separate from answer approval. The [media worker](../apps/media-worker/src/cards.rs) checks the scene, standby state, card revision and freshness of the preview. A room resolves slot 2 to `output-2`. The independent studio uses `target-2`. A moderated display requires the original live connection.

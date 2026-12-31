@@ -19,7 +19,7 @@ pub(super) struct Link {
     pub delay_seconds: u16,
 }
 
-mod hex {
+pub(crate) mod hex {
     use serde::{Deserialize, Deserializer, Serializer};
     pub fn serialize<S: Serializer>(digest: &[u8; 32], serializer: S) -> Result<S::Ok, S::Error> {
         let mut s = String::with_capacity(64);
@@ -51,10 +51,10 @@ pub(super) fn digest(spec: &Spec) -> [u8; 32] {
 }
 
 #[derive(Default)]
-pub(super) struct Library {
+pub(crate) struct Library {
     rows: Vec<([u8; 32], Spec)>,
 }
-fn name(i: usize, card: &Spec) -> String {
+pub(crate) fn name(i: usize, card: &Spec) -> String {
     let display = if card.title.trim().is_empty() {
         &card.text
     } else {
@@ -74,13 +74,19 @@ impl Library {
             self.rows = cards.iter().map(|c| (digest(c), c.clone())).collect();
         }
     }
-    pub(super) fn get(&self, link: Link) -> Option<(usize, &Spec)> {
+    pub(crate) fn rows(&self) -> &[([u8; 32], Spec)] {
+        &self.rows
+    }
+    pub(crate) fn find(&self, key: [u8; 32]) -> Option<(usize, &Spec)> {
         self.rows
             .iter()
             .enumerate()
-            .find_map(|(i, (d, c))| (*d == link.digest).then_some((i, c)))
+            .find_map(|(i, (d, c))| (*d == key).then_some((i, c)))
     }
-    pub fn row(&self, ui: &mut egui::Ui, entry: &mut Entry, last: bool) {
+    pub(super) fn get(&self, link: Link) -> Option<(usize, &Spec)> {
+        self.find(link.digest)
+    }
+    pub(super) fn row(&self, ui: &mut egui::Ui, entry: &mut Entry, last: bool) {
         if self.rows.is_empty() && entry.cue.is_none() {
             return;
         }
@@ -133,7 +139,7 @@ impl Library {
             }
         }
     }
-    pub fn review(&self, ui: &mut egui::Ui, entry: Entry) {
+    pub(super) fn review(&self, ui: &mut egui::Ui, entry: Entry) {
         if let Some(link) = entry.cue
             && let Some((_, c)) = self.get(link)
         {

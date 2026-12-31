@@ -61,6 +61,11 @@ impl Desk {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     self.panel.show(ui, &snap, true, None);
                     if let Some(editor) = &mut self.editor {
+                        editor.poll_collection().0.sync_cards(
+                            self.cards
+                                .as_ref()
+                                .map_or(&[][..], |(_, p)| p.saved_cards()),
+                        );
                         self.panel.graphics(ui, &snap, editor);
                         if let Some((store, panel)) = &mut self.cards {
                             self.panel.card_deck(ui, &snap, store, panel);

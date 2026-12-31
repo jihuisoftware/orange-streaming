@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 mod collection;
 pub(crate) use collection::Library;
+mod followup;
 mod panel;
 mod scenes;
 #[cfg(test)]
@@ -32,6 +33,7 @@ struct Form {
     choices: Vec<String>,
     seconds: u16,
     excluded: BTreeSet<usize>,
+    cards: followup::Links,
     routes: scenes::Routes,
 }
 impl Default for Form {
@@ -41,6 +43,7 @@ impl Default for Form {
             choices: vec![String::new(); 2],
             seconds: 30,
             excluded: BTreeSet::new(),
+            cards: Default::default(),
             routes: Default::default(),
         }
     }
@@ -108,6 +111,7 @@ fn epochs(board: &Board, sources: &Sources, s: &Value) -> Result<Vec<u64>> {
 }
 
 struct Review {
+    cards: followup::Links,
     preview: Preview,
     board: Board,
     epochs: Vec<u64>,
@@ -125,6 +129,7 @@ enum Phase {
 
 struct Round {
     board: Board,
+    cards: followup::Links,
     stamp: Stamp,
     epochs: Vec<u64>,
     id: String,
@@ -139,6 +144,7 @@ impl Round {
         Self {
             totals: vec![0; review.board.choices.len()],
             per_target: Vec::new(),
+            cards: review.cards,
             board: review.board,
             stamp: review.preview.stamp,
             epochs: review.epochs,
@@ -317,13 +323,15 @@ pub(in crate::production::chat) struct Panel {
     // Retain only the frozen previous totals until the new prompt is visible.
     previous: Option<Round>,
     review: Option<Review>,
+    followup: Option<followup::Review>,
+    pending_card: Option<(String, Instant)>,
     hiding: Option<String>,
     note: String,
 }
 
 impl Panel {
     pub(in crate::production::chat) fn reviewing(&self) -> bool {
-        self.review.is_some() || self.browsing
+        self.review.is_some() || self.followup.is_some() || self.browsing
     }
     fn board(&self, sources: &Sources, s: &Value, next: Option<Next>) -> Result<Board> {
         if let Some(round) = &self.round {
@@ -356,6 +364,7 @@ impl Panel {
         }
         let board = self.board(sources, s, next)?;
         self.review = Some(Review {
+            cards: self.round.as_ref().map_or(self.form.cards, |r| r.cards),
             preview: Preview::prepare(ctx, Stamp::read(s).ok_or(CHANGED)?, &board.graphic()?)?,
             epochs: epochs(&board, sources, s)?,
             board,
@@ -406,6 +415,8 @@ impl Panel {
     fn cancel(&mut self, sources: &mut Sources, reason: &str) {
         self.browsing = false;
         self.review = None;
+        self.followup = None;
+        self.pending_card = None;
         self.previous = None;
         if let Some(round) = self.round.take() {
             round.for_each(sources, |inbox| inbox.end_poll());
@@ -449,6 +460,7 @@ impl Panel {
             self.review = None;
             self.note = CHANGED.into();
         }
+        self.check_followup(s);
         if let Some(id) = &self.hiding
             && send(json!({"command":"hide_card","id":id}))
         {

@@ -10,6 +10,8 @@ The sample alternates upper and lower cards in four colors. Two rounds last 93 s
 
 For a shorter run import [PetStreetTicker.orange-cards](../assets/templates/PetStreetTicker.orange-cards). The opening card stays still for eight seconds. An upper question moves left for ten seconds and a lower invitation moves right for ten seconds. Two one-second gaps bring the total to 30 seconds. These are operator-written prompts.
 
+For an interactive rehearsal choose **宠物街回应卡示例** and save it in a spare room. Use the [matching poll collection](poll-followups.md) to introduce a pet after a vote. Each winning announcement requires fresh approval.
+
 To [read selected cards aloud](card-narration.md), start a local scene without a presenter and check the voice box on each desired page during confirmation. Opening the list again clears those choices.
 
 ## Prepare a show

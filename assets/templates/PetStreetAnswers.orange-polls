@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "question": "下一站去看谁？",
+      "seconds": 30,
+      "choices": [
+        {
+          "label": "橘猫",
+          "card_sha256": "f98a6c7a62cfa214ee29904da5a8ea5a4bcaeb2c82e222d252e69c56cfdec38d"
+        },
+        {
+          "label": "小狗",
+          "card_sha256": "a02140546f57f54b3b3d1d29a391bef4a9220167497d99eabfdd2a841fab5a56"
+        },
+        {
+          "label": "小兔",
+          "card_sha256": "cf4949ee1331d66b3a39c44bd4c4aa274bb4aa1a1a1f21895afb4903af12301e"
+        },
+        {
+          "label": "鹦鹉",
+          "card_sha256": "ed656fe9eaa776fdf6544aef5af8fc6ebea65f5739afac88dabf7dcdc6b75a2d"
+        }
+      ]
+    },
+    {
+      "question": "谁来和大家说晚安？",
+      "seconds": 20,
+      "choices": [
+        {
+          "label": "青豆",
+          "card_sha256": "ed656fe9eaa776fdf6544aef5af8fc6ebea65f5739afac88dabf7dcdc6b75a2d"
+        },
+        {
+          "label": "雪团",
+          "card_sha256": "cf4949ee1331d66b3a39c44bd4c4aa274bb4aa1a1a1f21895afb4903af12301e"
+        },
+        {
+          "label": "豆豆",
+          "card_sha256": "a02140546f57f54b3b3d1d29a391bef4a9220167497d99eabfdd2a841fab5a56"
+        },
+        {
+          "label": "橘子",
+          "card_sha256": "f98a6c7a62cfa214ee29904da5a8ea5a4bcaeb2c82e222d252e69c56cfdec38d"
+        }
+      ]
+    }
+  ]
+}

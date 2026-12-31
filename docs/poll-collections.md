@@ -1,6 +1,6 @@
 # Prepare an audience poll collection
 
-Prepare up to 24 questions for a programme before recording or publishing. Each entry holds one question, two to four choices, a voting duration and optional links to saved scenes. The collection belongs to the local editor. Save a file if you want to reuse it after closing the room.
+Prepare up to 24 questions for a programme before recording or publishing. Each entry holds one question, two to four choices, a voting duration and optional links to saved scenes and [winner announcements](poll-followups.md). The collection belongs to the local editor. Save a file if you want to reuse it after closing the room.
 
 ## Rehearse a Pet Street show
 
@@ -20,6 +20,8 @@ A show with streaming destinations uses the connected chats and the [normal mode
 - During a show, you can add a manually drafted question from **从题单选题…** before starting its review. **返回投票草稿** returns without replacing the form. No entry starts automatically.
 - **打开题单…** reads a UTF-8 JSON file with the extension `.orange-polls` and a maximum size of 64 KiB. Review it before appending. Cancel if the contents are unexpected. An invalid or oversized collection cannot partially update the list.
 - A scene reference contains the saved scene ID and a digest of its serialized content. The receiving room must have the same scene. Missing or modified scenes disable linked loading. **仅追加题目** drops every imported link. **仅填入文字和时长** loads one question without its links. You can relink it in the editor.
+
+- An optional `card_sha256` identifies a card by its full saved content. The receiving room needs a matching saved deck. Check both link types before appending a collection. The text-only actions remove both kinds. Older strict readers reject entries containing the new field.
 
 Treat question and choice text as public copy. The file omits devices, channels, accounts, votes and connection details. Importing or selecting a question never starts a capture. Manually previewing a winner can use devices already bound on the receiving computer. A collection file is independent of scene and room backups.
 

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "rounds": 1,
+  "gap_seconds": 1,
+  "cards": [
+    {
+      "title": "橘子",
+      "text": "橘子在窗台上打了个哈欠，把小爪子搭在了花盆边。",
+      "accent": "orange",
+      "position": "lower",
+      "seconds": 8
+    },
+    {
+      "title": "豆豆",
+      "text": "豆豆叼着小红球跑来了！要不要再陪它玩一轮？",
+      "accent": "jade",
+      "position": "upper",
+      "scroll": "left",
+      "seconds": 8
+    },
+    {
+      "title": "雪团",
+      "text": "雪团竖起两只长耳朵，从草丛里探出了小脑袋。",
+      "accent": "blue",
+      "position": "lower",
+      "seconds": 8
+    },
+    {
+      "title": "青豆",
+      "text": "青豆扑了扑翅膀，歪着脑袋跟大家说你好！",
+      "accent": "rose",
+      "position": "upper",
+      "scroll": "right",
+      "seconds": 8
+    }
+  ]
+}

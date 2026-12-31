@@ -1,6 +1,7 @@
 //! Local scene playlists. The list is edited by scene number. Only a
 //! confirmed copy goes to this room's worker, never to a portable template.
 mod cue;
+pub(crate) use cue::{Library as CardLibrary, hex as card_hex, name as card_label};
 mod fades;
 pub(crate) mod preset;
 mod room;

@@ -1193,6 +1193,10 @@ impl Relay {
             }
             if let Some(editor) = &mut self.scenes {
                 if self.snapshot.is_none() && !self.starting {
+                    editor
+                        .poll_collection()
+                        .0
+                        .sync_cards(self.card_deck.saved_cards());
                     editor.prepare_polls(ui);
                 }
                 editor.use_capture_scope(&self.capture_scope);
@@ -1314,6 +1318,10 @@ impl Relay {
                 && !self.closing
                 && self.end.is_none()
             {
+                editor
+                    .poll_collection()
+                    .0
+                    .sync_cards(self.card_deck.saved_cards());
                 self.comments.graphics(ui, snapshot, editor);
                 self.comments
                     .card_deck(ui, snapshot, store, &mut self.card_deck);

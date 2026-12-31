@@ -1,6 +1,8 @@
 //! Reusable poll prompts. The collection has no channel, voter, worker,
 //! presenter or output handle. Installing a prompt only replaces draft fields.
+use super::followup::{Key, MISSING as CARD_MISSING};
 use super::{Board, Form, Result, egui, scenes::Routes};
+use crate::production::playlist::CardLibrary;
 use crate::production::playlist::preset::digest;
 use orange_program::scene::{Scene, card::poll::MAX_CHOICES};
 use serde::{Deserialize, Serialize};
@@ -13,6 +15,10 @@ const LIMIT: usize = 24;
 const INVALID: &str = "请使用版本 1 的 Orange 投票题单（1 至 24 题）。";
 const MISSING: &str = "关联场景已修改或不存在，请只填入文字，或重新关联场景。";
 const FULL: &str = "题单最多 24 题，请先移除不需要的题目。";
+const ANSWERS: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/templates/PetStreetAnswers.orange-polls"
+));
 const EXAMPLE: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../assets/templates/PetStreet.orange-polls"
@@ -31,6 +37,8 @@ struct Choice {
     label: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     scene: Option<Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    card_sha256: Option<Key>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,7 +79,7 @@ impl Link {
 }
 
 impl Question {
-    fn from_form(form: &Form, scenes: &[Scene]) -> Result<Self> {
+    fn from_form(form: &Form, scenes: &[Scene], cards: &CardLibrary) -> Result<Self> {
         let mut choices = Vec::new();
         for (i, label) in form.choices.iter().enumerate() {
             let scene = match form.routes.slots.get(i).and_then(Option::as_ref) {
@@ -86,7 +94,12 @@ impl Question {
                 }
                 None => None,
             };
+            let card_sha256 = form.cards.0.get(i).copied().flatten();
+            if card_sha256.is_some_and(|key| cards.find(key.0).is_none()) {
+                return Err(CARD_MISSING);
+            }
             choices.push(Choice {
+                card_sha256,
                 label: label.trim().into(),
                 scene,
             });
@@ -129,10 +142,23 @@ impl Question {
         Ok(())
     }
 
-    fn fill(&self, form: &mut Form, scenes: &[Scene], text_only: bool) -> Result<()> {
+    fn fill(
+        &self,
+        form: &mut Form,
+        scenes: &[Scene],
+        cards: &CardLibrary,
+        text_only: bool,
+    ) -> Result<()> {
         self.validate()?;
+        let mut links = super::followup::Links::default();
         let mut routes = Routes::default();
         if !text_only {
+            for (slot, choice) in links.0.iter_mut().zip(&self.choices) {
+                if let Some(key) = choice.card_sha256 {
+                    cards.find(key.0).ok_or(CARD_MISSING)?;
+                    *slot = Some(key);
+                }
+            }
             for (slot, choice) in routes.slots.iter_mut().zip(&self.choices) {
                 if let Some(link) = &choice.scene {
                     *slot = Some(link.resolve(scenes)?.clone());
@@ -144,6 +170,7 @@ impl Question {
         form.question.clone_from(&self.question);
         form.seconds = self.seconds;
         form.choices = self.choices.iter().map(|c| c.label.clone()).collect();
+        form.cards = links;
         form.routes = routes;
         Ok(())
     }
@@ -158,6 +185,18 @@ impl Book {
             question.validate()?;
         }
         Ok(())
+    }
+
+    fn card_links(&self, cards: &CardLibrary) -> (usize, usize) {
+        let keys = self
+            .questions
+            .iter()
+            .flat_map(|q| &q.choices)
+            .filter_map(|c| c.card_sha256);
+        (
+            keys.clone().count(),
+            keys.filter(|key| cards.find(key.0).is_none()).count(),
+        )
     }
 
     fn links(&self, scenes: &[Scene]) -> (usize, usize) {
@@ -185,6 +224,7 @@ impl Book {
 
 #[derive(Default)]
 pub(crate) struct Library {
+    pub(super) cards: CardLibrary,
     book: Book,
     draft: Form,
     selected: usize,
@@ -200,6 +240,10 @@ enum Action {
 }
 
 impl Library {
+    pub(crate) fn sync_cards(&mut self, cards: &[orange_program::scene::card::Spec]) {
+        self.cards.update(cards);
+    }
+
     fn install(&mut self, mut book: Book, scenes: &[Scene], text_only: bool) -> Result<()> {
         book.validate()?;
         if self.book.questions.len() + book.questions.len() > LIMIT {
@@ -208,9 +252,12 @@ impl Library {
         if text_only {
             for q in &mut book.questions {
                 for choice in &mut q.choices {
+                    choice.card_sha256 = None;
                     choice.scene = None;
                 }
             }
+        } else if book.card_links(&self.cards).1 > 0 {
+            return Err(CARD_MISSING);
         } else if book.links(scenes).1 > 0 {
             return Err(MISSING);
         }
@@ -230,7 +277,7 @@ impl Library {
         if self.book.questions.len() >= LIMIT {
             return Err(FULL);
         }
-        let entry = Question::from_form(form, scenes)?;
+        let entry = Question::from_form(form, scenes, &self.cards)?;
         self.selected = self.book.questions.len();
         self.book.questions.push(entry);
         self.changed("已将当前问题加入题单。");

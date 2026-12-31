@@ -154,6 +154,44 @@ impl Review {
     }
 }
 
+/// Review a single saved card without changing the editable deck or selection.
+pub(super) struct Single(Review);
+
+impl Single {
+    pub(super) fn new(ctx: &egui::Context, s: &Value, spec: &Spec) -> Result<Self> {
+        let resolution = Stamp::read(s).ok_or("请等待场景就绪")?.resolution;
+        let deck = Deck {
+            cards: vec![spec.clone()],
+            ..Default::default()
+        };
+        deck.validate()?;
+        Review::new(ctx, &deck, 0, resolution, Mode::Single, Some(s)).map(Self)
+    }
+    pub(super) fn current(&self, s: &Value, spec: &Spec) -> bool {
+        self.0.image.spec == *spec
+            && self
+                .0
+                .current(&self.0.frozen, Some(s), self.0.image.stamp.resolution)
+    }
+    pub(super) fn draw(&mut self, ui: &mut egui::Ui, s: &Value) -> bool {
+        let review = &mut self.0;
+        let spec = &review.image.spec;
+        ui.label(format!(
+            "{}  {} · {} 秒{}",
+            spec.title,
+            spec.text,
+            spec.seconds,
+            spec.motion_label()
+        ));
+        review.image.draw_animated(ui);
+        super::narration::choose(ui, s, &mut review.spoken[0]);
+        review.spoken[0]
+    }
+    pub(super) fn command(&self, s: &Value, id: &str) -> Result<Value> {
+        self.0.command(&self.0.frozen, s, id)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Panel {
     room: Option<storage::Room>,
@@ -434,6 +472,19 @@ impl Panel {
                     .unwrap_or("已导出信息卡列表。")
                     .into();
             }
+            if ui
+                .button("宠物街回应卡示例")
+                .on_hover_text("先保存这四张卡，再在投票题单中载入配套的宠物街回应题单。")
+                .clicked()
+            {
+                match Deck::from_json(include_bytes!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../assets/templates/PetStreetAnswers.orange-cards"
+                ))) {
+                    Ok(deck) => self.importing = Some(deck),
+                    Err(msg) => self.note = msg.into(),
+                }
+            }
             if ui.button("载入卡组…").clicked()
                 && let Some(file) = dialog().pick_file()
             {
@@ -469,11 +520,12 @@ impl Panel {
             ui.strong(format!("载入卡组 · {}", summary(deck)));
             for (i, c) in deck.cards.iter().enumerate() {
                 ui.label(format!(
-                    "{}. {} {} · {} 秒",
+                    "{}. {} {} · {} 秒{}",
                     i + 1,
                     c.title,
                     c.text,
-                    c.seconds
+                    c.seconds,
+                    c.motion_label()
                 ));
             }
             ui.weak("将替换当前编辑列表，已保存的卡组不变。");

@@ -51,7 +51,12 @@ fn poll_book_restores_only_matching_local_previews_and_keeps_chat_selection() {
     let mut dest = Form::default();
     dest.excluded.insert(4);
     restored.questions[0]
-        .fill(&mut dest, std::slice::from_ref(&here), false)
+        .fill(
+            &mut dest,
+            std::slice::from_ref(&here),
+            &CardLibrary::default(),
+            false,
+        )
         .unwrap();
     assert_eq!(dest.excluded.iter().copied().collect::<Vec<_>>(), [4]);
     assert_eq!(dest.routes.slots[1].as_ref(), Some(&here));
@@ -63,16 +68,99 @@ fn poll_book_restores_only_matching_local_previews_and_keeps_chat_selection() {
     dest.question = "keep this".into();
     assert!(
         question
-            .fill(&mut dest, std::slice::from_ref(&moved), false)
+            .fill(
+                &mut dest,
+                std::slice::from_ref(&moved),
+                &CardLibrary::default(),
+                false
+            )
             .is_err()
     );
     assert_eq!(dest.question, "keep this");
     assert_eq!(dest.routes.slots[1].as_ref(), Some(&here));
     assert!(library.append(&dest, &[moved]).is_err());
     assert_eq!(library.book.questions.len(), 1);
-    restored.questions[0].fill(&mut dest, &[], true).unwrap();
+    restored.questions[0]
+        .fill(&mut dest, &[], &CardLibrary::default(), true)
+        .unwrap();
     assert_eq!(dest.question, old_label);
     assert!(dest.excluded.contains(&4) && dest.routes.slots.iter().all(Option::is_none));
+}
+
+#[test]
+fn poll_book_card_links_are_content_bound_and_never_import_approval() {
+    use orange_program::scene::card::deck::Deck;
+    let mut deck = Deck::from_json(include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/templates/PetStreetAnswers.orange-cards"
+    )))
+    .unwrap();
+    let book = file::decode(ANSWERS).unwrap();
+    let mut library = Library::default();
+    assert!(library.install(book.clone(), &[], false).is_err());
+    assert!(library.book.questions.is_empty());
+    library.sync_cards(&deck.cards);
+    assert_eq!(book.card_links(&library.cards), (8, 0));
+    library.install(book.clone(), &[], false).unwrap();
+    let mut draft = Form::default();
+    draft.excluded.insert(7);
+    book.questions[0]
+        .fill(&mut draft, &[], &library.cards, false)
+        .unwrap();
+    assert_eq!(
+        Question::from_form(&draft, &[], &library.cards).unwrap(),
+        book.questions[0]
+    );
+    let key = draft.cards.0[1].unwrap();
+    deck.cards.reverse();
+    library.sync_cards(&deck.cards);
+    let (page, matched) = library.cards.find(key.0).unwrap();
+    assert_eq!((page, matched.title.as_str()), (2, "豆豆"));
+    let bytes = serde_json::to_vec(&library.book).unwrap();
+    for forbidden in [
+        "小红球",
+        "read_aloud",
+        "origin",
+        "scroll",
+        "sources",
+        "counts",
+        "approved",
+    ] {
+        assert!(!String::from_utf8_lossy(&bytes).contains(forbidden));
+    }
+    assert_eq!(file::decode(&bytes).unwrap(), book);
+    for key in ["abc".into(), "A".repeat(64), "g".repeat(64)] {
+        let mut bad = serde_json::to_value(&book).unwrap();
+        bad["questions"][0]["choices"][1]["card_sha256"] = key.into();
+        assert!(file::decode(&serde_json::to_vec(&bad).unwrap()).is_err());
+    }
+    deck.cards[page].scroll = None;
+    library.sync_cards(&deck.cards);
+    assert_eq!(book.card_links(&library.cards), (8, 2));
+    assert!(library.append(&draft, &[]).is_err());
+    let prior = draft.question.clone();
+    assert!(
+        book.questions[1]
+            .fill(&mut draft, &[], &library.cards, false)
+            .is_err()
+    );
+    assert_eq!(draft.question, prior);
+    assert_eq!(draft.cards.0[1], Some(key));
+    assert!(library.install(book.clone(), &[], false).is_err());
+    assert_eq!(library.book, book);
+    book.questions[1]
+        .fill(&mut draft, &[], &library.cards, true)
+        .unwrap();
+    assert!(draft.cards.0.iter().all(Option::is_none));
+    assert!(draft.excluded.contains(&7));
+    let mut plain = Library::default();
+    plain.install(book, &[], true).unwrap();
+    assert_eq!(plain.book.card_links(&plain.cards), (0, 0));
+    assert!(
+        !serde_json::to_string(&plain.book)
+            .unwrap()
+            .contains("card_sha256")
+    );
 }
 
 #[test]

@@ -3,7 +3,7 @@ use super::*;
 use orange_program::scene::Input;
 
 impl Question {
-    fn describe(&self, ui: &mut egui::Ui, scenes: &[Scene]) -> bool {
+    fn describe(&self, ui: &mut egui::Ui, scenes: &[Scene], cards: &CardLibrary) -> bool {
         ui.strong(format!("{} · {} 秒", self.question, self.seconds));
         let mut valid = true;
         for (i, choice) in self.choices.iter().enumerate() {
@@ -20,6 +20,17 @@ impl Question {
                         valid = false;
                         text.push_str(&format!(" → #{} 场景不匹配", link.scene_id));
                     }
+                }
+            }
+            if let Some(key) = choice.card_sha256 {
+                if let Some((j, card)) = cards.find(key.0) {
+                    text.push_str(&format!(
+                        " → 信息卡 {}",
+                        crate::production::playlist::card_label(j, card)
+                    ));
+                } else {
+                    valid = false;
+                    text.push_str(" → 信息卡不匹配");
                 }
             }
             ui.label(text);
@@ -51,19 +62,26 @@ impl Library {
 
     fn import_preview(&mut self, ui: &mut egui::Ui, scenes: &[Scene]) {
         let book = self.pending.as_ref().unwrap();
-        let (links, missing) = book.links(scenes);
+        let (links, missing_scenes) = book.links(scenes);
+        let (card_links, missing_cards) = book.card_links(&self.cards);
+        let missing = missing_scenes + missing_cards;
         let fits = book.questions.len() + self.book.questions.len() <= LIMIT;
         ui.strong(format!(
             "核对题单 · {} 题 · {links} 个场景关联",
             book.questions.len()
         ));
+        if card_links > 0 {
+            ui.weak(format!(
+                "{card_links} 个信息卡关联。请核对本房间已保存卡组。"
+            ));
+        }
         egui::ScrollArea::vertical()
             .max_height(215.)
             .id_salt("pending-questions")
             .show(ui, |ui| {
                 for (i, entry) in book.questions.iter().enumerate() {
                     ui.label(format!("第 {} 题", i + 1));
-                    entry.describe(ui, scenes);
+                    entry.describe(ui, scenes, &self.cards);
                     ui.separator();
                 }
             });
@@ -72,7 +90,7 @@ impl Library {
         } else if missing > 0 {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
-                format!("{missing} 个场景不匹配。仅追加题目会移除本次导入的所有关联。"),
+                format!("{missing} 个关联不匹配。仅追加题目会移除本次导入的所有关联。"),
             );
         }
         let mut choice = None;
@@ -83,7 +101,7 @@ impl Library {
             {
                 choice = Some(false);
             }
-            if links > 0
+            if links + card_links > 0
                 && ui
                     .add_enabled(fits, egui::Button::new("仅追加题目"))
                     .clicked()
@@ -108,13 +126,13 @@ impl Library {
         };
         let current = &self.book.questions[self.selected];
         ui.strong(format!("已选第 {} 题", self.selected + 1));
-        current.describe(ui, scenes);
+        current.describe(ui, scenes, &self.cards);
         let (label, valid) = match action {
             Action::Remove => ("确认移除本题", true),
             Action::Replace(entry) => {
                 ui.separator();
                 ui.label("替换为");
-                ("确认替换本题", entry.describe(ui, scenes))
+                ("确认替换本题", entry.describe(ui, scenes, &self.cards))
             }
         };
         ui.horizontal_wrapped(|ui| {
@@ -176,8 +194,11 @@ impl Library {
             }
         });
         let q = &self.book.questions[self.selected];
-        let valid = q.describe(ui, scenes);
-        let linked = q.choices.iter().any(|c| c.scene.is_some());
+        let valid = q.describe(ui, scenes, &self.cards);
+        let linked = q
+            .choices
+            .iter()
+            .any(|c| c.scene.is_some() || c.card_sha256.is_some());
         ui.weak(if live {
             "填入会替换本轮草稿，保留当前聊天室选择。仍需预览和确认上屏。"
         } else {
@@ -203,9 +224,9 @@ impl Library {
             }
         });
         if let Some(plain) = plain {
-            match q.fill(form, scenes, plain) {
+            match q.fill(form, scenes, &self.cards, plain) {
                 Ok(()) => {
-                    self.note = "已填入，请核对选项及场景。";
+                    self.note = "已填入，请核对选项、场景和信息卡。";
                     return live;
                 }
                 Err(msg) => self.note = msg,
@@ -265,6 +286,16 @@ impl Library {
             if ui.button("打开题单…").clicked() {
                 self.start(ui.ctx(), false);
             }
+            if ui
+                .button("宠物街回应题单示例")
+                .on_hover_text("请先在信息卡编排里载入并保存「宠物街回应卡示例」。")
+                .clicked()
+            {
+                match file::decode(ANSWERS) {
+                    Ok(book) => self.pending = Some(book),
+                    Err(e) => self.note = e,
+                }
+            }
             if ui.button("宠物街题单示例").clicked() {
                 match file::decode(EXAMPLE) {
                     Ok(book) => self.pending = Some(book),
@@ -281,14 +312,14 @@ impl Library {
         if self.file.is_some() || self.pending.is_some() {
             return false;
         }
-        ui.weak("文件只含题目、选项、时长与可选的场景编号和摘要。请勿填入个人信息。");
+        ui.weak("文件只含题目、选项、时长与可选的场景编号、场景和信息卡摘要。请勿填入个人信息。");
         if self.list(ui, form, scenes, live) {
             return true;
         }
         if !live {
             ui.separator();
             ui.strong("编辑区");
-            form.fields(ui, scenes);
+            form.fields(ui, scenes, &self.cards);
         }
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -299,7 +330,7 @@ impl Library {
                 self.note = e;
             }
             if !live && total > 0 && ui.button("替换所选题目…").clicked() {
-                match Question::from_form(form, scenes) {
+                match Question::from_form(form, scenes, &self.cards) {
                     Ok(q) => self.confirm = Some(Action::Replace(q)),
                     Err(e) => self.note = e,
                 }
