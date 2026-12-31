@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Reviewed live tickers (0.2.188 development preview)
+
+[Source bec1e492](https://github.com/jihuisoftware/orange-streaming/commit/bec1e4923b76c105cdd8c6d1ef86dd7083a2f3ef) · [Operator guide and previews](live-ticker.md) · [Measurements and hashes](evidence/windows-live-ticker-0.2.188.json)
+
+- Independent studio and Windows room operators can preview and approve a scrolling announcement, approved product text, question or visual reply. The fixed title stays in place while the body crosses both layouts once. Existing source and controller checks continue to apply.
+- At 25 and 30 fps, FFmpeg decoded 1,734 frames across both loopback receivers and clean recordings. The moving text crossed each layout in both directions. The recordings omitted the messages. Neither route skipped frames or retried in those trials.
+- Disabling the origin route in a separate exercise removed its question while the other receiver stayed connected. The Windows room exercised preview pause, resume, a direction change and withdrawal of a simulated question. The export checks passed.
+- Verified 11 portable files and the embedded scene in `target/portable-0.2.188-live-ticker/orange-streaming.exe`. A 720p25 trial recorded 10,069 ms at 25 fps. Windows workspace tests passed 1,276 with 441 ignored. Seven selected integration tests passed separately. Formatting and strict Windows Clippy passed, along with strict Clippy for the programme, desktop, session and media worker crates on both Mac targets.
+- The trials used simulated comments. Native Mac timing, real chat accounts and viewer checks, equipment, endurance and installation remain open.
+
 ## 2026-12-31 · White balance and midtones (0.2.188 development preview)
 
 [Source dcf7c5f3](https://github.com/jihuisoftware/orange-streaming/commit/dcf7c5f3ec094ecc429c89574500dd3652fbd624) · [Operator guide](white-balance.md) · [Practice scene](../assets/templates/GrayCard.orange-scene) · [Measurements and hashes](evidence/windows-white-balance-0.2.188.json)

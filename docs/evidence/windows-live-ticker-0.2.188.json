@@ -1,0 +1,235 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "bec1e4923b76c105cdd8c6d1ef86dd7083a2f3ef",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-live-ticker",
+  "sha256": {
+    "orange-avatar-worker.exe": "acc843b50e43ce91a75268595db9850cb7ec9a5975bb420bf330428684e75bab",
+    "orange-media-worker.exe": "ecd32b6b706fd6b2b02c751bd7028baf2de450d2a69be7b327d910e6eba0841a",
+    "orange-streaming.exe": "2d968d241be70130770c5ac8711f0c3ac4dc3f737720335fb28276e48e23831c",
+    "orange-team-server.exe": "6ab57f78cfa33a39346981066d6ec2776840043ad7292a300b66a0b090d5293a",
+    "portable.json": "e7cd2c724393b7a3f18adca06134bbe7d29547e6d73fae67ef2a6e8bd068e72d",
+    "studio.md": "b1eecb38d34eaf4cd984d6e78ebd7e47dfe1027874e96cfedf3d098e4e424c1d"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1276,
+      "failed": 0,
+      "ignored": 441,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "manual_and_moderated_cards_share_the_programme_clock",
+      "on_screen_replies_follow_one_viewer_and_never_start_speech",
+      "rehearsal_reply_expires_on_pause_and_cannot_be_replayed",
+      "live_ticker_runs_both_directions_and_withdraws_a_moderated_reply",
+      "live_ticker_in_room_requires_preview_and_withdraws_the_practice_question",
+      "room_rehearsal_withdraws_a_simulated_question_on_screen",
+      "live_ticker_leaves_both_canvases_when_its_source_disconnects"
+    ]
+  },
+  "method": [
+    "Tested a clean source snapshot and separately checked both binaries with local changes present. The provider events were simulated. All media receivers used local loopback addresses.",
+    "Each studio trial used an initially dark scene. A four-second leftward notice expired normally. A rightward reply stayed up through lease renewal and disappeared after a simulated message withdrawal. FFmpeg decoded both receivers and a clean MP4. Centres are the mean horizontal positions of bright text pixels at one, two and three seconds after each item appeared. Each array lists landscape, portrait and recording in that order.",
+    "The clean recording was checked for unexpected light pixels on every frame. The live streams were checked before display and after withdrawal. The journal required two direction-specific entries per item and zero answers. The export excluded the test copy, provider identity and publishing key.",
+    "In a separate trial the origin route was disabled while a question was visible. The worker withdrew the question without a desktop hide request. The surviving receiver retained the connection and its decoded pixels confirmed removal.",
+    "The Windows room trial opened a simulated question, previewed leftward movement, paused and resumed the preview, changed direction and confirmed. The decoded recording showed the card between two clear intervals.",
+    "Landscape and portrait examples used the Moonlight scene with space reserved for the notice. Both show the midpoint of the same ten-second pass."
+  ],
+  "studio": [
+    {
+      "clean_omits_both": true,
+      "fps": 25,
+      "hidden_by_48k": 456960,
+      "outputs": [
+        {
+          "centres_px": [
+            [
+              370,
+              252,
+              134
+            ],
+            [
+              145,
+              259,
+              373
+            ]
+          ],
+          "clean": false,
+          "clear_after": 22,
+          "frames": 265,
+          "portrait": false,
+          "width": 480
+        },
+        {
+          "centres_px": [
+            [
+              213,
+              147,
+              81
+            ],
+            [
+              93,
+              154,
+              215
+            ]
+          ],
+          "clean": false,
+          "clear_after": 22,
+          "frames": 265,
+          "portrait": true,
+          "width": 270
+        },
+        {
+          "centres_px": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "clean": true,
+          "clear_after": 22,
+          "frames": 265,
+          "portrait": false,
+          "width": 480
+        }
+      ],
+      "redacted": true,
+      "retries": 0,
+      "skips": 0,
+      "start_48k": [
+        78720,
+        282240
+      ]
+    },
+    {
+      "clean_omits_both": true,
+      "fps": 30,
+      "hidden_by_48k": 448000,
+      "outputs": [
+        {
+          "centres_px": [
+            [
+              370,
+              252,
+              134
+            ],
+            [
+              145,
+              259,
+              372
+            ]
+          ],
+          "clean": false,
+          "clear_after": 27,
+          "frames": 313,
+          "portrait": false,
+          "width": 480
+        },
+        {
+          "centres_px": [
+            [
+              213,
+              147,
+              81
+            ],
+            [
+              93,
+              154,
+              215
+            ]
+          ],
+          "clean": false,
+          "clear_after": 27,
+          "frames": 313,
+          "portrait": true,
+          "width": 270
+        },
+        {
+          "centres_px": [
+            [
+              null,
+              null,
+              null
+            ],
+            [
+              null,
+              null,
+              null
+            ]
+          ],
+          "clean": true,
+          "clear_after": 27,
+          "frames": 313,
+          "portrait": false,
+          "width": 480
+        }
+      ],
+      "redacted": true,
+      "retries": 0,
+      "skips": 0,
+      "start_48k": [
+        78400,
+        284800
+      ]
+    }
+  ],
+  "disconnect": {
+    "clear_pixels_checked": true,
+    "healthy_connection_preserved": true,
+    "hidden_by_48k": 138240,
+    "reason": "source_lost",
+    "start_48k": 76800
+  },
+  "room": {
+    "destinations": 0,
+    "frames": 127,
+    "pixel_counts": [
+      [
+        0,
+        0
+      ],
+      [
+        103,
+        402
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "private_export_checked": true,
+    "reply": false,
+    "start_sample": 78720,
+    "withdrawn_by_sample": 193920
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Synthetic local inputs and independent software decoding only. Actual chat accounts, live viewing, physical equipment, native Mac, endurance, installation and upgrade checks remain open."
+  ]
+}
