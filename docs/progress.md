@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Moderation after a lost YouTube page (0.2.191 development preview)
+
+[Source b35de25f](https://github.com/jihuisoftware/orange-streaming/commit/b35de25f3ea529d7a1a6bad386ee2bdf0bb9519e) · [Operator guide](comment-recovery.md) · [Measurements](evidence/windows-chat-recovery-0.2.191.json)
+
+An intact retry can retain the draft and queue. When the page cursor is lost, the affected source withdraws its unfinished selections. A pending question must match both message and account on the first replacement page to return. Reconfirmed rows receive new local IDs and keep the original age. An earlier hold remains binding. Team schema 27 is unchanged.
+
+With synthetic comments, the studio rejected the stale review and played the next approved line. Both local receivers and the recording decoded 178 frames with zero audio peak before approval. On disposable PostgreSQL the team trial redacted four pending rows and blocked stale approval, reassigned accounts and late replay. A second exercise retained all 24 withdrawal receipts, including a cursor loss during speech. Each receiver decoded 1,380 pictures and the same connection remained open.
+
+Windows passed 1,399 workspace tests with 477 ignored, five additional desktop cases, two database cases and 29 diagnostic checks. Strict Clippy passed on Windows and both Apple targets. The unsigned preview is at `target/portable-0.2.191-chat-recovery`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/53003056835) was pending. Real channel moderation and Mac execution remain open.
+
+
 ## 2027-01-01 · Local comment withdrawal and desk loss (0.2.191 development preview)
 
 [Source 7780baaa](https://github.com/jihuisoftware/orange-streaming/commit/7780baaa4d29c64975110e1d295988ad198a9a77) · [Operator guide](comment-watch.md) · [Measurements](evidence/windows-comment-watch-0.2.191.json)
