@@ -1,0 +1,409 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "f7d7adb6c539ad752046edec08fbfe3d84b8fa6f",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-relay-opening",
+  "sha256": {
+    "orange-avatar-worker.exe": "681e500bdc1aaee18aa932632cfcc0e3885f757caaf1777462c605f2d549a594",
+    "orange-media-worker.exe": "96a003d01828b150b19431cb607f517a06a6250c8ef9a7bd07587d97c972189f",
+    "orange-streaming.exe": "ed5d90bf14f0461b61f313cdeafb44f83093a222b833f34007466d490e93cf6b",
+    "orange-team-server.exe": "d500f43285b636af9fd341f9d1b9f69b213be57687b68aecbd3aa7e02a4052bd",
+    "portable.json": "06406c8601f54ffe68ed0fceb560b0da9a11c3d747f7fc6a5129b9e15a1f0c6d",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1343,
+      "failed": 0,
+      "ignored": 464,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection",
+      "recording::mp4::manual_split::external_backup_waits_for_the_real_idr_and_accounts_for_skipped_pictures",
+      "recording::mp4::manual_split::external_directory_change_waits_for_the_next_upstream_keyframe",
+      "recording::mp4::manual_split::opening::external_opening_preserves_the_first_idr_only_for_the_current_attempt",
+      "recording::mp4::manual_split::timed_external_move_uses_an_upstream_keyframe",
+      "recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection",
+      "recording::shutdown::relay_propagates_shutdown_and_distinguishes_an_abrupt_upstream",
+      "production::tests::passthrough::external_relay_recognizes_emergency_shutdown",
+      "production::tests::passthrough::external_relay_reconnects_and_preserves_original_packets",
+      "production::tests::deferred::reconnect::restart_one_live_publisher_without_restarting_the_studio_or_relay",
+      "production::tests::deferred::record_then_select_routes_without_restarting_the_programme",
+      "production::tests::deferred::schedule::timed_relay_requires_the_original_ingest_and_a_new_confirmation_after_reconnect",
+      "production::tests::publish::signed_link_and_private_ca_work_end_to_end"
+    ]
+  },
+  "method": [
+    "Used the Windows portable media worker, disposable profiles, generated H.264 and AAC and loopback RTMP connections. No platform credentials, physical inputs or public broadcast.",
+    "FFmpeg supplied 110 video frames at 25 fps, with keyframes at zero and 75. Local TCP listeners held the outbound handshakes while input arrived. One link was released after at least six pictures. The second was released after at least twelve pictures, held through frame 48, disabled and re-enabled, or dropped to force a retry. Each connection started with decoder headers and an independently decodable picture.",
+    "Compared the AVC and AAC packet hashes on each receiver with its expected suffix in the simultaneous recording. FFmpeg decoded the video and tone. Trigger times and timestamps are local observations. The second destination must never inherit the first attempt's pictures after a disable or failed handshake.",
+    "The storage trial used the same long-GOP input and MP4 duration-field lock as the previous revision. The local backup waits for a fresh upstream keyframe. The network continues with its existing socket. The previous and current handshake results are individual observations. Neither is a guarantee for a particular platform.",
+    "The local RTMPS fixture initially could not import its temporary PKCS#12 identity inside the sandbox. The repeat with native Windows identity access passed. The receiver verified the signed stream name and scoped CA and observed no application sessions with an untrusted certificate."
+  ],
+  "openings": [
+    {
+      "case": "short",
+      "first": {
+        "aac_packets": 207,
+        "frames": 110,
+        "from": 0,
+        "hashes_matched": true
+      },
+      "first_opening": {
+        "age_ms": 84,
+        "bytes": 53795,
+        "frames": 15,
+        "packets": 42
+      },
+      "second": {
+        "aac_packets": 207,
+        "frames": 110,
+        "from": 0,
+        "hashes_matched": true
+      },
+      "second_opening": {
+        "age_ms": 86,
+        "bytes": 53795,
+        "frames": 15,
+        "packets": 42
+      },
+      "second_retries": 0
+    },
+    {
+      "case": "expired",
+      "first": {
+        "aac_packets": 207,
+        "frames": 110,
+        "from": 0,
+        "hashes_matched": true
+      },
+      "first_opening": {
+        "age_ms": 78,
+        "bytes": 53795,
+        "frames": 15,
+        "packets": 42
+      },
+      "second": {
+        "aac_packets": 66,
+        "frames": 35,
+        "from": 75,
+        "hashes_matched": true
+      },
+      "second_opening": null,
+      "second_retries": 0
+    },
+    {
+      "case": "toggle",
+      "first": {
+        "aac_packets": 207,
+        "frames": 110,
+        "from": 0,
+        "hashes_matched": true
+      },
+      "first_opening": {
+        "age_ms": 73,
+        "bytes": 53795,
+        "frames": 15,
+        "packets": 42
+      },
+      "second": {
+        "aac_packets": 66,
+        "frames": 35,
+        "from": 75,
+        "hashes_matched": true
+      },
+      "second_opening": null,
+      "second_retries": 0
+    },
+    {
+      "case": "retry",
+      "first": {
+        "aac_packets": 207,
+        "frames": 110,
+        "from": 0,
+        "hashes_matched": true
+      },
+      "first_opening": {
+        "age_ms": 71,
+        "bytes": 53795,
+        "frames": 15,
+        "packets": 42
+      },
+      "second": {
+        "aac_packets": 66,
+        "frames": 35,
+        "from": 75,
+        "hashes_matched": true
+      },
+      "second_opening": null,
+      "second_retries": 1
+    }
+  ],
+  "storage_trial": {
+    "first_input_frame": 0,
+    "matched_video_packets": 35,
+    "network_frames": 260,
+    "redacted": true,
+    "retries": 0,
+    "timing": {
+      "cause": "sync",
+      "discarded_video": 74,
+      "elapsed_ms": 3003,
+      "failure": null,
+      "from_part": 3,
+      "keyframe_ms": 2957,
+      "requested_idr": false,
+      "resumed_part": 4,
+      "run": 1,
+      "video_interval_ms": 3000
+    }
+  },
+  "prior_storage_trial": {
+    "revision": "286aa67f37640ecc3e436cf43750927c9d9d9892",
+    "first_input_frame": 75,
+    "network_frames": 185
+  },
+  "regressions": {
+    "retry": {
+      "arch": "x86_64",
+      "duplicate_rejected": true,
+      "healthy_skipped": 0,
+      "local": {
+        "peak": 4163,
+        "pictures": 290
+      },
+      "os": "windows",
+      "remaining_ms": 3853,
+      "retries": 3,
+      "send_ms": 67,
+      "tall": {
+        "peak": 4161,
+        "pictures": 58
+      },
+      "version": "0.2.188",
+      "wide": {
+        "peak": 4163,
+        "pictures": 290
+      },
+      "wrong_session_rejected": true
+    },
+    "shutdown": {
+      "abrupt_input": "error",
+      "arch": "x86_64",
+      "intentional_video_packets": [
+        35,
+        35,
+        35
+      ],
+      "lost_events": 0,
+      "operator_stop_ms": 51,
+      "os": "windows",
+      "segments_decoded": 4,
+      "version": "0.2.188"
+    },
+    "avc": [
+      {
+        "container": "mp4",
+        "corrected": 225,
+        "keys": 9,
+        "first": {
+          "audio": 422,
+          "decoded_samples": 432128,
+          "first_source_frame": 25,
+          "matched_key_flags_and_payloads": true,
+          "video": 225
+        },
+        "connections_per_target": 1
+      },
+      {
+        "container": "flv",
+        "corrected": 225,
+        "keys": 9,
+        "first": {
+          "audio": 422,
+          "decoded_samples": 432128,
+          "first_source_frame": 25,
+          "matched_key_flags_and_payloads": true,
+          "video": 225
+        },
+        "connections_per_target": 1
+      }
+    ],
+    "desktop": [
+      [
+        {
+          "fps": 25,
+          "width": 640,
+          "height": 360,
+          "input_frames": 125,
+          "recording": {
+            "audio": 235,
+            "video": 125
+          },
+          "targets": [
+            {
+              "audio": 235,
+              "video": 125
+            },
+            {
+              "audio": 235,
+              "video": 125
+            }
+          ]
+        },
+        {
+          "fps": 30,
+          "width": 360,
+          "height": 640,
+          "input_frames": 150,
+          "recording": {
+            "audio": 235,
+            "video": 150
+          },
+          "targets": [
+            {
+              "audio": 235,
+              "video": 150
+            },
+            {
+              "audio": 235,
+              "video": 150
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "fps": 25,
+          "width": 640,
+          "height": 360,
+          "input_frames": 125,
+          "recording": {
+            "audio": 235,
+            "video": 125
+          },
+          "targets": [
+            {
+              "audio": 235,
+              "video": 125
+            },
+            {
+              "audio": 235,
+              "video": 125
+            }
+          ]
+        },
+        {
+          "fps": 30,
+          "width": 360,
+          "height": 640,
+          "input_frames": 150,
+          "recording": {
+            "audio": 235,
+            "video": 150
+          },
+          "targets": [
+            {
+              "audio": 235,
+              "video": 150
+            },
+            {
+              "audio": 235,
+              "video": 150
+            }
+          ]
+        }
+      ]
+    ],
+    "rtmps": {
+      "abs_p95_ms": 0,
+      "arch": "x86_64",
+      "audio": 361,
+      "canvas": "portrait",
+      "connections": 1,
+      "connections_before_confirm": 0,
+      "frames": 193,
+      "network": {
+        "attempts": 2,
+        "ipv6": false,
+        "lookup_ms": 0,
+        "selected": 2,
+        "tcp_ms": 263
+      },
+      "os": "windows",
+      "pairs": 6,
+      "redacted": true,
+      "retries": 1,
+      "saved_targets_reopened": true,
+      "scoped_ca_verified": true,
+      "signed_name_verified": true,
+      "untrusted_application_sessions": 0,
+      "version": "0.2.188"
+    }
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.06,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52953702627",
+  "earlier_native": {
+    "revision": "2d22fb655a8d510d309dce2db493d4db822ee661",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52941575181/job/163914172621",
+    "intel": {
+      "app": true,
+      "storage": {
+        "complete": 3,
+        "total": 3,
+        "av_pairs": 36,
+        "abs_p95_ms": 0,
+        "retries": 0
+      },
+      "timer": {
+        "passed": 7,
+        "start_ms": 3001,
+        "stop_ms": 4002,
+        "window_delay_ms": 2,
+        "session_ms": 6002,
+        "matched_video": 204,
+        "matched_aac": 383
+      },
+      "playlist": {
+        "passed": false,
+        "fps": 30,
+        "output": 0,
+        "skipped": 13,
+        "late": 3,
+        "peak_encode_us": 382729,
+        "lagged": 0,
+        "reused": 368,
+        "completed": 556
+      }
+    },
+    "windows_x64": "passed",
+    "intel_return_to_windows": "passed",
+    "apple_silicon": "cancelled",
+    "apple_silicon_return_to_windows": "artifact download failed",
+    "note": "The Intel job predates the returning-scene cache and this relay change."
+  },
+  "limits": [
+    "Media that cannot be joined within the age and capacity limits may still be missed. Platform playback, long broadcasts, real devices and native Mac relay behaviour remain open."
+  ]
+}

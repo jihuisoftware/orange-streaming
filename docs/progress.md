@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Preserve external relay openings (0.2.188 development preview)
+
+[Source f7d7adb6](https://github.com/jihuisoftware/orange-streaming/commit/f7d7adb6c539ad752046edec08fbfe3d84b8fa6f) · [Operator guide](relay-start.md) · [Measurements](evidence/windows-relay-opening-0.2.188.json)
+
+Each enabled destination can hold up to a second of encoded input during its own handshake. The queue begins at a validated keyframe. Disabling a destination or ending an attempt discards its pending pictures. The desk reports the retained picture count and age.
+
+In the short handshake trial both Windows loopback receivers got all 110 video and 207 AAC packets. Each payload matched the local recording. During expiry, reactivation and retry the affected output began at frame 75 while the other kept all 110. Repeating the recording backup test produced 260 network frames from frame zero. The previous run had received 185 starting at frame 75. The local preview is at `target/portable-0.2.188-relay-opening`.
+
+The workspace passed 1,343 tests with 464 ignored. Thirteen additional tests passed with the packaged worker, including a signed RTMPS rerun with native Windows identity access. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52953702627) was pending when checked. The [earlier Intel Mac run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52941575181/job/163914172621) passed all seven receiver timer cases and storage isolation, then reported 13 skipped frames in the 30 fps playlist test. That build predates the returning-scene optimization. The Apple silicon job was cancelled. Native Mac and live platform checks remain open.
+
 ## 2026-12-31 · Faster recording recovery and gap reporting (0.2.188 development preview)
 
 [Source 286aa67f](https://github.com/jihuisoftware/orange-streaming/commit/286aa67f37640ecc3e436cf43750927c9d9d9892) · [Recovery measurements](recording-relocation.md#check-a-storage-interruption) · [Windows results](evidence/windows-backup-timing-0.2.188.json)
