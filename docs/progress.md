@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Windows 0.2.188 beta and dual-stack publishing
+
+[Source 1d86ba1](https://github.com/jihuisoftware/orange-streaming/commit/1d86ba1c94b62ab28deec1cb1c043faa8a911dbc) · [Packages](windows-beta.md) · [Connection details](dual-stack.md) · [Measurements and hashes](evidence/windows-0.2.188-beta-and-dual-stack.json)
+
+- The desktop server check and live sender share a bounded IPv4 and IPv6 connector. Only the selected TCP socket can negotiate TLS or RTMP. The live desk, local history and diagnostics retain the address family, lookup and TCP times and the winning attempt number. Existing history requires no backfill.
+- On this host, both literal loopback families connected directly. An IPv4-only listener reached through localhost connected on the second address after 254 ms of TCP time. In the scoped certificate rehearsal, the successful pre-show check took 279 ms overall and sent no application commands. The separate signed publisher created one media connection. After certificate restoration, the sender resumed writing in 4.28 seconds. FFmpeg verified the recovered media independently.
+- Verified all 11 portable payload files, MSI metadata and 0.2.187 upgrade codes, and the nine-file node archive. The unsigned desktop completed the 720p25 check at 24.99 fps with nine matched markers and an absolute P95 of 0 ms. Additional tests covered reconnection at both frame rates, recording faults and playback, capture revocation, a Windows room handoff, team scheduling and two local failover receivers.
+- Passed 1,225 Rust tests with 417 ignored by default, 16 Node checks and strict Clippy on Windows and on the affected crates for both Mac targets. [Current native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52876140091) was in progress at review. Installation and account acceptance remain open.
+- [Earlier run 201](https://github.com/jihuisoftware/orange-streaming/actions/runs/52699470612) reopened both native Mac edits on Windows. In [run 204](https://github.com/jihuisoftware/orange-streaming/actions/runs/52711589950), both Mac runners passed full-volume isolation with 36 matched pairs and zero retries, and both found independent decoders. Intel passed the frame and playlist checks but artifact upload failed. Apple silicon still lost pictures in deferred publishing and playlist playback. The full Mac gate remains open.
+
 ## 2026-12-30 · Check an RTMP destination without publishing (0.2.187 development preview)
 
 [Source f260b1f](https://github.com/jihuisoftware/orange-streaming/commit/f260b1ff8beb28f55efd616f8295bce9b930565a) · [Operator guide](route-check.md) · [Measurements and hashes](evidence/windows-0.2.187-transport-check.json)
