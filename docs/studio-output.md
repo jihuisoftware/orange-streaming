@@ -808,6 +808,8 @@ Before a show, open **投票题单** to [prepare, order and save audience questi
 
 Use **关联信息卡（可选）** to link saved announcements. A unique winner unlocks **预览领先信息卡**. Try the [Pet Street example](poll-followups.md) before connecting chats.
 
+Open **关键词回应** to [approve exact keyword replies](keyword-replies.md). Each selected card supplies one trigger and one fixed visual answer. Use **停止关键词回应** to revoke approval.
+
 在独立工作台的本机场景中，可用 YouTube 与 Twitch 评论统计选票，也可用仅录像模式排练。操作员先确认提问，再决定是否公布汇总票数和预览领先场景。[操作指南](../packaging/windows/studio.md#观众投票) · [开发说明和复验步骤](audience-polls.md)
 
 ## 直播信息卡

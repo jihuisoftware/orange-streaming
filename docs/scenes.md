@@ -18,6 +18,8 @@ The [poll collection](poll-collections.md) can link each option to a saved previ
 
 For a [winning announcement](poll-followups.md), the poll editor uses the same saved card fingerprints as scene playlists. Only the confirmed card goes to the ordinary overlay channel. The vote never changes the current scene.
 
+[Keyword responses](keyword-replies.md) are scoped to one programme scene. Only fixed, reviewed text may occupy a free card slot. A scene take or playlist ends this authorization.
+
 For a server with several addresses, the studio check and the live sender share [TCP fallback](dual-stack.md). Local recording and the other destinations keep their own clocks and queues during a reconnect.
 
 To check only a destination before attaching a camera or starting a recording, [review the server handshake](route-check.md). The test does not start a programme or enable an output.

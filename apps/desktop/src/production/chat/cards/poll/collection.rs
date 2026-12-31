@@ -224,7 +224,7 @@ impl Book {
 
 #[derive(Default)]
 pub(crate) struct Library {
-    pub(super) cards: CardLibrary,
+    pub(in crate::production::chat) cards: CardLibrary,
     book: Book,
     draft: Form,
     selected: usize,

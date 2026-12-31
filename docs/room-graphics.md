@@ -30,6 +30,8 @@ For [spoken announcements](card-narration.md) leave the presenter off and approv
 
 Select **回复上屏** to start with an empty reply and keep the message private. A room without a presenter can still use approved local product facts. Review the two layouts before confirming. The [reply workflow](live-cards.md#reply-on-screen-without-speech) also works in a recording-only rehearsal.
 
+For prewritten introductions try [keyword replies](keyword-replies.md). Check the exact source, both layouts for each body, interval and submission limit before enabling. The stop button also withdraws the current keyword reply.
+
 ## Use an authorized chat
 
 Follow [Room comments](room-comments.md) to verify the video or channel for each target. The operator can edit a comment before displaying it. The editor omits the nickname, but the message itself may include private details. Check the wording before confirmation. Removing a comment, banning its author or losing the original connection withdraws the pinned question.

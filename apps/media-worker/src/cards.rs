@@ -31,6 +31,8 @@ pub struct Show {
     issued_ms: u64,
     pub origin: Option<Origin>,
     #[serde(default)]
+    keyword_reply: bool,
+    #[serde(default)]
     read_aloud: Vec<usize>,
     spec: Content,
 }
@@ -99,6 +101,7 @@ struct Poll {
 
 struct Active {
     poll: Option<Poll>,
+    keyword_reply: bool,
     reply: bool,
     id: String,
     origin: Option<Origin>,
@@ -156,7 +159,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"read_aloud":card.reads_current(),"origin":card.origin,"reply":card.reply,"ticker":card.images.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"read_aloud":card.reads_current(),"origin":card.origin,"reply":card.reply,"keyword_reply":card.keyword_reply,"ticker":card.images.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -221,6 +224,7 @@ impl Controller {
         value["read_aloud_version"] = json!(1);
         value["deck_tickers"] = json!(true);
         value["ticker_version"] = json!(1);
+        value["keyword_version"] = json!(1);
         value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
@@ -239,6 +243,9 @@ impl Controller {
                 }
             }
             value["origin"] = json!(c.origin);
+            if c.keyword_reply {
+                value["keyword_reply"] = true.into();
+            }
             if c.reply {
                 value["reply"] = true.into();
             }
@@ -301,6 +308,11 @@ impl Controller {
                     ticker: Ticker { reply: true, .. }
                 }
         );
+        // Automatic replies can only fill a vacant slot. The regular
+        // source, content and speech checks also apply to this operation.
+        if edit.keyword_reply && (!reply || edit.origin.is_none() || controller.occupied()) {
+            return Err("card unavailable");
+        }
         let poll = if let Content::Poll(board) = &edit.spec {
             if board.sources.is_empty() != room.config.destinations.is_empty()
                 || !board.sources.iter().copied().all(eligible)
@@ -384,10 +396,13 @@ impl Controller {
         let gate = room.standby.permit()?;
         if gate.revision() != edit.gate
             || *stop.borrow()
-            || !room
-                .scenes
-                .as_ref()
-                .is_some_and(|s| s.can_resume(Some(edit.scene)))
+            || !room.scenes.as_ref().is_some_and(|s| {
+                if edit.keyword_reply {
+                    s.keyword_ready(edit.scene)
+                } else {
+                    s.can_resume(Some(edit.scene))
+                }
+            })
         {
             return Err("card changed");
         }
@@ -401,6 +416,7 @@ impl Controller {
         let mut s = controller.state.lock().unwrap();
         if s.revision != edit.expected
             || !controller.fresh(edit.issued_ms)
+            || (edit.keyword_reply && s.current.is_some())
             || s.current.as_ref().is_some_and(|c| c.id == edit.id)
         {
             return Err("card changed");
@@ -411,6 +427,7 @@ impl Controller {
         s.current = Some(Active {
             poll,
             reply,
+            keyword_reply: edit.keyword_reply,
             id: edit.id,
             origin: edit.origin,
             scene: edit.scene,
@@ -515,12 +532,16 @@ impl Controller {
         let initial = {
             let s = self.state.lock().unwrap();
             let c = s.current.as_ref()?;
-            c.start.is_none().then_some((s.revision, c.scene))
+            (c.start.is_none() || c.keyword_reply).then_some((s.revision, c.scene, c.keyword_reply))
         };
-        let ready = initial.is_none_or(|(_, scene)| {
-            room.scenes
-                .as_ref()
-                .is_some_and(|s| s.can_resume(Some(scene)))
+        let ready = initial.is_none_or(|(_, scene, keyword)| {
+            room.scenes.as_ref().is_some_and(|s| {
+                if keyword {
+                    s.keyword_ready(scene)
+                } else {
+                    s.can_resume(Some(scene))
+                }
+            })
         });
         let mut s = self.state.lock().unwrap();
         s.sample = sample;
@@ -690,6 +711,7 @@ mod tests {
                 current: Some(Active {
                     poll: None,
                     reply: false,
+                    keyword_reply: false,
                     id: "first".into(),
                     origin: Some(Origin {
                         target: 1,

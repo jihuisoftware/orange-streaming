@@ -366,6 +366,17 @@ impl Switcher {
             s.playlist.active = None;
         }
     }
+    /// A chat trigger cannot take the card slot away from a playlist,
+    /// including a delayed cue surviving its final take.
+    pub(crate) fn keyword_ready(&self, version: u64) -> bool {
+        let s = self.state.lock().unwrap();
+        s.version == version
+            && s.active.is_some()
+            && s.pending.is_none()
+            && s.applying.is_none()
+            && !s.playlist.busy()
+            && s.playlist.cue.is_none()
+    }
     pub fn start_playlist(&self, request: Request) -> Result<u64, &'static str> {
         let mut s = self.state.lock().unwrap();
         if s.playlist.busy()

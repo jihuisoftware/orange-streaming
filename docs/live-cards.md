@@ -8,6 +8,8 @@ Live cards let an operator put an announcement, a product note or a selected que
 
 A timed operator announcement can [read its public body aloud](card-narration.md) after a separate voice approval. Questions, replies and polls stay silent.
 
+For a limited period you can [approve fixed keyword replies](keyword-replies.md) from a saved deck. This is a separate opt-in control. The usual manual review remains available.
+
 To prepare a reusable list before going live, see [card decks](card-decks.md). The saved deck is independent of the live comment editor.
 
 [Audience polls](audience-polls.md) use the same graphic layer. Replacing an open poll with a manual card cancels voting.

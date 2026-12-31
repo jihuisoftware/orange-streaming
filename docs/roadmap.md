@@ -548,6 +548,8 @@ The development build adds [portable poll collections](poll-collections.md). An 
 
 [Poll follow-ups](poll-followups.md) connect an audience choice to a saved announcement. Verify the final tally, original choice after a runoff, matching deck content and a fresh operator confirmation. Confirm the announcement remains independent of the poll and cannot trigger a scene take.
 
+For [keyword replies](keyword-replies.md), require session-specific approval of fixed responses, source selection, rate and time limits. Check stale input, moderation, source changes, explicit stop, graphic priority and privacy on both desks.
+
 **0.2.186** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.
 
 **0.2.186** · [Saved room verification](booking-checks.md#verify-a-saved-rooms-packages) lets the operator check the complete primary, backup and actor packages before booking. It can detect a same-length substitution that the quick scheduling check cannot.

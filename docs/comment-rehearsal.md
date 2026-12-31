@@ -4,6 +4,8 @@ Practice moderation, question graphics and presenter replies with three simulate
 
 Try the [repeated question rehearsal](repeated-questions.md#local-rehearsal) with two different simulated viewers and the same example.
 
+To test a bounded automatic interaction without a chat account, [rehearse a keyword](keyword-replies.md) with the Pet Street response cards. The simulated button submits a message as the currently selected rehearsal viewer.
+
 Use [comment holds](comment-hold.md) to send selected phrases to a separate review list before trying any card or speech action.
 
 ## Record a question

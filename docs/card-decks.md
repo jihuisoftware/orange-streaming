@@ -12,6 +12,8 @@ For a shorter run import [PetStreetTicker.orange-cards](../assets/templates/PetS
 
 For an interactive rehearsal choose **宠物街回应卡示例** and save it in a spare room. Use the [matching poll collection](poll-followups.md) to introduce a pet after a vote. Each winning announcement requires fresh approval.
 
+The same example supports [exact keyword responses](keyword-replies.md). A separate, time-limited approval is required for replies. Saving or importing a deck cannot enable them.
+
 To [read selected cards aloud](card-narration.md), start a local scene without a presenter and check the voice box on each desired page during confirmation. Opening the list again clears those choices.
 
 ## Prepare a show

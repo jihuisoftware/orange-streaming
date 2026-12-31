@@ -330,6 +330,12 @@ pub(in crate::production::chat) struct Panel {
 }
 
 impl Panel {
+    pub(in crate::production::chat) fn busy(&self) -> bool {
+        self.reviewing()
+            || self.round.is_some()
+            || self.pending_card.is_some()
+            || self.hiding.is_some()
+    }
     pub(in crate::production::chat) fn reviewing(&self) -> bool {
         self.review.is_some() || self.followup.is_some() || self.browsing
     }

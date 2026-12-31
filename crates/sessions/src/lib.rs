@@ -380,6 +380,11 @@ impl Entry {
             {
                 return None;
             }
+            let automatic = match msg.get("keyword_reply") {
+                None | Some(Value::Bool(false)) => "",
+                Some(Value::Bool(true)) if reply => " · 关键词回应",
+                _ => return None,
+            };
             let spoken = match msg.get("read_aloud") {
                 None | Some(Value::Bool(false)) => "",
                 Some(Value::Bool(true))
@@ -426,7 +431,7 @@ impl Entry {
             Some((
                 "live_card".into(),
                 format!(
-                    "#{} · {action} · {origin}{ticker}{spoken} · {} ms",
+                    "#{} · {action} · {origin}{automatic}{ticker}{spoken} · {} ms",
                     msg["revision"].as_u64()?,
                     msg["sample_48k"].as_u64()? / 48
                 ),

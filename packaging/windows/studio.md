@@ -317,6 +317,12 @@ A selected comment or reply still requires an active, reviewed source and lasts 
 3. 确认两种画幅后点「确认回复上屏」。若节目已有信息卡，须确认替换。替换投票会停止计票。回复出现在所有节目画幅和普通录像中，净版录像隐藏回复。此操作不会向聊天室发消息或触发语音。
 4. 中控收到开始显示的回执后，原评论旁标注「已回复上屏」。它还可以留在候选中继续选答。撤回评论、屏蔽该观众、来源断开或中控失去续期都会撤下关联回复。撤下无法删除观众已经看到的画面。
 
+### Keyword replies
+
+Use **关键词回应** with a saved card deck. The title is the exact trigger, the body is the public reply. Select eligible chat sources and cards, set the interval, submission and time limits, then choose **核对关键词回应…**. Check every page before **确认本场自动显示已核对回复**. Matching comments can now trigger reviewed replies without another click. Choose **停止关键词回应** to end the authorization.
+
+For a recording-only rehearsal, save **宠物街回应卡示例** in a spare room and select **豆豆**. After approval choose **模拟关键词 · 豆豆**. No account or model is required.
+
 ### 找回最近播过的场景
 
 1. 在独立工作台或 Windows 本机场景房间，从场景 A 切到 B。等转场完成，在切场区展开「最近播过的场景」。列表按最近切出的顺序显示最多六个不同场景。时间是该版画面完成切入时的节目时间。

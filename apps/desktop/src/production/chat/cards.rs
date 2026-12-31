@@ -2,6 +2,7 @@
 //! workflow. The worker receives only the approved card, never a row handle,
 //! author, provider message ID or draft.
 pub(crate) mod deck;
+pub(super) mod keywords;
 mod narration;
 pub(crate) mod poll;
 mod ticker;
@@ -156,7 +157,7 @@ impl Preview {
                 );
             }
         });
-        ui.label("示意背景 · 信息卡会出现在所有节目画幅、普通录像和推流中，包括稍后启用的目标。净版录像不显示信息卡。切场后继续显示。");
+        ui.label("示意背景 · 信息卡会出现在所有节目画幅、普通录像和推流中，包括稍后启用的目标。净版录像不显示信息卡。");
     }
 }
 
@@ -369,6 +370,51 @@ struct Lease {
     last_ping: Option<Instant>,
 }
 
+impl Lease {
+    fn maintain(
+        &mut self,
+        sources: &mut Sources,
+        s: &Value,
+        send: &mut impl FnMut(Value) -> bool,
+    ) -> bool {
+        let card = &s["card"];
+        let visible = card["id"].as_str() == Some(self.id.as_str());
+        if !visible && (self.seen || self.submitted.elapsed() >= Duration::from_secs(4)) {
+            return false;
+        }
+        self.seen |= visible;
+        if !self.pin.present(sources, s) {
+            // A hide queued behind an in-flight show still addresses just
+            // this card. The worker also expires the lease without us.
+            return !send(json!({"command":"hide_card","id":self.id}));
+        }
+        if visible
+            && card["reply"] == true
+            && card["start_sample_48k"].is_u64()
+            && card["origin"]["target"].as_u64() == Some(self.pin.row.target as u64)
+            && card["origin"]["connection"].as_i64() == Some(self.pin.link)
+            && let Some(row) = sources.get_mut(&self.pin.row.target).and_then(|src| {
+                src.inbox
+                    .pending
+                    .iter_mut()
+                    .find(|r| r.serial == self.pin.row.serial)
+            })
+        {
+            row.screen_reply = true;
+        }
+        if visible
+            && self
+                .last_ping
+                .is_none_or(|t| t.elapsed() >= Duration::from_millis(650))
+            && let Some(at) = card["now_ms"].as_u64()
+            && send(json!({"command":"renew_card","id":self.id,"issued_ms":at}))
+        {
+            self.last_ping = Some(Instant::now());
+        }
+        true
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Panel {
     draft: Option<Draft>,
@@ -379,6 +425,9 @@ pub(super) struct Panel {
 impl Panel {
     pub fn editing(&self) -> bool {
         self.draft.is_some()
+    }
+    pub(super) fn busy(&self) -> bool {
+        self.pending.is_some() || self.editing()
     }
     pub fn can_draft(&self, s: &Value) -> bool {
         self.draft.is_none() && self.pending.is_none() && Stamp::read(s).is_some()
@@ -459,42 +508,8 @@ impl Panel {
                 self.message = "未确认上屏，请核对监看和场次状态。".into();
             }
         }
-        self.leases.retain_mut(|lease| {
-            let visible = card["id"].as_str() == Some(lease.id.as_str());
-            if !visible && (lease.seen || lease.submitted.elapsed() >= Duration::from_secs(4)) {
-                return false;
-            }
-            lease.seen |= visible;
-            if !lease.pin.present(sources, s) {
-                // A hide queued behind an in-flight show still addresses just
-                // this card. The worker also expires the lease without us.
-                return !send(json!({"command":"hide_card","id":lease.id}));
-            }
-            if visible
-                && card["reply"] == true
-                && card["start_sample_48k"].is_u64()
-                && card["origin"]["target"].as_u64() == Some(lease.pin.row.target as u64)
-                && card["origin"]["connection"].as_i64() == Some(lease.pin.link)
-                && let Some(row) = sources.get_mut(&lease.pin.row.target).and_then(|src| {
-                    src.inbox
-                        .pending
-                        .iter_mut()
-                        .find(|r| r.serial == lease.pin.row.serial)
-                })
-            {
-                row.screen_reply = true;
-            }
-            if visible
-                && lease
-                    .last_ping
-                    .is_none_or(|t| t.elapsed() >= Duration::from_millis(650))
-                && let Some(at) = card["now_ms"].as_u64()
-                && send(json!({"command":"renew_card","id":lease.id,"issued_ms":at}))
-            {
-                lease.last_ping = Some(Instant::now());
-            }
-            true
-        });
+        self.leases
+            .retain_mut(|lease| lease.maintain(sources, s, &mut send));
     }
     fn submit(
         &mut self,
@@ -551,6 +566,12 @@ impl Panel {
                     "投票中"
                 } else if card["rotation"].is_object() {
                     "卡组"
+                } else if card["keyword_reply"] == true {
+                    if card["origin"]["target"] == 0 {
+                        "模拟关键词回应"
+                    } else {
+                        "关键词回应"
+                    }
                 } else if card["reply"] == true {
                     if card["origin"]["target"] == 0 {
                         "模拟回复"

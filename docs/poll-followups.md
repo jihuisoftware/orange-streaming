@@ -2,6 +2,8 @@
 
 Link poll choices to cards saved in the current room. A vote can suggest an operator-written message, such as a pet introduction or a product note. Only a separate confirmation sends it to the programme. No model, avatar, camera or external chat account is required for rehearsal.
 
+For an individual viewer request without a vote, try [preapproved keyword replies](keyword-replies.md) with the same saved cards.
+
 ## Try the Pet Street pair
 
 Use a spare room in the independent studio or the Windows room desk. Saving the example replaces the room's current deck. Export any cards you want to keep first.

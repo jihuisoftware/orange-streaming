@@ -22,11 +22,17 @@ pub(super) struct Row {
     pub serial: u64,
     pub priority: Option<usize>,
     pub screen_reply: bool,
+    pub posted_ms: i64,
     pub received: std::time::Instant,
     key: Identity,
     pub author: String,
     pub text: String,
     pub at: i64,
+}
+impl Row {
+    pub(super) fn account(&self) -> [u8; 32] {
+        self.key.author
+    }
 }
 #[derive(Default)]
 pub(super) struct Inbox {
@@ -198,6 +204,7 @@ impl Inbox {
                         self.discarded += 1;
                     } else {
                         let row = Row {
+                            posted_ms: at_ms,
                             serial: self.accepted,
                             priority: None,
                             screen_reply: false,

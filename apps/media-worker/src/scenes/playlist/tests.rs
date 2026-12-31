@@ -10,6 +10,15 @@ fn current() -> Switcher {
     s.published(&Scene::new(1, "live".into()), 1920);
     s
 }
+#[test]
+fn keyword_replies_yield_to_pending_scene_changes_and_playlists() {
+    let s = current();
+    assert!(s.keyword_ready(0));
+    assert!(!s.keyword_ready(1));
+    s.start_playlist(list(1, 0)).unwrap();
+    assert!(!s.keyword_ready(0));
+}
+
 fn entry(id: u32) -> Item {
     Item {
         scene: Scene::new(id, format!("private-{id}")),

@@ -43,6 +43,7 @@ pub(crate) struct Desk {
     answer: Option<answers::Selection>,
     picking: Option<sources::Picker>,
     cards: cards::Panel,
+    keywords: cards::keywords::Panel,
     polls: cards::poll::Panel,
     sources: BTreeMap<usize, Source>,
     focused: usize,
@@ -383,8 +384,9 @@ impl Desk {
     }
     pub(crate) fn release_with(
         &mut self,
-        send: impl FnMut(Value) -> bool,
+        mut send: impl FnMut(Value) -> bool,
     ) -> Result<(), &'static str> {
+        self.keywords.release(&mut send);
         self.disconnect_all();
         self.cards.release();
         self.polls = Default::default();
@@ -431,7 +433,7 @@ impl Desk {
         &self.library.cards
     }
     pub(crate) fn editing_card(&self) -> bool {
-        self.cards.editing() || self.polls.reviewing()
+        self.cards.editing() || self.polls.reviewing() || self.keywords.reviewing()
     }
     pub(super) fn graphics(
         &mut self,
@@ -453,6 +455,14 @@ impl Desk {
     ) {
         let cards = materials.unwrap_or(&self.library.cards);
         self.cards.show(ui, &self.sources, s, &mut send, cards);
+        self.keywords.show(
+            ui,
+            &mut self.sources,
+            s,
+            &editor.poll_collection().0.cards,
+            !self.cards.busy() && !self.polls.busy(),
+            &mut send,
+        );
         self.polls.show(
             ui,
             &mut self.sources,
@@ -480,6 +490,13 @@ impl Desk {
         self.refresh_mute(s, stopping);
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&mut self.sources, s, &mut send);
+        self.keywords.tick(
+            &mut self.sources,
+            s,
+            stopping,
+            self.cards.busy() || self.polls.busy(),
+            &mut send,
+        );
         self.refresh_picker(s, stopping);
         if let Err(reason) = self.withdraw(send) {
             self.refresh_answer(s);

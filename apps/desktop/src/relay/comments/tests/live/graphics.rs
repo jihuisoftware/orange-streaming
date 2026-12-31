@@ -1,6 +1,7 @@
 //! Operator clicks, real programme clock, private MP4 and optional loopback RTMP.
 //! Only the two provider event streams are simulated.
 mod followup;
+mod keywords;
 mod rotation;
 use super::*;
 use crate::production::chat::cards::card_pixels;
@@ -75,6 +76,7 @@ enum Scenario {
     Practice,
     PracticeReply,
     Followup,
+    Keywords,
     ReadNotice,
     PracticeTicker,
     HeldReply,
@@ -103,7 +105,9 @@ fn exercise_graphics(scenario: Scenario) {
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if matches!(scenario, Scenario::Followup) {
+    let dir = home.join(if matches!(scenario, Scenario::Keywords) {
+        "graphics-keywords"
+    } else if matches!(scenario, Scenario::Followup) {
         "graphics-followup"
     } else if matches!(scenario, Scenario::ReadNotice) {
         "graphics-narration"
@@ -228,6 +232,10 @@ fn exercise_graphics(scenario: Scenario) {
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if matches!(scenario, Scenario::Keywords) {
+        keywords::exercise(&mut desk, &mut run, &initial, &dir);
+        return;
+    }
     if matches!(scenario, Scenario::Followup) {
         followup::exercise(&mut desk, &mut run, &initial, &dir);
         return;
@@ -630,6 +638,11 @@ fn room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it() {
 #[ignore = "isolated Windows room, packaged worker and two local receivers"]
 fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
     exercise_graphics(Scenario::Reply);
+}
+#[test]
+#[ignore = "isolated Windows room, packaged worker and FFmpeg"]
+fn room_keyword_replies_require_page_review_and_stop_on_request() {
+    exercise_graphics(Scenario::Keywords);
 }
 #[test]
 #[ignore = "isolated Windows room, packaged worker and FFmpeg"]

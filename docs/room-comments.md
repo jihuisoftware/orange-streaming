@@ -11,6 +11,8 @@ Orange Streaming 0.2.158 brings the YouTube Live and Twitch inbox to local Windo
 
 Use [多人同问](repeated-questions.md) to rank matching questions across both targets or within the current filters. Choose **查看原文** before taking an action.
 
+A local scene can [respond to exact keywords](keyword-replies.md) after the operator reviews the fixed response cards. A reconnect ends that approval.
+
 Reading and sorting a comment does not request a response. From 0.2.159 a [Windows scene room](room-graphics.md) also supports moderated on-screen questions and polls.
 
 Use [屏蔽此观众…](viewer-mutes.md) to remove one account’s questions and request withdrawal of its current selection. This is local to the connected chat. A platform ban is separate.
