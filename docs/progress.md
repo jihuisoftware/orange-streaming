@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Instant replay with post-roll (0.2.188 development preview)
+
+[Source eaa17eed](https://github.com/jihuisoftware/orange-streaming/commit/eaa17eed2e640825059a79a3511d16582149ada8) · [Operator guide](replay-postroll.md) · [Measurements](evidence/windows-postroll-0.2.188.json)
+
+The studio and Windows room can reserve part of a replay window for the next few seconds. Capture follows recording timestamps, remains cancellable until writer handoff and ends on interruption. F4 still saves immediately. Cancelling a request preserves the previous replay and leaves the next clip number available.
+
+At 25 and 30 fps the Windows studio saved 3.8 seconds before the trigger plus two more seconds across normal file splits. Each MP4 measured 5,851 ms including packet rounding. Both public receivers stayed silent while the replay retained the private tone. External H.264 trials retained contiguous video packets and stereo AAC. The local preview is at `target/portable-0.2.188-postroll`.
+
+The workspace passed 1,313 tests with 455 ignored. Six additional packaged tests passed. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52933163450) was pending when checked. The [earlier Intel Mac run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52921599040/job/163850099000) passed storage isolation and playlist tests but failed the receiver timer step. Both Windows return jobs passed. Native Mac execution of the new feature, live accounts, devices and release qualification remain open.
+
 ## 2026-12-31 · First-frame programme masks (0.2.188 development preview)
 
 [Source d8fc92e3](https://github.com/jihuisoftware/orange-streaming/commit/d8fc92e3bcecf6baad686fca796e6169eb7fcac5) · [Setup guide](opening-masks.md) · [Measurements](evidence/windows-opening-masks-0.2.188.json)

@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "eaa17eed2e640825059a79a3511d16582149ada8",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-postroll",
+  "sha256": {
+    "orange-avatar-worker.exe": "7663c7e0799210bdc096d9bc1da88ff5afc14041b814a652725faf0f24a65f23",
+    "orange-media-worker.exe": "1a44229959df1c80d43496845d7a1db9970c230401801a067f704fb9a7c00649",
+    "orange-streaming.exe": "b6a9c7f82321409fc4ac8475374bbf9036c16620d5f0b36da0738f5db89cd54a",
+    "orange-team-server.exe": "a9712d4c31ace5f172d81d1715b68c3d38e45f9b9152848002071734a1809e4d",
+    "portable.json": "fccc8f5a29d33aeec4f79a8b39e38479362cbadfa591b3dcc0569a633c9f1667",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1313,
+      "failed": 0,
+      "ignored": 455,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "postroll_save_spans_segments_and_keeps_clean_sound_private",
+      "saved_replay_stays_private_while_both_outputs_and_recording_continue",
+      "windows_room_reviews_a_saved_clip_while_recording_is_paused",
+      "external_avc_muxes_stereo_44100_and_preserves_composition_offsets",
+      "postroll_external_keeps_contiguous_reordered_video_and_stereo",
+      "instant_replay_tracks_a_directory_change_without_resetting_the_buffer"
+    ]
+  },
+  "method": [
+    "Built a Windows development preview from the recorded source revision. The packaged trials used a temporary profile, synthetic video and tones, two local RTMP listeners and FFmpeg. No account, physical recording device or public broadcast was involved.",
+    "The studio saved a clean MP4 with a recording-only tone while the public video carried an opaque red graphic and no sound. The first five-second request was cancelled. The two-second request had to become clip 1 across two-second segment boundaries. A late cancellation was refused. The recording remained active and each listener kept its original connection.",
+    "FFmpeg decoded the clean replays and both public receivers at 25 and 30 fps. All sampled pixels and audio peaks were checked for separation. The total clip duration includes frame and audio packet rounding. Tail values are microseconds.",
+    "The Windows room saved an immediate replay, armed a five-second collection and paused recording. This had to cancel the pending request and keep the previous clip available for silent local preview. The room then resumed and sealed both original parts.",
+    "Two external connections sent high-profile AVC with reordered pictures and stereo AAC at 44100 Hz. The saved files were checked for a decodable keyframe start, contiguous original packet hashes, channel count, sample rate and alignment. Separate controls repeated immediate saving, folder switching and clean clip playback.",
+    "State tests exercised bounded payload and packet accounting, timestamp wrap, codec and clock changes, cancellation, stale requests, worker shutdown, no media splicing and compatibility with immediate F4 saves."
+  ],
+  "studio": [
+    {
+      "after_ms": 2000,
+      "before_ms": 3800,
+      "cancelled_first": true,
+      "duration_ms": 5851,
+      "fps": 25,
+      "parts": 5,
+      "private": {
+        "frames": 146,
+        "peak": 4434,
+        "samples": 280576
+      },
+      "public": [
+        {
+          "frames": 206,
+          "peak": 0,
+          "samples": 396288
+        },
+        {
+          "frames": 206,
+          "peak": 0,
+          "samples": 396288
+        }
+      ],
+      "retries": 0,
+      "skips": 0,
+      "stale_cancel_rejected": true,
+      "tail_us": 10333
+    },
+    {
+      "after_ms": 2000,
+      "before_ms": 3800,
+      "cancelled_first": true,
+      "duration_ms": 5851,
+      "fps": 30,
+      "parts": 5,
+      "private": {
+        "frames": 175,
+        "peak": 4434,
+        "samples": 280576
+      },
+      "public": [
+        {
+          "frames": 247,
+          "peak": 0,
+          "samples": 395264
+        },
+        {
+          "frames": 247,
+          "peak": 0,
+          "samples": 395264
+        }
+      ],
+      "retries": 0,
+      "skips": 0,
+      "stale_cancel_rejected": true,
+      "tail_us": 17000
+    }
+  ],
+  "room": {
+    "connections_kept": true,
+    "observed": {
+      "ended": false,
+      "muted": true,
+      "number": 1,
+      "paused": false,
+      "peak": 4907,
+      "rgb": [
+        240,
+        49,
+        229,
+        255
+      ],
+      "sample": 8868,
+      "waveform": null
+    },
+    "paused_ms": 4266,
+    "postroll_cancelled_on_pause": true,
+    "replay_frames": 55,
+    "sealed_parts": 2
+  },
+  "external": [
+    {
+      "after_ms": 2000,
+      "before_ms": 720,
+      "duration_ms": 2726
+    },
+    {
+      "after_ms": 2000,
+      "before_ms": 720,
+      "duration_ms": 2681
+    }
+  ],
+  "external_checks": [
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 66,
+      "duration_ms": 2726,
+      "first_audio_delay_us": 21995,
+      "part": 1,
+      "stereo_44100": true,
+      "tail_us": 5850
+    },
+    {
+      "all_video_hashes_match": true,
+      "cleared_on_disconnect": true,
+      "decoded_frames": 65,
+      "duration_ms": 2681,
+      "first_audio_delay_us": 0,
+      "part": 2,
+      "stereo_44100": true,
+      "tail_us": 634
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52933163450",
+  "limits": [
+    "Native Mac execution of the new replay commands, platform accounts, real device runs, physical drives and long-duration operation remain unverified."
+  ],
+  "prior_intel_run": {
+    "revision": "de23a35d55a287062393d58a4e60ba859569841d",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52921599040/job/163850099000",
+    "conclusion": "failure",
+    "failed_step": "Verify recording and session timers with receivers",
+    "storage": {
+      "fault": "reserve",
+      "sealed_parts": 3,
+      "total_parts": 3,
+      "av_pairs": 36,
+      "worst_p95_ms": 0,
+      "retries": 0,
+      "reused": 752,
+      "completed": 802
+    },
+    "staged_publishing": {
+      "reused": 621,
+      "completed": 768
+    },
+    "playlist": {
+      "cases": 9,
+      "reused": 3082,
+      "completed": 4560,
+      "peak_scheduled_delay_ms": 25
+    },
+    "note": "Public job results and annotations from an earlier revision. Both Windows return jobs passed. The timer step reported exit code 1 without a source location."
+  }
+}
