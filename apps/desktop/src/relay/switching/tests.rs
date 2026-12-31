@@ -2,6 +2,7 @@
 //! exercise real transitions, recording and independent RTMP receivers.
 use super::*;
 mod clock;
+mod stills;
 use crate::{
     production::{
         playlist,

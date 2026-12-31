@@ -1,3 +1,4 @@
+pub(crate) mod still;
 use orange_program::{
     canvas::Canvas,
     monitor_feed::{self, SAMPLES, Tap},
@@ -20,12 +21,14 @@ struct Packet {
     data: Arc<[u8]>,
 }
 pub struct Hub {
+    pub(crate) still: still::Slot,
     channels: [[broadcast::Sender<Packet>; 3]; 2],
     slots: Semaphore,
 }
 impl Hub {
     pub fn new() -> Self {
         Self {
+            still: still::Slot::default(),
             channels: std::array::from_fn(|_| std::array::from_fn(|_| broadcast::channel(4).0)),
             slots: Semaphore::new(2),
         }

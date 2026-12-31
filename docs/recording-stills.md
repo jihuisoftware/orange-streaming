@@ -1,5 +1,7 @@
 # Save a recording frame as a PNG
 
+To capture the next frame while a show is running, see [live programme stills](live-stills.md).
+
 Use a frame from an archived recording for a cover, a highlight or a still layer in a later show. This is a local operation. Nothing is posted to a platform.
 
 1. In **场次与录像** or **场次记录**, open **回放录像** on a finished Orange MP4. For an FLV recording, save an MP4 review copy first. For an interrupted recording, use a completed recovery copy. An active instant replay has no still export control.

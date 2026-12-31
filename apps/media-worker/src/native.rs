@@ -195,6 +195,19 @@ impl Variant {
     }
 }
 
+fn capture_still(still: Option<crate::listen::still::Shot>, variants: &[Variant], sample: u64) {
+    if let Some(shot) = still
+        && let Some(v) = variants.iter().find(|v| v.canvas == shot.canvas)
+        && !v.covered
+        && !v.failed
+        && !v.clean_only
+    {
+        // Always take the composited output. The separate clean lane can
+        // contain pixels hidden by cards and overlays on the public canvas.
+        shot.submit(sample, &v.rgba);
+    }
+}
+
 struct Delivery {
     any: bool,
     all: bool,
@@ -606,6 +619,7 @@ async fn produce<const N: usize>(
             _=tokio::time::sleep_until(deadline)=>()
         }
         let frame_start = Instant::now();
+        let still = room.listen.still.begin_frame();
         let standby = room.standby.frame();
         if standby.active {
             opening = None;
@@ -722,6 +736,7 @@ async fn produce<const N: usize>(
             emergency.paint(v);
             v.prepare(&room, tick, pose.sample_48k, &mixed);
         }
+        capture_still(still, &variants, pose.sample_48k);
         if room.local_standby {
             room.picture_watch
                 .observe(&room.config, &variants, pose.sample_48k);
@@ -885,6 +900,7 @@ async fn broadcast_scene<const N: usize>(
             _ = timer.tick() => {}
         }
         let frame_start = Instant::now();
+        let still = room.listen.still.begin_frame();
         let sample = frame_sample(tick, fps).ok_or("clock overflow")?;
         let prior = room.standby.frame();
         let mut levels = inputs.begin();
@@ -1137,6 +1153,7 @@ async fn broadcast_scene<const N: usize>(
             }
             variant.prepare(room, tick, sample, &mixed);
         }
+        capture_still(still, &variants, sample);
         if room.local_standby {
             room.picture_watch.observe(&room.config, &variants, sample);
         }

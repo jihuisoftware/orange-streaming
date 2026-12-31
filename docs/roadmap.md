@@ -522,6 +522,8 @@ The [recording start countdown](recording-start.md) can run without an attached 
 
 ### 3. 推流、录制与现场控制
 
+For [live programme stills](live-stills.md), verify the original landscape and portrait pixel dimensions, visible overlays, separation from the clean recording, stale session and privacy checks, and uninterrupted local receivers. Include a recording-only room and a clean-only rejection.
+
 For [returning slides and loops](static-encoding.md#returning-to-a-scene), verify every decoded frame on a full stream and a new subscription. Measure repeated picture counts, encoder wait time and missing frames independently on both Mac targets. Check recovery during an interrupted transition and keep the 55 ms dispatch deadline.
 
 Check [backup recovery timing](recording-relocation.md#check-a-storage-interruption) against the actual receiver video. Require a native keyframe request on a generated show, unmodified upstream packets on a relay and an incomplete backup if audio never arrives. Verify that the live status and redacted session export agree.

@@ -222,6 +222,8 @@ struct Snapshot {
     #[serde(default)]
     monitor_routes: u8,
     #[serde(default)]
+    still_canvases: Vec<Canvas>,
+    #[serde(default)]
     compare_canvas: Option<Canvas>,
     #[serde(default)]
     recording_preview: Value,
@@ -789,6 +791,7 @@ pub struct Relay {
     viewer: crate::viewing::Editor,
     preview_canvas: Canvas,
     compare: crate::production::monitor::Comparison,
+    still: crate::production::monitor::still::Panel,
     review_id: Option<u64>,
     review_text: String,
     input: SocketAddr,
@@ -920,6 +923,7 @@ impl Relay {
             listening: crate::listening::Panel::new(manager.address, manager.token.clone()),
             preview_canvas: Canvas::default(),
             compare: Default::default(),
+            still: Default::default(),
             viewer: Default::default(),
             review_id: None,
             review_text: String::new(),
@@ -1040,6 +1044,7 @@ impl Relay {
                         self.review_id = None;
                         self.handoff.reset();
                         self.standby.reset();
+                        self.still = Default::default();
                         self.timer.clear_review();
                         self.end = None;
                         self.review_text.clear();
@@ -1742,6 +1747,20 @@ impl Relay {
                         }
                     }
                 });
+                let still_gate = (snapshot.source == "publishing"
+                    && !self.closing
+                    && self.end.is_none()
+                    && snapshot.received.elapsed() < Duration::from_secs(3))
+                .then(|| snapshot.standby.and_then(standby::Status::clock_gate))
+                .flatten();
+                self.still.show(
+                    ui,
+                    snapshot.session_id.as_deref().unwrap_or_default(),
+                    &snapshot.still_canvases,
+                    still_gate,
+                    &snapshot.scene,
+                    || Some(self.standby.endpoint()),
+                );
                 let routes = snapshot.monitor_routes == 1
                     && snapshot.source == "publishing"
                     && snapshot

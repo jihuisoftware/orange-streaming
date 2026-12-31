@@ -2,6 +2,26 @@
 use std::io::{self, Read};
 pub const VERSION: &str = "orange-monitor-pcm-jpeg/1";
 
+/// A single fully composed programme frame on its own control connection.
+/// The desktop must match the session and both privacy revisions before
+/// accepting the bounded RGBA payload that follows the JSON line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Still {
+    pub canvas: crate::canvas::Canvas,
+    pub standby: u64,
+    pub cover: Option<u64>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StillHeader {
+    pub session_id: String,
+    pub request: Still,
+    pub resolution: crate::video::Resolution,
+    pub sample_48k: u64,
+}
+
 /// A monitor subscription is local and immutable. The original request
 /// omits the tap field and continues to select the dedicated monitor mix.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

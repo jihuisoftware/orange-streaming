@@ -4,6 +4,7 @@ use std::sync::mpsc;
 pub(crate) mod calibration;
 pub(crate) mod instant;
 pub(crate) mod marks;
+pub(crate) mod png;
 mod recovery;
 mod replays;
 pub(crate) mod review;

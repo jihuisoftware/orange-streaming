@@ -165,6 +165,12 @@ fn eligible(s: &State, edit: Edit, gate: Option<u64>, now: u64) -> bool {
 }
 
 impl Switcher {
+    pub(crate) fn still_allowed(&self, cover: Option<u64>) -> bool {
+        let state = self.state.lock().unwrap();
+        let status = &state.curtain.status;
+        !status.pending && cover == Some(status.revision)
+    }
+
     pub(crate) fn edit_curtain(&self, edit: Edit, gate: Option<u64>) -> Result<(), &'static str> {
         let mut s = self.state.lock().unwrap();
         match edit {

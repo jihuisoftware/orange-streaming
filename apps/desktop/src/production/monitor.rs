@@ -1,5 +1,7 @@
 //! A programme picture is a low-rate, session-bound encoding input snapshot.
 //! Drop it on a canvas change, a pending standby or a stale worker poll.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod still;
 use crate::relay::scenes::Editor;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use eframe::egui;
@@ -160,6 +162,8 @@ impl Comparison {
 
 #[derive(Default)]
 pub(super) struct View {
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) still: still::Panel,
     compare: Comparison,
     clocked_tap: Option<Tap>,
     canvas: Canvas,
@@ -263,6 +267,22 @@ impl View {
                 );
                 Some((self.canvas, at, texture))
             });
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let gate = &s["standby"];
+            let id = s["session_id"].as_str().unwrap_or_default();
+            let current = (s["source"] == "publishing"
+                && gate["active"] == false
+                && gate["pending"] == false
+                && gate["fallback"] == false
+                && run.listener(id).is_some())
+            .then(|| gate["revision"].as_u64())
+            .flatten();
+            let canvases = serde_json::from_value::<Vec<Canvas>>(s["still_canvases"].clone())
+                .unwrap_or_default();
+            self.still
+                .show(ui, id, &canvases, current, &s["scene"], || run.listener(id));
         }
         crate::relay::scenes::on_air_health(ui, &s["scene"]);
         let issues = s["scene"]["capture_issues"].as_object();

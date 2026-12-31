@@ -82,6 +82,9 @@ fn exchange(
     }
 }
 impl Panel {
+    pub(super) fn endpoint(&self) -> (SocketAddr, String) {
+        (self.address, self.token.clone())
+    }
     pub fn new(address: SocketAddr, token: String) -> Self {
         Self {
             address,

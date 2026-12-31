@@ -260,6 +260,9 @@ enum Command {
         #[serde(default, deserialize_with = "config::read_bindings")]
         captures: orange_program::scene::capture::Bindings,
     },
+    ProgrammeStill {
+        request: orange_program::monitor_feed::Still,
+    },
     MonitorFeed {
         #[serde(default)]
         tap: orange_program::monitor_feed::Tap,
@@ -599,6 +602,7 @@ fn snapshot(
     }
     if room.local_standby && room.config.generated() && room.config.session.is_some() {
         s["monitor_routes"] = 1.into();
+        s["still_canvases"] = serde_json::json!(listen::still::canvases(room));
         if let Some((selected, _)) = room.config.clean_encoder() {
             s["compare_canvas"] = serde_json::json!(selected);
             if preview
@@ -1244,7 +1248,7 @@ fn control(
                 Err(e) => serde_json::json!({"error":e}),
             }
         }
-        Command::MonitorFeed { .. } => {
+        Command::ProgrammeStill { .. } | Command::MonitorFeed { .. } => {
             serde_json::json!({"error":"use authenticated session management"})
         }
         Command::ViewerCheck { .. } => {
@@ -1785,6 +1789,9 @@ async fn management(
     {
         socket.write_all(b"{\"error\":\"stale session\"}\n").await?;
         return Ok(());
+    }
+    if let Command::ProgrammeStill { request } = cmd {
+        return listen::still::serve(socket, &room, request, &stop).await;
     }
     if let Command::MonitorFeed { canvas, tap } = cmd {
         use orange_program::monitor_feed::Tap;

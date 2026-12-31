@@ -92,6 +92,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Cannot run $tool" }
           }
           "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify full-size public stills beside a clean recording
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-stills')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --nocapture --test-threads=1 live_stills_ clean_view_recording_only_reopens_with_the_same_private_picture
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Room still evidence .*"portrait_denied":true')) { throw 'Missing room still verification' }
+          if (@($report -match 'Masked still evidence .*"standby_denied":true').Count -ne 2) { throw 'Missing mask or standby verification' }
+          foreach ($fps in 25, 30) {
+            if (@($report -match ('Live still evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing still verification for $fps fps" }
+          }
       - name: Mark a video frame and audio onset in the local recording player
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

@@ -45,6 +45,17 @@ fn clean_view_recording_only_reopens_with_the_same_private_picture() {
     let session = initial["session_id"].as_str().unwrap();
     assert_eq!(initial["recording"]["clean"], true);
     assert_eq!(initial["programme"]["video_encoders"], 1);
+    assert_eq!(initial["still_canvases"], json!([]));
+    #[cfg(any(windows, target_os = "macos"))]
+    monitor::still::Panel::denied_for_test(
+        p.active.as_ref().unwrap().listener(session).unwrap(),
+        session,
+        orange_program::monitor_feed::Still {
+            canvas: Canvas::Portrait,
+            standby: initial["standby"]["revision"].as_u64().unwrap(),
+            cover: initial["scene"]["capture_cover"]["revision"].as_u64(),
+        },
+    );
     background::detach(&mut p);
     drop(p);
     let mut p = background::reopen(&mut editor);
