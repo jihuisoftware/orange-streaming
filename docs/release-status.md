@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.193 development preview
 
+During local presenter shows, choose [how many prior exchanges to include](answer-history.md). A shorter window can reduce prompt processing. The worker keeps the six most recent exchanges available until cleared or replaced. Independent questions remain isolated.
+
 The studio and Windows rooms now show [time to first presenter audio](question-timing.md) for typed and spoken questions in separate windows. Reviewed answers split draft generation, operator approval and synthesis startup. The [0.2.192 Windows beta](windows-beta.md) remains the current packaged release. The preview keeps team schema 28.
 
 The [unsigned Windows beta](windows-beta.md) adds an [offline node check](node-package.md). Run it against the extracted ZIP from a trusted matching installation. Compare all three executables and the team guide before the off-air database upgrade.
@@ -239,7 +241,7 @@ Version 0.2.100 adds [post-show review of individual replies](answer-replay.md).
 | 真实平台 | 已整理[平台配置和接口范围](../packaging/windows/platforms.md)，已有本机发送与模拟评论记录 | 两个不同的授权平台同时播出 4 小时、两处真实观看记录、单路恢复和至少一处真实评论选答 |
 | 故障恢复 | [断流与接管样本](evidence/windows-0.2.88.json)中，单路恢复监听至解码 3.058 秒，同机进程退出至备用首帧 12.83 秒 | 真实断网、跨机器失联、备用和健康路观看端连续性 |
 | 耐久与隔离 | [同一台机器上的两个团队、两个逻辑节点和四路收流](evidence/windows-0.2.95-team.json)完成 10 分钟演练，每个房间 10 轮切场和问答 | 两台独立物理节点连续 24 小时，复核隔离、接管、资源与账单 |
-| 桌面交付 | [Windows 安装回退与两种 Mac 架构的房间往返](evidence/native-0.2.91.json)已在托管机上实测 | 签名和公证、干净机器安装升级、两端实机权限、拔插及整场操作 |
+| 桌面交付 | [Windows 安装回退与两种 Mac 架构的房间往返](evidence/native-runtime-0.2.192.json)已在托管机上实测（0.2.192 开发版 28126a8b） | 签名和公证、干净机器安装升级、两端实机权限、拔插及整场操作 |
 
 ## 已有能力
 

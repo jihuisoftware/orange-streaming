@@ -76,6 +76,9 @@ impl Panel {
     pub fn drop_capture(&mut self) {
         self.voice.cancel();
     }
+    pub fn context_busy(&self) -> bool {
+        self.voice.context_busy()
+    }
     pub fn listening(&self) -> bool {
         self.voice.monitoring_pause()
     }

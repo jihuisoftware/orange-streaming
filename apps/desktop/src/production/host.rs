@@ -1,6 +1,7 @@
 //! The studio has one local script notebook. Only an explicit opt-in for
 //! this run can attach its contents to a broadcast. Portable scenes keep
 //! the actor digest and never include this notebook or live messages.
+pub(crate) mod answer_history;
 mod controls;
 pub(crate) mod response_time;
 use crate::relay::scenes::Editor;

@@ -325,6 +325,8 @@ enum Command {
         dictation: Option<orange_program::presenter::Dictation>,
         #[serde(default)]
         typed_at_ms: Option<u64>,
+        #[serde(default)]
+        context_revision: Option<u64>,
         request_id: String,
         model: String,
         question: String,
@@ -336,6 +338,10 @@ enum Command {
     Interrupt,
     ClearDialogue {
         expected: u64,
+    },
+    SetDialogueContext {
+        expected: u64,
+        limit: u8,
     },
     BeginQuestion {
         scene_version: u64,
@@ -515,7 +521,8 @@ fn snapshot(
     if let Some(status) = handoff {
         s["handoff"] = status;
         if let Some(voice) = &room.voice {
-            s["dialogue_memory"] = voice.memory();
+            let (memory, typed, speech) = voice.question_status();
+            s["dialogue_memory"] = memory;
             if s["cue"]["state"] == "awaiting_review"
                 && let Some(id) = s["cue"]["generation"].as_u64()
             {
@@ -523,13 +530,13 @@ fn snapshot(
                     voice.review_remaining_ms(id).unwrap_or_default().into();
             }
             if room.local_handoff {
-                s["text_timing"] = voice.text_timing();
+                s["text_timing"] = typed;
                 s["comment_watch"] = voice.comment_watch();
                 s["manual_answer_version"] = 1.into();
                 s["answer_sources_version"] = 1.into();
                 s["material_qa"] = serde_json::json!({"version":1,"catalog":voice.catalog_digest});
             }
-            s["dictation_timing"] = voice.dictation_timing();
+            s["dictation_timing"] = speech;
             if room.local_handoff
                 && room.local_standby
                 && room.config.mix.is_some()
@@ -700,6 +707,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
             | Command::ProtectQuestion { .. }
@@ -734,6 +742,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
             | Command::PresenterGesture { .. }
             | Command::BeginQuestion { .. }
@@ -1442,6 +1451,7 @@ fn control(
             audience,
             dictation,
             typed_at_ms,
+            context_revision,
             request_id,
             model,
             question,
@@ -1452,6 +1462,9 @@ fn control(
             .and_then(|v| {
                 if let Some(tag) = comment {
                     check_comment(room, tag)?;
+                }
+                if context_revision.is_some() && typed_at_ms.is_none() {
+                    return Err("invalid question timing");
                 }
                 if typed_at_ms.is_some()
                     && (!room.local_handoff
@@ -1501,7 +1514,11 @@ fn control(
                         return Err("dictation changed");
                     }
                 } else {
-                    v.submit_checked(request_id, prompt, false, None, typed_at_ms, watch_ms)?
+                    let typed = typed_at_ms.map(|submitted| live_voice::Typed {
+                        submitted,
+                        context_revision,
+                    });
+                    v.submit_checked(request_id, prompt, false, None, typed, watch_ms)?
                 };
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script
@@ -1520,6 +1537,16 @@ fn control(
             .and_then(|v| v.submit(request_id, live_voice::Prompt::Say(text), false))
         {
             Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::SetDialogueContext { expected, limit } => match room
+            .voice
+            .as_ref()
+            .filter(|_| room.local_handoff && !*stop.borrow())
+            .ok_or("no live presenter")
+            .and_then(|voice| voice.set_context(expected, limit))
+        {
+            Ok(()) => serde_json::json!({"updated":true}),
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::ClearDialogue { expected } => match room

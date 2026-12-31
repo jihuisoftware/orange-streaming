@@ -270,6 +270,12 @@ impl Voice {
                 .as_ref()
                 .is_some_and(|j| j.flags.held.load(Ordering::Acquire))
     }
+    pub fn context_busy(&self) -> bool {
+        self.job.is_some()
+            || self.interrupt.is_some()
+            || self.released.is_some()
+            || self.draft.is_some()
+    }
     fn manual(&mut self) {
         self.consent = None;
         self.automatic_press = false;
@@ -928,6 +934,15 @@ mod tests {
             );
             assert!(voice.keep_inputs.is_none());
         }
+    }
+    #[test]
+    fn context_change_waits_until_the_operator_handles_a_transcript() {
+        let mut voice = Voice::default();
+        assert!(!voice.context_busy());
+        voice.draft = Some((binding(&snapshot()).unwrap(), "private".into()));
+        assert!(voice.context_busy());
+        voice.cancel();
+        assert!(!voice.context_busy());
     }
     #[test]
     fn automatic_submission_requires_permission_and_a_real_release_for_this_gesture() {

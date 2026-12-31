@@ -6,6 +6,7 @@ use std::{collections::VecDeque, time::Instant};
 
 pub struct Clock {
     pub id: u64,
+    pub context: Option<(usize, usize)>,
     model: String,
     admitted: Instant,
     before_ms: u64,
@@ -21,6 +22,7 @@ impl Clock {
     pub fn start(id: u64, model: &str, request: Dictation, before_ms: u64) -> Self {
         Self {
             id,
+            context: None,
             model: model.to_owned(),
             admitted: Instant::now(),
             before_ms,
@@ -45,6 +47,7 @@ impl Clock {
         let before_ms = now?.checked_sub(submitted)?;
         (before_ms <= 2000 && submitted != 0).then(|| Self {
             id,
+            context: None,
             model: model.to_owned(),
             review,
             before_ms,
@@ -161,6 +164,7 @@ impl Window {
             .zip(clock.approved_ms)
             .and_then(|(end, start)| end.checked_sub(start));
         self.last = json!({"generation":clock.id,"reviewed":clock.review,
+            "context_limit":clock.context.map(|c|c.0),"context_turns":clock.context.map(|c|c.1),
             "draft_ms":clock.draft_ms,"review_ms":review_ms,"resume_ms":resume_ms,
             "delivery_ms":clock.before_ms.saturating_sub(clock.transcription_ms.unwrap_or_default()),
             "first_clause_ms":clock.clause_ms,"synthesis_ms":synthesis,"playback_ms":playback,

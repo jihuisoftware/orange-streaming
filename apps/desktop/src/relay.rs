@@ -103,6 +103,7 @@ enum Action {
     Review(u64, Option<String>),
     Script(String, u64, Value),
     Ask(String, Value),
+    DialogueContext(Value),
     Material(Value),
     Inspect(Canvas, bool, Option<Tap>),
     Start(
@@ -424,6 +425,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "input mute changed" | "input mute unavailable" => {
                 "节目输入或静音状态已变化，请重新核对。"
             }
+            "dialogue context changed" => "问答记忆已变化，请在本轮结束后核对参考范围。",
             "dictation expired" | "dictation changed" => {
                 "语音提问已超时或主持状态变化，请重新提问。"
             }
@@ -624,6 +626,7 @@ impl Manager {
                 | Action::Speak(..)
                 | Action::Ask(..)
                 | Action::Material(_)
+                | Action::DialogueContext(_)
                 | Action::Interrupt
                 | Action::Review(..)
                 | Action::Script(..)
@@ -695,7 +698,7 @@ impl Manager {
                     Some(*check),
                 );
             }
-            Action::Material(cmd) => cmd,
+            Action::Material(cmd) | Action::DialogueContext(cmd) => cmd,
             Action::Ask(id, mut cmd) => {
                 cmd["command"] = "ask".into();
                 cmd["request_id"] = id.into();
@@ -1948,6 +1951,18 @@ impl Relay {
                     }
                 } else {
                     ui.strong("直播问答");
+                    if let Some(cmd) = crate::production::host::answer_history::show(
+                        ui,
+                        &snapshot.dialogue_memory,
+                        role.is_some()
+                            && !self.busy
+                            && action.is_none()
+                            && !self.closing
+                            && self.end.is_none()
+                            && !self.mic.context_busy(),
+                    ) {
+                        action = Some(Action::DialogueContext(cmd));
+                    }
                     crate::production::host::response_time::show(
                         ui,
                         &snapshot.text_timing,

@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+/// Retained exchanges per operator conversation. A live desk may include
+/// fewer exchanges in its model requests without deleting the rest.
+pub const HISTORY_LIMIT: usize = 6;
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Presenter {

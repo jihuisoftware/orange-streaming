@@ -2,6 +2,8 @@
 
 In the independent studio from 0.2.156 and Windows rooms from 0.2.157, holding F8 or the question button requests [mute locks](input-mutes.md) on the programme microphone and system sound. This lets an operator ask a presenter a question without sending those live inputs to the audience, local recording or programme monitor during capture. It also works with recording alone.
 
+The [operator history setting](answer-history.md) applies to automatic voice submissions as well as typed questions. A change invalidates an earlier speech request.
+
 See [presenter answer timing](question-timing.md) for separate text and voice percentiles, draft preparation and operator review intervals.
 
 ## Windows rooms

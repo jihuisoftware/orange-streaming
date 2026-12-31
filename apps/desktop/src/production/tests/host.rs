@@ -394,6 +394,10 @@ fn studio_isolates_viewer_questions_and_clears_operator_memory() {
     let a = finished(1, 1);
     assert_eq!(a["cue"]["material_refs"], json!(["cup"]));
     assert!(a["cue"]["utterance"].as_str().unwrap().contains("蓝桃七号"));
+    let limit = |expected: u64, n: u64| json!({"command":"set_dialogue_context","expected":expected,"limit":n,"host_revision":revision});
+    run.fixture_command(limit(1, 1)).unwrap();
+    let narrow = run.fixture_command(json!({"command":"snapshot"})).unwrap();
+    assert_eq!(narrow["dialogue_memory"]["included_turns"], 1);
     let query = "它的封签词是什么？只说封签词，资料不足请说需要核实。";
     run.send(ask("isolated", query, true));
     let b = wait(run, |s| s["cue"]["state"] == "awaiting_review");
@@ -403,10 +407,11 @@ fn studio_isolates_viewer_questions_and_clears_operator_memory() {
     assert_eq!(b["dialogue_memory"]["turns"], 1);
     let clear = |expected: u64| json!({"command":"clear_dialogue","expected":expected,"host_revision":revision});
     // This clear must be rejected while approval is pending.
-    run.send(clear(1));
+    run.send(clear(2));
+    assert!(run.fixture_command(limit(2, 6)).is_err());
     run.send(json!({"command":"review","generation":2,"host_revision":revision,"text":"请提供具体商品名称。"}));
     let c = finished(2, 1);
-    assert_eq!(c["dialogue_memory"], a["dialogue_memory"]);
+    assert_eq!(c["dialogue_memory"], narrow["dialogue_memory"]);
     run.send(ask("operator-followup", query, false));
     let d = finished(3, 2);
     assert_eq!(d["cue"]["material_refs"], json!(["cup"]));
@@ -418,9 +423,10 @@ fn studio_isolates_viewer_questions_and_clears_operator_memory() {
         thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(run.state().snapshot["dialogue_memory"]["turns"], 2);
-    run.send(clear(2));
+    run.send(clear(3));
     let reset = wait(run, |s| s["dialogue_memory"]["turns"] == 0);
-    assert_eq!(reset["dialogue_memory"]["revision"], 3);
+    assert_eq!(reset["dialogue_memory"]["revision"], 4);
+    assert_eq!(reset["dialogue_memory"]["context_limit"], 1);
     run.send(first);
     // A duplicate request remains idempotent after the clear.
     thread::sleep(Duration::from_millis(500));

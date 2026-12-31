@@ -580,7 +580,7 @@ The development build adds an [explicit RTMP and RTMPS connection check](route-c
 
 ### 4. 可选虚拟主持人与内容制作
 
-For [question timing](question-timing.md), measure text submission and automatic speech release separately. Verify the reported programme sample against recorded speech for 2D, GLB and VRM presenters. Exclude approval waits from direct-answer percentiles and keep the two input windows independent.
+For [question timing](question-timing.md), measure text submission and automatic speech release separately. Verify the reported programme sample against recorded speech for 2D, GLB and VRM presenters. Exclude approval waits from direct-answer percentiles and keep the two input windows independent. Compare the same 30 distinct prompts using [two and six prior exchanges](answer-history.md). Require the correct model and catalogue scope, stale-request rejection and viewer isolation. Confirm that increasing the limit restores retained exchanges and that an explicit clear removes them.
 
 For [interruption timing](interruptions.md), verify duplicate requests, an immediate new operator line, a missed encoder submission and a team withdrawal followed by an emergency cover. Match the rolling voiced percentiles to the actual stop receipts. Measure decoded audio on the monitor, recording and receiver separately.
 

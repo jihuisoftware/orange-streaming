@@ -4,6 +4,7 @@ fn timings_are_once_per_generation_and_never_pool_reviews_or_different_models() 
     let make = |id, model: &str, review| Clock {
         id,
         model: model.into(),
+        context: None,
         admitted: Instant::now(),
         before_ms: 100,
         transcription_ms: Some(80),

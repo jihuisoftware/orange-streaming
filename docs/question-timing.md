@@ -12,6 +12,8 @@ Submit a question from **本机模型问答** in the studio or **直播问答** 
 - **首句生成** runs from worker admission to first synthesis preparation for a direct answer. For a reviewed answer, **生成草稿** ends when the draft is available, **等待审核** runs to worker acceptance of the approved text and **批准后启动** measures the time until synthesis starts. The middle interval includes local control and display delays. These three parts replace the combined generation and approval figure.
 - **合成** runs to the first prepared audio clip. **等待播出** includes buffering, programme alignment and local encoder submission. Viewer playback and platform delay require independent measurements.
 
+Changing [the number of prior exchanges](answer-history.md) resets both input windows. The report includes the selected limit and actual number of exchanges sent. The analyser refuses a series mixing different limits.
+
 Each input type keeps a separate rolling window of the latest 30 direct audible answers for the same model. A model change on the next measured answer resets that input's window. P50 and P95 use nearest rank. Reviewed answers have their own timing and never add a direct sample. Below 30 direct answers, the desk shows **不足 30 轮**. The three-second target applies to warmed voice questions. A small sample, a text result or a mixed cold and warm run cannot establish that target.
 
 The measurement adds no saved question, model name, audio or reply to the timing report. Clearing conversation memory clears both windows. Team replies, comment selections and material drafts retain their separate approval paths.
@@ -21,7 +23,7 @@ The measurement adds no saved question, model name, audio or reply to the timing
 Use an already installed local model, a matching packaged worker and avatar worker, a Mandarin system voice, and FFmpeg. Keep the question model on loopback. The default trial runs two direct prompts and one reviewed answer per built-in presenter. Set `ORANGE_TEST_TEXT_SERIES=1` for 30 direct answers each. The trial writes local recordings and timing files to a new scratch directory.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.193-question-timing/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.193-answer-history/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $env:ORANGE_TEST_DESK_THREADS = '12'
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

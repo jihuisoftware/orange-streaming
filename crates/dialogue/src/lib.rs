@@ -176,7 +176,9 @@ impl Dialogue {
         catalog: &Catalog,
         early_speech: bool,
     ) -> Vec<String> {
-        let start = history.len().saturating_sub(6);
+        let start = history
+            .len()
+            .saturating_sub(orange_program::presenter::HISTORY_LIMIT);
         let mut references = catalog.lookup(question, None);
         if references.is_empty() {
             for prior in history[start..].iter().rev() {

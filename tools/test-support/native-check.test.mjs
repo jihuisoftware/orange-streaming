@@ -20,6 +20,12 @@ test("the timing breakdown follows the actual P95 question without including rev
         draft_ms:reviewed ? 300 : null,review_ms:reviewed ? 5000 : null,resume_ms:reviewed ? 10 : null,
     });
     const rows=[row(1,2300,100,2430,2430),row(2,100,2800,2430,2930),row(3,5310,200,2430,2930,true)];
+    const context=rows.map((r,i)=>({...r,context_limit:2,context_turns:r.reviewed?0:i}));
+    assert.equal(summarize(context).context_limit,2);
+    for(const invalid of [{context_limit:6},{context_limit:undefined},{context_turns:0},{context_turns:4}]){
+        assert.throws(()=>summarize([context[0],{...context[1],...invalid},context[2]]));
+    }
+    assert.throws(()=>summarize([context[0],context[1],{...context[2],context_turns:2}]));
     const result=summarize(rows);
     assert.equal(result.stages.first_clause_ms.p95,2300);
     assert.equal(result.stages.first_clause_ms.at_onset_p95,100);

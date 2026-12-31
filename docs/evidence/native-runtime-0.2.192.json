@@ -1,0 +1,237 @@
+{
+  "schema": 1,
+  "version": "0.2.192",
+  "revision": "28126a8bbd69eb8ffd9d5c3174c911cbc9b3a0ff",
+  "workflow": {
+    "id": 53029923741,
+    "run_number": 264,
+    "head_sha": "28126a8bbd69eb8ffd9d5c3174c911cbc9b3a0ff",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741"
+  },
+  "tests": [
+    {
+      "name": "Windows x64 tests and packages",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164205926018",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Verify MSI files and embedded guard",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:33:59Z",
+          "completed_at": "2026-12-31T20:35:04Z"
+        },
+        {
+          "name": "Verify installed media decoders on Windows",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:35:04Z",
+          "completed_at": "2026-12-31T20:35:05Z"
+        },
+        {
+          "name": "Build the pinned 0.2.62 baseline installer",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:53:33Z",
+          "completed_at": "2026-12-31T21:03:39Z"
+        },
+        {
+          "name": "Exercise clean installation, busy upgrade, rollback and removal",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:03:39Z",
+          "completed_at": "2026-12-31T21:05:24Z"
+        },
+        {
+          "name": "Repeat shared audio continuity using the release worker",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:50:26Z",
+          "completed_at": "2026-12-31T20:50:38Z"
+        },
+        {
+          "name": "Check timed microphone protection in the packaged Windows studio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:50:38Z",
+          "completed_at": "2026-12-31T20:50:41Z"
+        },
+        {
+          "name": "Relock a timed microphone after a stalled audio reader",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:50:41Z",
+          "completed_at": "2026-12-31T20:50:45Z"
+        },
+        {
+          "name": "Match the audio preflight with actual recording and receiver audio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:50:45Z",
+          "completed_at": "2026-12-31T20:50:54Z"
+        }
+      ]
+    },
+    {
+      "name": "Export Windows fixtures",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164205926403",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Run node tools/test-support/native-handoff.mjs send windows target/exchange",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:08:04Z",
+          "completed_at": "2026-12-31T20:12:44Z"
+        }
+      ]
+    },
+    {
+      "name": "Native Mac app (macos-26)",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164208251146",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Edit Windows scene and legacy room",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:13:12Z",
+          "completed_at": "2026-12-31T20:18:49Z"
+        },
+        {
+          "name": "Verify installed media decoders on Mac",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:45:12Z",
+          "completed_at": "2026-12-31T20:45:14Z"
+        },
+        {
+          "name": "Repeat shared audio continuity with the packaged application",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:45:14Z",
+          "completed_at": "2026-12-31T20:45:27Z"
+        },
+        {
+          "name": "Check timed microphone protection in the packaged Mac studio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:45:27Z",
+          "completed_at": "2026-12-31T20:45:30Z"
+        },
+        {
+          "name": "Relock a timed microphone after a stalled audio reader",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:45:30Z",
+          "completed_at": "2026-12-31T20:46:50Z"
+        },
+        {
+          "name": "Verify the Mac programme clock and I/O driver",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:46:50Z",
+          "completed_at": "2026-12-31T20:46:51Z"
+        },
+        {
+          "name": "Match the audio preflight with actual recording and receiver audio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:46:51Z",
+          "completed_at": "2026-12-31T20:47:15Z"
+        }
+      ]
+    },
+    {
+      "name": "Native Mac app (macos-15-intel)",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164208251236",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Edit Windows scene and legacy room",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T20:13:22Z",
+          "completed_at": "2026-12-31T20:21:09Z"
+        },
+        {
+          "name": "Verify installed media decoders on Mac",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:00:22Z",
+          "completed_at": "2026-12-31T21:00:23Z"
+        },
+        {
+          "name": "Repeat shared audio continuity with the packaged application",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:00:23Z",
+          "completed_at": "2026-12-31T21:00:37Z"
+        },
+        {
+          "name": "Check timed microphone protection in the packaged Mac studio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:00:37Z",
+          "completed_at": "2026-12-31T21:00:40Z"
+        },
+        {
+          "name": "Relock a timed microphone after a stalled audio reader",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:00:40Z",
+          "completed_at": "2026-12-31T21:02:21Z"
+        },
+        {
+          "name": "Verify the Mac programme clock and I/O driver",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:02:21Z",
+          "completed_at": "2026-12-31T21:02:22Z"
+        },
+        {
+          "name": "Match the audio preflight with actual recording and receiver audio",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:02:22Z",
+          "completed_at": "2026-12-31T21:02:57Z"
+        }
+      ]
+    },
+    {
+      "name": "Reopen x86_64 edit on Windows",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164232992657",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Run node tools/test-support/native-handoff.mjs verify x86_64 target/exchange",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:10:44Z",
+          "completed_at": "2026-12-31T21:16:47Z"
+        }
+      ]
+    },
+    {
+      "name": "Reopen aarch64 edit on Windows",
+      "url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164232992743",
+      "conclusion": "success",
+      "selected_steps": [
+        {
+          "name": "Run node tools/test-support/native-handoff.mjs verify aarch64 target/exchange",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-31T21:10:44Z",
+          "completed_at": "2026-12-31T21:15:52Z"
+        }
+      ]
+    }
+  ],
+  "scope": [
+    "Hosted Windows x64 installation, upgrade from the pinned 0.2.62 pre-guard installer, rollback and removal. The builds were unsigned.",
+    "Transfer of generated scene and legacy room fixtures from Windows to both Mac runner architectures, followed by reopening the edited fixtures on Windows.",
+    "This revision predates the deferred private recording path, node-package verifier and presenter context controls. Hardware and permission trials, external platforms, endurance, signing and notarization remain separate."
+  ]
+}

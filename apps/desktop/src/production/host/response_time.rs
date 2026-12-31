@@ -11,6 +11,9 @@ pub(crate) fn typed(model: &str, question: &str, independent: bool, capability: 
         && let Some(now) = orange_program::presenter::Dictation::now_ms()
     {
         cmd["typed_at_ms"] = now.into();
+        if let Some(revision) = capability["context_revision"].as_u64() {
+            cmd["context_revision"] = revision.into();
+        }
     }
     cmd
 }
@@ -81,7 +84,11 @@ pub(crate) fn show(ui: &mut egui::Ui, typed: &Value, speech: &Value) {
         } else {
             ""
         };
-        ui.weak(format!("{label} · 节目首音 {total} ms{suffix}"))
+        let count = row["context_turns"]
+            .as_u64()
+            .filter(|&n| n <= orange_program::presenter::HISTORY_LIMIT as u64)
+            .map_or_else(String::new, |n| format!(" · 参考 {n} 轮"));
+        ui.weak(format!("{label} · 节目首音 {total} ms{suffix}{count}"))
             .on_hover_text(
                 "从点击提问或松键到本机提交角色首个有声片段。平台缓冲和观众端播放延迟需另测。",
             );
@@ -114,6 +121,14 @@ mod tests {
         let current = typed("local", "问题", true, &json!({"version":1}));
         assert!(current["typed_at_ms"].as_u64().unwrap() > 0);
         assert_eq!(current["audience"], true);
+        assert!(current.get("context_revision").is_none());
+        let guarded = typed(
+            "local",
+            "问题",
+            false,
+            &json!({"version":1,"context_revision":4}),
+        );
+        assert_eq!(guarded["context_revision"], 4);
         assert!(current.get("dictation").is_none());
     }
     #[test]

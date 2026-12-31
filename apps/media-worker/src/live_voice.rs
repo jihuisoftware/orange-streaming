@@ -3,6 +3,8 @@ use crate::apple_speech as orange_voice;
 pub(crate) mod backup;
 mod comment_watch;
 mod draft;
+mod history;
+pub use history::Typed;
 pub(crate) mod guided;
 mod release;
 mod timing;
@@ -54,10 +56,7 @@ impl Origin {
     fn context(self, state: &State) -> Vec<Exchange> {
         // No stable viewer identity is sent to the renderer. Treat each
         // selection as independent, including for catalogue follow-ups.
-        match self {
-            Self::Operator => state.history.clone(),
-            Self::Studio(_) | Self::Audience | Self::Guided => Vec::new(),
-        }
+        state.context(self).to_vec()
     }
 }
 
@@ -175,6 +174,8 @@ struct State {
     pending_stop: Option<release::Request>,
     history: Vec<Exchange>,
     memory_revision: u64,
+    context_limit: Option<u8>,
+    context_revision: u64,
     accepted: VecDeque<(String, u64, [u8; 32])>,
 }
 impl State {
@@ -185,7 +186,7 @@ impl State {
             .map(|t| t.id)
     }
     fn remember(&mut self, question: String, answer: String) {
-        if self.history.len() >= 6 {
+        if self.history.len() >= orange_program::presenter::HISTORY_LIMIT {
             self.history.remove(0);
         }
         self.history.push(Exchange { question, answer });
@@ -196,6 +197,7 @@ impl State {
             return Err("conversation changed");
         }
         self.history.clear();
+        self.context_revision += 1;
         self.timings = Default::default();
         self.memory_revision += 1;
         Ok(())
@@ -305,23 +307,7 @@ impl Voice {
     pub fn last_selection(&self) -> u64 {
         self.state.lock().expect("live voice").last_selection
     }
-    pub fn dictation_timing(&self) -> serde_json::Value {
-        self.state
-            .lock()
-            .expect("live voice")
-            .timings
-            .speech
-            .last
-            .clone()
-    }
-    pub fn text_timing(&self) -> serde_json::Value {
-        let s = self.state.lock().expect("live voice");
-        json!({"version":1,"last":s.timings.text.last})
-    }
-    pub fn memory(&self) -> serde_json::Value {
-        let s = self.state.lock().expect("live voice");
-        json!({"revision":s.memory_revision,"turns":s.history.len(),"busy":s.turn.is_some()})
-    }
+
     pub fn clear_memory(&self, expected: u64) -> Result<(), &'static str> {
         let mut s = self.state.lock().expect("live voice");
         s.clear_memory(expected)?;
@@ -337,7 +323,7 @@ impl Voice {
         prompt: Prompt,
         opening: bool,
         dictation: Option<Dictation>,
-        typed_at_ms: Option<u64>,
+        typed: Option<Typed>,
         watch_ms: Option<u64>,
     ) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
@@ -352,6 +338,12 @@ impl Voice {
             } else {
                 Err("cue ID reused with different content")
             };
+        }
+        if let Some(t) = &typed
+            && t.context_revision
+                .is_some_and(|rev| rev != s.context_revision)
+        {
+            return Err("dialogue context changed");
         }
         if opening && self.generation.load(Ordering::Acquire) != 0 {
             return Ok(0);
@@ -424,17 +416,21 @@ impl Voice {
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         s.timings.running = if let Some((d, elapsed, model)) = clock {
             Some(timing::Clock::start(id, model, d, elapsed))
-        } else if let (Some(submitted), Prompt::Ask { model, .. }) = (typed_at_ms, &prompt) {
+        } else if let (Some(t), Prompt::Ask { model, .. }) = (typed, &prompt) {
             timing::Clock::text(
                 id,
                 model,
                 self.review_answers || audience,
-                submitted,
+                t.submitted,
                 Dictation::now_ms(),
             )
         } else {
             None
         };
+        let window = (s.limit(), s.context(origin).len());
+        if let Some(clock) = s.timings.running.as_mut() {
+            clock.context = Some(window);
+        }
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
         }

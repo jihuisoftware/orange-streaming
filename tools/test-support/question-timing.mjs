@@ -23,6 +23,10 @@ export function summarize(data) {
     const rows = speech ? data.samples : data;
     check(Array.isArray(rows) && rows.length >= 2 && rows.length <= 31);
     const keys = speech ? ["transcription_ms",...phases] : phases;
+    // Older trials contain no context metadata. Never compare two
+    // prompt windows as a single series when that metadata is present.
+    const limit = rows[0]?.context_limit;
+    if (limit !== undefined) check(count(limit) && limit >= 1 && limit <= 6);
     let generation = 0, sample = -1;
     const direct = [];
     for (const [i,row] of rows.entries()) {
@@ -33,6 +37,12 @@ export function summarize(data) {
         generation = row.generation;
         sample = row.onset_sample_48k;
         check(row.reviewed === (i === rows.length - 1));
+        check(row.context_limit === limit);
+        if (limit === undefined) check(row.context_turns === undefined);
+        else {
+            check(count(row.context_turns) && row.context_turns <= Math.min(limit,i));
+            if (!speech) check(row.context_turns === (row.reviewed ? 0 : Math.min(limit,i)));
+        }
         if (row.reviewed) {
             check(sum(row,review) === row.first_clause_ms);
         } else {
@@ -51,6 +61,7 @@ export function summarize(data) {
         summary[k] = {p50:rank(values,50),p95:rank(values,95),at_onset_p95:turn[k]};
     }
     return {input:speech ? "speech" : "typed",direct:direct.length,
+        ...(limit === undefined ? {} : {context_limit:limit}),
         full_window:direct.length === 30,over_3000_ms:direct.filter(r => r.onset_ms > 3000).length,
         onset_p95_generation:turn.generation,stages:summary,
         reviewed:Object.fromEntries([...review,"onset_ms"].map(k => [k,rows.at(-1)[k]]))};

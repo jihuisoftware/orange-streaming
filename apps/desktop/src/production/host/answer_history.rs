@@ -1,0 +1,54 @@
+//! Render only acknowledged limits. Switching the next prompt's context
+//! never deletes the six-turn conversation or changes independent answers.
+use eframe::egui;
+use orange_program::presenter::HISTORY_LIMIT;
+use serde_json::{Value, json};
+
+fn settings(memory: &Value) -> Option<(usize, usize, u64)> {
+    let limit = usize::try_from(memory["context_limit"].as_u64()?).ok()?;
+    let retained = usize::try_from(memory["turns"].as_u64()?).ok()?;
+    if !(1..=HISTORY_LIMIT).contains(&limit)
+        || retained > HISTORY_LIMIT
+        || memory["included_turns"] != limit.min(retained)
+    {
+        return None;
+    }
+    Some((limit, retained, memory["revision"].as_u64()?))
+}
+
+pub(crate) fn show(ui: &mut egui::Ui, memory: &Value, enabled: bool) -> Option<Value> {
+    let (limit, retained, expected) = settings(memory)?;
+    let allowed = enabled && memory["can_change"] == true && memory["busy"] == false;
+    let mut command = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.label("连续问答 · 最多参考");
+        ui.add_enabled_ui(allowed, |ui| {
+            for n in 1..=HISTORY_LIMIT {
+                if ui.selectable_label(n == limit, n.to_string()).clicked() && n != limit {
+                    command = Some(
+                        json!({"command":"set_dialogue_context","expected":expected,"limit":n}),
+                    );
+                }
+            }
+        });
+        ui.label("轮");
+    });
+    ui.weak(format!("下次参考最近 {} 轮 · 本场保留 {retained}/{HISTORY_LIMIT} 轮",limit.min(retained)))
+        .on_hover_text("只影响连续文字和语音问答及其商品追问。缩短范围可减少模型输入，可能遗漏较早的信息。调大后可再次引用仍保留的对话。更改后重新统计首音耗时。");
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn desk_requires_supported_and_consistent_memory() {
+        assert!(settings(&json!({"turns":4,"revision":4})).is_none());
+        let mut state = json!({"turns":4,"included_turns":2,"context_limit":2,"revision":5});
+        assert_eq!(settings(&state), Some((2, 4, 5)));
+        for n in [0, 3, 7] {
+            state["context_limit"] = n.into();
+            assert!(settings(&state).is_none());
+        }
+    }
+}

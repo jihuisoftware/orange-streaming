@@ -205,11 +205,16 @@ fn exercise(actor: &str, model: &str) {
             && s["scene"]["renderer_pid"].is_number()
             && s["scene"]["pending"] == false
     });
-    reject_stale(current(&panel), &s, model);
+    assert_eq!(s["dialogue_memory"]["context_limit"], 6);
 
     let ctx = Context::default();
     draw(&ctx, &mut panel, vec![]);
     click(&ctx, &mut panel, "本机模型问答");
+    click(&ctx, &mut panel, "2");
+    let s = wait(current(&panel), |st| {
+        st["dialogue_memory"]["context_limit"] == 2
+    });
+    reject_stale(current(&panel), &s, model);
     let mut results: Vec<Value> = vec![];
     let prompts = [
         "你喜欢什么颜色",
@@ -327,6 +332,12 @@ fn exercise(actor: &str, model: &str) {
             let stamp = &s["dictation_timing"];
             if stamp["generation"] == previous + 1 {
                 assert_eq!(stamp["reviewed"], reviewed);
+                assert_eq!(stamp["context_limit"], 2);
+                if reviewed {
+                    assert_eq!(stamp["context_turns"], 0);
+                } else {
+                    assert!(stamp["context_turns"].as_u64().is_some_and(|n| n <= 2));
+                }
                 assert_eq!(stamp["direct_turns"], (trial + 1).min(count) as u64);
                 assert_eq!(approved, reviewed);
                 assert!(stamp["transcription_ms"].as_u64().unwrap() > 0);

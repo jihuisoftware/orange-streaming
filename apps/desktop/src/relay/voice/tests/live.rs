@@ -179,6 +179,14 @@ fn exercise(actor: &str, scene: bool, review: bool) -> Value {
     });
     assert_eq!(s.mode, if scene { "scene" } else { "native" });
     assert_eq!(s.voice_input["review"], review);
+    assert_eq!(s.dialogue_memory["context_limit"], 6);
+    let edit = json!({"command":"set_dialogue_context","expected":s.dialogue_memory["revision"],"limit":2});
+    let s = run
+        .send(Action::DialogueContext(edit.clone()))
+        .unwrap()
+        .unwrap();
+    assert_eq!(s.dialogue_memory["context_limit"], 2);
+    assert!(run.send(Action::DialogueContext(edit)).is_err());
     let mut desk = Desk {
         ui: Panel::new(&manager),
         ctx: egui::Context::default(),
@@ -289,6 +297,7 @@ fn exercise(actor: &str, scene: bool, review: bool) -> Value {
         s.dictation_timing["generation"] == next && s.mix["question_input"]["ticket"] == 0
     });
     assert_eq!(played.dictation_timing["reviewed"], review);
+    assert_eq!(played.dictation_timing["context_limit"], 2);
     let answer = played.dictation_timing["onset_sample_48k"]
         .as_u64()
         .unwrap();

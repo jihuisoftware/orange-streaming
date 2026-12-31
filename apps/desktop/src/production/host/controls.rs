@@ -377,13 +377,22 @@ impl Live {
             self.clear_memory = None;
             return;
         };
+        if let Some(command) = super::answer_history::show(
+            ui,
+            memory,
+            !self.voice.context_busy() && self.clear_memory.is_none(),
+        ) {
+            self.dispatch(run, s, command);
+        }
         let key = (handoff, revision);
         let enabled = turns > 0 && memory["busy"] == false;
         if !enabled || self.clear_memory != Some(key) {
             self.clear_memory = None;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.weak(format!("连续问答记忆 · {turns}/6 轮"));
+            if memory["context_limit"].is_null() {
+                ui.weak(format!("连续问答记忆 · {turns}/6 轮"));
+            }
             if self.clear_memory.is_some() {
                 ui.label("后续问题将不再引用之前的对话。录像和场次记录保留。");
                 if ui.button("确认清空").clicked() {

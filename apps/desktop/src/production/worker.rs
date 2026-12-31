@@ -282,6 +282,7 @@ impl Connection {
                 Some("scene change pending") => "上一次预载或转场尚未结束",
                 Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
                 Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",
+                Some("dialogue context changed") => "问答记忆已变化，请在本轮结束后核对参考范围。",
                 Some("conversation changed") => "对话状态已变化，未清空记忆。请在本轮结束后重试",
                 Some("dictation expired") => "转写或请求已超时，未发给模型，请重新提问",
                 Some("dictation changed" | "scene changed") => "场景或问答状态已变化，请核对后再试",
