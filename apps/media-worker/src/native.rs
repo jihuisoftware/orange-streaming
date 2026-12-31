@@ -401,9 +401,7 @@ pub async fn run(room: Arc<Room>, stop: watch::Receiver<bool>) -> bool {
     }
     let control = room.clone();
     let result = tokio::task::spawn_blocking(move || -> Result<()> {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
+        let rt = programme_runtime()?;
         match room.config.video.rate {
             orange_program::video::Rate::Fps25 => rt.block_on(produce::<1920>(room, feeds, stop)),
             orange_program::video::Rate::Fps30 => rt.block_on(produce::<1600>(room, feeds, stop)),
@@ -836,6 +834,44 @@ async fn preview_scene(
         }
     }
     Ok(())
+}
+
+/// The probe must park on the same I/O driver as the live scene mixer.
+/// A timer-only runtime uses a different wait path even for identical ticks.
+pub(crate) fn programme_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+}
+
+#[test]
+fn programme_runtime_drives_io_and_audio_ticks_together() {
+    let rt = programme_runtime().unwrap();
+    rt.block_on(async {
+        // Register an ephemeral loopback socket. No data leaves this host.
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let mut clock = programme_clock::<1920>();
+        clock.tick().await;
+        socket
+            .send_to(&[1], socket.local_addr().unwrap())
+            .await
+            .unwrap();
+        let mut data = [0];
+        let read = tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut data))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((read.0, data), (1, [1]));
+        assert_eq!(
+            clock.missed_tick_behavior(),
+            tokio::time::MissedTickBehavior::Skip
+        );
+        assert_eq!(clock.period(), Duration::from_millis(40));
+        assert_eq!(
+            programme_clock::<1600>().period(),
+            Duration::from_secs_f64(1.0 / 30.0)
+        );
+    });
 }
 
 /// Schedule the real mixer and the standalone audio check on the same

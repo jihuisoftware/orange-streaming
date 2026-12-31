@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { checkPackaged } from "./microphone-reports.mjs";
+import { checkPackaged, readIntervals } from "./microphone-reports.mjs";
 
 const [exe, file] = process.argv.slice(2);
 if (!exe || !file || existsSync(file)) throw Error("Expected the packaged studio and a new report path");
@@ -21,5 +21,5 @@ if (error || run.status !== 0) {
     console.error("::error title=Packaged microphone protection::" + (error ?? "studio terminated abnormally"));
     process.exitCode = 1;
 } else {
-    console.log("::notice title=Packaged microphone protection::25 and 30 fps, 9 protected blocks per rate, fresh confirmation and source release verified");
+    console.log("::notice title=Packaged microphone protection::25 and 30 fps, 9 protected blocks per rate, fresh confirmation and source release verified, " + readIntervals(report));
 }

@@ -45,15 +45,20 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
+    // Match the activity held by the packaged studio's worker on macOS.
+    #[cfg(target_os = "macos")]
+    let _activity = crate::realtime::Activity::start();
     let report = probe::exercise(&format!("{token:032x}"), std::path::Path::new(&worker));
     for (check, expected) in report.checks.iter().zip([25, 30]) {
-        assert!(check.passed(expected), "{check:?}");
+        assert_eq!(check.fps, expected);
         let mut evidence = serde_json::to_value(check).unwrap();
         evidence["version"] = report.version.clone().into();
         evidence["os"] = report.os.clone().into();
         evidence["arch"] = report.arch.clone().into();
         println!("Signal break evidence {evidence}");
     }
+    // Emit both numeric reports even when the first rate failed.
+    assert!(report.passed(), "microphone protection check failed");
 }
 
 #[test]

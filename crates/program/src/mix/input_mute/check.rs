@@ -35,6 +35,12 @@ pub struct Check {
     pub voice_returned: bool,
     pub background_peaks: [i16; 3],
     pub protected_blocks: u8,
+    /// The first resumed read and its eight successors, in programme order.
+    #[serde(default)]
+    pub breaks_at_block: [u64; 9],
+    /// Wall time between successive read starts. Zero means unobserved.
+    #[serde(default)]
+    pub protected_gaps_us: [u64; 8],
     pub buffered_ms: u64,
     pub gaps: u64,
     pub reconnects: u64,
@@ -69,6 +75,8 @@ impl Check {
             && self.voice_returned
             && self.background_peaks == [125; 3]
             && self.protected_blocks == 9
+            && self.breaks_at_block == [1; 9]
+            && self.protected_gaps_us.iter().all(|&us| us > 0)
             && self.buffered_ms <= 160
             && self.gaps == 0
             && self.space_timeouts <= self.space_waits
@@ -121,6 +129,8 @@ mod tests {
             voice_returned: true,
             background_peaks: [125; 3],
             protected_blocks: 9,
+            breaks_at_block: [1; 9],
+            protected_gaps_us: [40_000; 8],
             buffered_ms: 40,
             gaps: 0,
             reconnects: 0,
@@ -141,6 +151,14 @@ mod tests {
             },
             Check {
                 cut_48k: 1,
+                ..valid()
+            },
+            Check {
+                breaks_at_block: [1, 1, 1, 1, 2, 2, 2, 2, 2],
+                ..valid()
+            },
+            Check {
+                protected_gaps_us: [0; 8],
                 ..valid()
             },
             Check {

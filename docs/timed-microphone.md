@@ -38,6 +38,14 @@ If a row stops early, keep the real microphone locked. The row identifies the la
 
 Hover over a result for missing blocks, buffer waits, timeouts, peak scheduling lateness and the longest delivery interval. The JSON report uses `space_waits`, `space_timeouts`, `max_late_us` and `max_delivery_gap_us`. Times are in microseconds. The `priming` stage begins after the first silent block confirms a release. A failure here means the test was waiting for fresh counter audio. Each rate uses the live programme timer. The intentional pause ends with a new cadence, so expired ticks do not consume a burst of samples. The report includes the final input counters even if the test stops between phases.
 
+### Read the nine protected blocks
+
+The 0.2.192 microphone check runs on the [same current-thread runtime](../apps/media-worker/src/native.rs) as the scene mixer, with the I/O driver and timers enabled. Both use the programme interval with skipped missed ticks. The separate Mac test process holds the same latency-sensitive activity as the packaged worker for the duration of the trial. The producer keeps its own clock. No timer, queue or output threshold is relaxed for the test.
+
+Hover over a result to see the longest time between protected reads and the first block at which an additional break was observed. In the saved report, `breaks_at_block` contains nine cumulative counts, starting with the first read after the intentional stall. Every count must be one. `protected_gaps_us` contains the eight wall-clock intervals between those read starts in microseconds. A zero means the interval was not observed. The intentional stall itself is outside those eight intervals. A partial trace cannot pass. Keep the desktop and worker from the same package together.
+
+Compare these intervals with `max_late_us` (worst programme tick lateness over the trial) and `max_delivery_gap_us` (longest observed wait for a packet). A long read interval alone does not identify which component caused a loss. A new interruption still requires explicit authorization before voice can return.
+
 ### How the reader handles a burst after release
 
 The mixer clears the old speech queue at the unlock boundary. A healthy subscriber may then have enough new audio for a full block plus reserve before its first scheduled read. If a new packet would overflow the 7,680-sample buffer by up to 1,920 samples, the subscriber can hold that packet for up to 60 ms. The original 160 ms age limit still applies. The producer, other subscribers and the mixer continue independently.
@@ -51,9 +59,9 @@ Run the same check from a packaged Windows directory with `orange-streaming.exe 
 Use a fresh Windows PowerShell session, a matching desktop and worker, and a local FFmpeg directory. The fixture uses a generated source, two loopback RTMP receivers and an MP4. It does not open a physical device.
 
 ```powershell
-cargo test --workspace --locked -q -- input_mute:: mixer::mutes::
+cargo test --workspace --locked -q -- input_mute:: mixer::mutes:: native::programme_runtime_drives_io_and_audio_ticks_together
 $env:FFMPEG_BIN = (Resolve-Path 'target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin').Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.191/orange-media-worker.exe').Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.192-microphone-runtime/orange-media-worker.exe').Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --bin orange-media-worker -- mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect --ignored --exact --nocapture
 cargo test --workspace --locked --bin orange-media-worker -- timed_microphone_cuts_both_streams_then_only_the_recording --ignored --test-threads=1 --nocapture

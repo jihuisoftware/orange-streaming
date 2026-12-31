@@ -31,9 +31,7 @@ fn check<const N: usize>(token: &str, worker: &Path) -> Check {
         fps,
         ..Default::default()
     };
-    let finished = tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()
+    let finished = crate::native::programme_runtime()
         .is_ok_and(|runtime| runtime.block_on(run::<N>(&scope, &mut row)).is_some());
     // Even an early failure must release its reader before the next rate.
     if scope
@@ -201,8 +199,10 @@ async fn trial<const N: usize>(
     // than trying to mix ticks that elapsed while this reader was paused.
     clock = crate::native::programme_clock::<N>();
     tick(&mut clock, row).await;
+    let mut last_read = Instant::now();
     let protected = step(sources);
     let recovered = observe(row, Stage::Resumed, sources)?;
+    row.breaks_at_block[0] = recovered.signal_breaks;
     row.background_peaks = protected.map(|(_, peak)| peak);
     row.new_breaks = recovered.signal_breaks.checked_sub(prior.signal_breaks)?;
     row.recovery_dropped = recovered
@@ -222,9 +222,14 @@ async fn trial<const N: usize>(
         return None;
     }
     row.protected_blocks = 1;
-    for _ in 1..=8 {
+    for block in 1..=8 {
         tick(&mut clock, row).await;
-        if step(sources) != background {
+        let now = Instant::now();
+        row.protected_gaps_us[block - 1] = now.duration_since(last_read).as_micros() as u64;
+        last_read = now;
+        let peaks = step(sources);
+        row.breaks_at_block[block] = sources.mic.as_ref()?.as_ref().ok()?.health().signal_breaks;
+        if peaks != background {
             return None;
         }
         row.protected_blocks += 1;

@@ -323,6 +323,8 @@ export class NativeDiagnostics {
         const issues = [...this.#issues.values()];
         if (!issues.length) issues.push({ stage: this.#stage, metric: this.#mic?.observation });
         return issues.map(({ file, row, stage, metric }) => {
+            // A panic on stderr can arrive before the failing rate's stdout.
+            if (this.#mic?.failure) ({stage,metric} = this.#mic.failure);
             const position = file ? `file=${file},line=${row},` : "";
             const point = stage ? " / " + stage : "";
             // Include the line in the message too. Consumers without access

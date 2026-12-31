@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { match as matchStage } from "./staged-match.mjs";
 import { verifyMedia } from "./installed-media.mjs";
-import { checkPackaged } from "./microphone-reports.mjs";
+import { checkPackaged, readIntervals } from "./microphone-reports.mjs";
 import { NativeDiagnostics, lines } from "./native-check.mjs";
 
 const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)[1];
@@ -15,6 +15,7 @@ function microphone(fps, os = "macos", extra = {}) {
     return "Signal break evidence " + JSON.stringify({
         fps, os, version, arch: "x86_64", new_breaks: 1, same_connection: true,
         stage:"released", gaps:0, reconnects:0, space_waits:1, space_timeouts:1, max_late_us:3127, max_delivery_gap_us:62700,
+        protected_gaps_us: Array(8).fill(fps === 25 ? 40000 : 33333), breaks_at_block: Array(9).fill(1),
         cut_48k: 48000, protected_blocks: 9, background_peaks: [125, 125, 125],
         relocked: true, stale_rejected: true, confirmed_again: true, voice_returned: true,
         dropped: 6000, recovery_dropped: os === "windows" ? (fps === 25 ? 3840 : 4160) : (fps === 25 ? 2880 : 2240),
@@ -48,6 +49,7 @@ test("both studios exercise the packaged microphone check before the Cargo trial
     const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n", "\n");
     const jobs = workflow.split("      - name: Relock a timed microphone after a stalled audio reader");
     assert.equal(jobs.length, 3);
+    assert.ok(workflow.includes("--exact native::programme_runtime_drives_io_and_audio_ticks_together"));
     assert.ok(jobs[0].includes("run: node tools/test-support/microphone-check.mjs (Join-Path $env:ORANGE_PORTABLE 'orange-streaming.exe')"));
     assert.match(jobs[1], /packaged Mac studio\n +if: [^\n]+\n +run: \|\n[^]*node tools\/test-support\/microphone-check\.mjs "\$1"/);
 });
@@ -60,6 +62,7 @@ test("the release proof requires two complete rates and keeps diagnostic text pr
         const report = {version, os, arch:"x86_64", source:"synthetic_counter", rate:48000, elapsed_ms:2900, checks};
         const verify = r => checkPackaged(r, version, os, report.arch);
         assert.equal(verify(report), null);
+        assert.match(readIntervals(report), /25 fps longest read gap 40000 us.*30 fps longest read gap 33333 us/);
         for (const change of [{version:"0"}, {arch:"unknown"}, {source:"device"}, {error:"private"},
             {checks:checks.slice(0,1)}, {checks:[...checks].reverse()}]) {
             assert.ok(verify({...report,...change}));
@@ -97,11 +100,34 @@ test("microphone proof cannot hide bus leakage, a second break or missing speech
     for (const extra of [{ background_peaks: [125, 126, 125] }, { protected_blocks: 8 }, { new_breaks: 2 },
         { version: "0" }, { arch: "aarch64" }, { os: "windows" }, { cut_48k: 1919 }, { stale_rejected: false },
         { stage:"priming" }, { space_timeouts:2 }, { max_late_us:-1 }, { max_delivery_gap_us:0 },
+        { protected_gaps_us: Array(8).fill(0) }, { protected_gaps_us: Array(7).fill(40000) },
+        { breaks_at_block: [1,1,1,1,2,2,2,2,2] }, { breaks_at_block: Array(8).fill(1) },
         { recovery_dropped: 0 }, { dropped: 2240 }, { voice_returned: false }, { fps: { toString: 0 } }]) {
         const d = new NativeDiagnostics("mic", "x86_64");
         d.line(microphone(25));
         d.line(microphone(30, "macos", extra));
         assert.match(d.annotations(0)[0], /incomplete microphone/);
+    }
+});
+
+test("protected reads locate a late block without exposing arbitrary payloads", () => {
+    const extra = {stage:"protected", buffered_ms:90, new_breaks:3, max_late_us:143763,
+        protected_gaps_us:[40000,140500,40000,41000,40000,41000,39000,40000],
+        breaks_at_block:[1,1,2,2,3,3,3,3,3]};
+    const first = microphone(25, "macos", extra);
+    const second = microphone(30, "macos", {buffered_ms:80});
+    const checks = [first,second].map(line => JSON.parse(line.slice("Signal break evidence ".length)));
+    const report = {version,os:"macos",arch:"x86_64",source:"synthetic_counter",rate:48000,elapsed_ms:2000,checks};
+    const message = /25 fps protected.*140500 us at blocks 2-3, extra break by block 3/;
+    assert.match(checkPackaged(report,version,"macos","x86_64"), message);
+    const d = new NativeDiagnostics("mic","x86_64");
+    d.line("thread 'private' panicked at apps/media-worker/src/mixer/mutes/tests.rs:49:5:");
+    d.line(first);
+    d.line(second);
+    assert.match(d.annotations(101)[0],message);
+    for (const bad of ["private",999999999,-1,null]) {
+        checks[0].protected_gaps_us[1] = bad;
+        assert.equal(checkPackaged(report,version,"macos","x86_64"),"invalid protected reads at 25 fps");
     }
 });
 

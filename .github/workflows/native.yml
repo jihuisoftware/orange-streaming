@@ -441,6 +441,11 @@ jobs:
           test -x "$1"
           export ORANGE_TEST_PROGRAM_WORKER="$1"
           node tools/test-support/native-check.mjs mic cargo test --target "$host" --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect
+      - name: Verify the Mac programme clock and I/O driver
+        if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          cargo test --target "$host" --locked -p orange-media-worker --bin orange-media-worker -- --exact native::programme_runtime_drives_io_and_audio_ticks_together
       - name: Match the audio preflight with actual recording and receiver audio
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |
