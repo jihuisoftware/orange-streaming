@@ -181,6 +181,18 @@ impl SceneMix {
         mic: &[i16; N],
         system: &[i16; N],
     ) -> ([i16; N], Meter) {
+        self.render_fading(levels, programme, presenter, mic, system, None)
+    }
+
+    fn render_fading<const N: usize>(
+        &mut self,
+        levels: Levels,
+        programme: &[i32; N],
+        presenter: &[i16; N],
+        mic: &[i16; N],
+        system: &[i16; N],
+        ramp: Option<memory::fade::Ramp>,
+    ) -> ([i16; N], Meter) {
         let mut meter = Meter::default();
         let [music_gain, voice_gain, mic_gain, system_gain] = [
             levels.programme,
@@ -228,17 +240,21 @@ impl SceneMix {
             if levels.mute_all {
                 return 0;
             }
-            let voice = i64::from(role[i]) * voice_gain;
-            let microphone = i64::from(mic[i]) * mic_gain;
+            let scale = |source, value, target| match ramp {
+                Some(r) => r.scale(i, source, value, target),
+                None => value * target,
+            };
+            let voice = scale(1, i64::from(role[i]), voice_gain);
+            let microphone = scale(2, i64::from(mic[i]), mic_gain);
             let [media_gain, desktop_gain] = if active {
                 self.duck.gains(voice / 100, microphone / 100)
             } else {
                 [Duck::UNITY; 2]
             };
-            let sum = (i64::from(programme[i]) * music_gain * media_gain / Duck::UNITY
+            let sum = (scale(0, i64::from(programme[i]), music_gain) * media_gain / Duck::UNITY
                 + voice
                 + microphone
-                + i64::from(system[i]) * system_gain * desktop_gain / Duck::UNITY)
+                + scale(3, i64::from(system[i]), system_gain) * desktop_gain / Duck::UNITY)
                 / 100;
             sum.clamp(i32::MIN.into(), i32::MAX.into()) as i32
         });

@@ -8,6 +8,7 @@ pub(super) fn switch(
     ctx: &egui::Context,
     name: &str,
     slot: &str,
+    smooth: bool,
 ) {
     desk.click(name);
     ready(desk);
@@ -28,6 +29,9 @@ pub(super) fn switch(
     assert_eq!(after["scene"]["version"], before["scene"]["version"]);
     assert_eq!(after["mix"]["version"], before["mix"]["version"]);
     click(p, &mut desk.editor, &open);
+    if smooth {
+        click(p, &mut desk.editor, "渐变 1000 ms");
+    }
     click(p, &mut desk.editor, &format!("确认切场并调用 {slot}"));
     wait(active(p), |s| {
         assert_ne!(s["scene"]["take_failed"], true);

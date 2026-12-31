@@ -20,13 +20,18 @@ fn automatic_mix_review_tracks_memory_and_locks_without_expiring_on_every_sample
     let mut review = panel.plan(&s, "slot", transition).unwrap();
     let choices = Recall::choices(&s, 7);
     assert!(choices[0].is_none());
-    review.recall = Some(choices[1].unwrap());
+    assert!(choices[1].unwrap().with_duration(1000).is_none());
+    s["mix"]["memory_fade_version"] = 1.into();
+    let choices = Recall::choices(&s, 7);
+    review.recall = choices[1].unwrap().with_duration(1000);
+    assert_eq!(review.recall.unwrap().edit.fade_ms, 1000);
     panel.review = Some(review);
     s["mix"]["input_mute"]["through_48k"] = 3840.into();
     assert!(panel.still_reviewed(&s, "slot", transition));
     for (path, value) in [
         ("/scene/preload/automatic_mix", false.into()),
         ("/mix/memory/revision", 6.into()),
+        ("/mix/memory_fade_version", Value::Null),
         ("/mix/input_mute/pending", true.into()),
         ("/mix/memory/slots/1/routes/stream/programme", true.into()),
         ("/mix/applied_version", 1.into()),

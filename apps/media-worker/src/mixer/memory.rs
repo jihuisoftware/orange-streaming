@@ -9,10 +9,31 @@ use serde_json::{Value, json};
 
 const CHANGED: &str = "mixer memory changed";
 
+/// Bound to a single target revision. Start on its first rendered block,
+/// even if an older block was already latched when the operator confirmed.
+#[derive(Clone, Copy)]
+pub(super) struct RecallFade {
+    pub(super) from: super::Levels,
+    pub(super) duration_ms: u16,
+    pub(super) start: Option<u64>,
+    slot: orange_program::mix::memory::Slot,
+}
+
+impl RecallFade {
+    pub(super) fn elapsed(self, sample: u64) -> u64 {
+        sample.saturating_sub(self.start.unwrap_or(sample))
+    }
+    pub(super) fn status(self, through: u64) -> Value {
+        let remaining = (u64::from(self.duration_ms) * 48).saturating_sub(self.elapsed(through));
+        json!({"slot":self.slot,"duration_ms":self.duration_ms,"start_sample_48k":self.start,"remaining_ms":remaining.div_ceil(48)})
+    }
+}
+
 impl State {
     fn check_memory(&self, edit: Edit, gate: u64) -> Result<(), &'static str> {
         let locks = self.mutes.controller.status();
-        if edit.gate != gate
+        if !edit.valid()
+            || edit.gate != gate
             || edit.mix != self.version
             || edit.revision != self.memory.revision
             || edit.locks != locks.revision()
@@ -35,6 +56,7 @@ impl State {
         let ready = self
             .applied
             .is_some_and(|(version, _)| version == self.version)
+            && self.recall_fade.is_none()
             && !self.inputs.busy()
             && !locks.pending
             && locks.through_48k > 0
@@ -64,6 +86,7 @@ impl State {
             })
         {
             self.memory.slots = [None; 2];
+            self.recall_fade = None;
             self.memory.revision = self.memory.revision.saturating_add(1);
         }
     }
@@ -98,6 +121,12 @@ impl Mixer {
             Action::Recall => {
                 let levels = s.recall_target(edit)?;
                 s.version = s.version.checked_add(1).ok_or(CHANGED)?;
+                s.recall_fade = (edit.fade_ms != 0).then(|| RecallFade {
+                    from: locks.locks().apply(s.levels),
+                    duration_ms: edit.fade_ms,
+                    start: None,
+                    slot: edit.slot,
+                });
                 s.levels = levels;
             }
             Action::Clear => {
@@ -106,6 +135,7 @@ impl Mixer {
         }
         s.memory.revision = revision;
         let receipt = Receipt {
+            fade_ms: edit.fade_ms,
             action: edit.action,
             slot: edit.slot,
             revision,
@@ -133,7 +163,7 @@ impl super::Sources<'_> {
             return Err(CHANGED);
         }
         self.mixer.commit_memory(&mut s, edit, gate)?;
-        self.frame = Some((s.version, s.levels, s.disconnect));
+        self.frame = Some(s.latch());
         Ok(s.levels)
     }
 }

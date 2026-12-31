@@ -637,6 +637,7 @@ fn linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start() {
     let v = before.mix["version"].as_u64().unwrap();
     let gate = standby(&before)["revision"].as_u64().unwrap();
     let store = Edit {
+        fade_ms: 0,
         action: Operation::Store,
         slot: Slot::A,
         revision: 0,
@@ -686,7 +687,14 @@ fn linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start() {
         loaded.scene["preload"]["id"]
     );
     op.press(&run, "切场并调用混音 A…");
+    op.press(&run, "与转场等长");
     op.press(&run, "确认切场并调用 A");
+    let moving = op.wait(&run, |s| s.mix["memory_fade"]["start_sample_48k"].is_u64());
+    assert_eq!(moving.mix["memory_fade"]["duration_ms"], 600);
+    assert_eq!(
+        moving.mix["memory_fade"]["start_sample_48k"],
+        moving.mix["applied_sample"]
+    );
     let done = op.wait(&run, |s| {
         s.scene["version"] == 1 && s.mix["applied_version"] == v + 3
     });
@@ -699,10 +707,11 @@ fn linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start() {
     assert_eq!(done.scene["mix_take"]["start_sample_48k"], at);
     assert_eq!(done.scene["mix_take"]["slot"], "A");
     assert_eq!(end - at, 600 * 48);
+    assert!(done.mix["memory_fade"].is_null());
     assert!(history(&mut run).is_empty());
     println!(
         "Room linked take evidence {}",
-        json!({"start_48k":at,"end_48k":end,"mix_applied_48k":at,
+        json!({"start_48k":at,"end_48k":end,"mix_applied_48k":at,"fade_ms":600,
         "recording_sealed":true,"master_mute_preserved":true,"stale_review_cancelled":true})
     );
 }
@@ -721,6 +730,7 @@ fn automatic_mix_in_windows_room_cancels_a_stale_plan_without_a_cut() {
     let v = before.mix["version"].as_u64().unwrap();
     let gate = standby(&before)["revision"].as_u64().unwrap();
     let store = Edit {
+        fade_ms: 0,
         action: Operation::Store,
         slot: Slot::A,
         revision: 0,
@@ -758,6 +768,7 @@ fn automatic_mix_in_windows_room_cancels_a_stale_plan_without_a_cut() {
         op.press(&run, "安排并调用混音 A…");
         op.key(&run);
         assert!(op.desk.automatic.reviewing() && !op.desk.pending());
+        op.press(&run, "渐变 2000 ms");
         op.press(&run, "确认自动切场并调用 A");
         let current = op.wait(&run, |s| event(s)["phase"] == "armed");
         assert_eq!(event(&current)["mix_slot"], "A");
@@ -783,6 +794,11 @@ fn automatic_mix_in_windows_room_cancels_a_stale_plan_without_a_cut() {
     assert_eq!(done.mix["levels"]["mute_all"], true);
     assert_eq!(done.mix["levels"]["routes"], before.mix["levels"]["routes"]);
     assert_eq!(done.mix["applied_sample"], event(&done)["triggered_48k"]);
+    assert_eq!(done.mix["memory_fade"]["duration_ms"], 2000);
+    assert_eq!(
+        done.mix["memory_fade"]["start_sample_48k"],
+        done.mix["applied_sample"]
+    );
     assert_eq!(done.recording["run"], initial.recording["run"]);
     let events = history(&mut run);
     assert_eq!(events.len(), 6);
@@ -791,7 +807,7 @@ fn automatic_mix_in_windows_room_cancels_a_stale_plan_without_a_cut() {
     assert_eq!(events[5]["phase"], "applied");
     println!(
         "Room scheduled mix evidence {}",
-        json!({"cancelled_48k":events[2]["sample_48k"],
+        json!({"cancelled_48k":events[2]["sample_48k"],"fade_ms":2000,
         "applied_48k":events[5]["sample_48k"],"mix_applied_48k":done.mix["applied_sample"],
         "recording_sealed":true,"master_mute_preserved":true,"cancelled_on_edit":true,"receipts":events.len()})
     );

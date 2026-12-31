@@ -51,12 +51,15 @@ fn room_memories_keep_master_mute_and_reject_stale_recalls() {
     run.send(Action::SetLevels(v, alternate)).unwrap();
     let changed = run.wait(|s| s.mix["applied_version"] == v + 1);
     assert!(press(&changed, "调用 A…").is_none());
+    assert!(press(&changed, "渐变 500 ms").is_none());
     assert!(press(&changed, "放弃本次操作").is_none());
     assert_eq!(run.snapshot().mix["version"], v + 1);
     assert!(press(&changed, "调用 A…").is_none());
+    assert!(press(&changed, "渐变 2000 ms").is_none());
     let Some(Action::MixMemory(recall)) = press(&changed, "确认调用 A") else {
         panic!("expected recall")
     };
+    assert_eq!(recall.fade_ms, 2000);
     run.send(Action::MixMemory(recall)).unwrap();
     let restored = run.wait(|s| s.mix["applied_version"] == v + 2);
     assert_eq!(
@@ -66,9 +69,12 @@ fn room_memories_keep_master_mute_and_reject_stale_recalls() {
             ..Default::default()
         })
     );
+    assert_eq!(restored.mix["memory_fade"]["duration_ms"], 2000);
+    assert_eq!(restored.mix["outputs"]["recording"]["output"], 0);
     assert!(run.send(Action::MixMemory(recall)).is_err());
     run.send(Action::SetLevels(v + 2, alternate)).unwrap();
     let changed = run.wait(|s| s.mix["applied_version"] == v + 3);
+    assert!(changed.mix["memory_fade"].is_null());
     assert!(press(&changed, "覆盖 A…").is_none());
     run.send(press(&changed, "确认覆盖 A").unwrap()).unwrap();
     let saved = run.wait(|s| s.mix["memory"]["revision"] == 3);
@@ -100,6 +106,6 @@ fn room_memories_keep_master_mute_and_reject_stale_recalls() {
     eprintln!(
         "Room memory evidence {}",
         json!({"receipts":count,"rejected_stale":true,"rejected_standby":true,
-        "master_mute_kept":true,"cancel_kept_mix":true,"overwrite_gain":27,"sealed":true})
+        "fade_ms":2000,"direct_edit_ended_fade":true,"master_mute_kept":true,"cancel_kept_mix":true,"overwrite_gain":27,"sealed":true})
     );
 }

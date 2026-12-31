@@ -44,6 +44,7 @@ pub(crate) fn status(ui: &mut egui::Ui, scene: &Value) {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Recall {
     pub edit: Edit,
+    supports_fade: bool,
     current: Levels,
     target: Levels,
     locks: orange_program::mix::input_mute::Locks,
@@ -68,7 +69,9 @@ impl Recall {
                 .stored(slot, current.mute_all)
                 .filter(|v| *v != current)?;
             Some(Self {
+                supports_fade: mix["memory_fade_version"] == 1,
                 edit: Edit {
+                    fade_ms: 0,
                     action: Action::Recall,
                     slot,
                     revision: memory.revision,
@@ -83,9 +86,17 @@ impl Recall {
         })
     }
 
-    pub(crate) fn compare(self, ui: &mut egui::Ui) {
+    pub(crate) fn with_duration(mut self, ms: u16) -> Option<Self> {
+        self.edit.fade_ms = ms;
+        (self.edit.valid() && (ms == 0 || self.supports_fade)).then_some(self)
+    }
+
+    pub(crate) fn compare(&mut self, ui: &mut egui::Ui, transition: Transition) {
         ui.label("混音从转场第一帧起生效，转场中的前后两个场景都使用新路由。");
         confirmation(ui, self.edit, self.current, self.target, self.locks);
+        if self.supports_fade {
+            fade_controls(ui, &mut self.edit, transition.duration_ms);
+        }
     }
 }
 
@@ -173,16 +184,17 @@ impl Panel {
     ) -> Option<Edit> {
         let previous = self.review.take();
         let choices = Recall::choices(state, gate);
+        let fade_ms = previous.as_ref().map_or(0, |r| r.recall.edit.fade_ms);
         let review = |slot: Slot| {
             Some(Review {
                 session: state["session_id"].as_str()?.into(),
                 preload: preload.into(),
                 scene_version: state["scene"]["version"].as_u64()?,
                 transition,
-                recall: choices[slot.index()]?,
+                recall: choices[slot.index()]?.with_duration(fade_ms)?,
             })
         };
-        if let Some(last) = previous {
+        if let Some(mut last) = previous {
             let slot = last.recall.edit.slot;
             if review(slot).as_ref() != Some(&last) {
                 ui.weak("场景或混音已变化，请重新核对。");
@@ -193,7 +205,7 @@ impl Panel {
                 transition.effect.description(),
                 transition.duration_ms
             ));
-            last.recall.compare(ui);
+            last.recall.compare(ui, transition);
             if ui.button(format!("确认切场并调用 {slot:?}")).clicked() {
                 return Some(last.recall.edit);
             }

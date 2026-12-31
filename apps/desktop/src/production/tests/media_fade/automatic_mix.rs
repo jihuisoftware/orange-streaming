@@ -8,6 +8,7 @@ pub(super) fn arm(
     ctx: &egui::Context,
     name: &str,
     slot: &str,
+    smooth: bool,
 ) {
     desk.click(name);
     ready(desk);
@@ -24,6 +25,9 @@ pub(super) fn arm(
     click(panel, "返回预览");
     assert!(!panel.automatic.reviewing());
     click(panel, &choose);
+    if smooth {
+        click(panel, "渐变 1000 ms");
+    }
     click(panel, &format!("确认自动切场并调用 {slot}"));
     let armed = wait(active(panel), |s| {
         s["scene"]["automatic"]["event"]["phase"] == "armed"

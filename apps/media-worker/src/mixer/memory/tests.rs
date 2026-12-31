@@ -3,6 +3,7 @@ use orange_program::mix::{Levels, input_mute, memory::Slot};
 
 fn edit(action: Action, slot: Slot, revision: u64, mix: u64) -> Edit {
     Edit {
+        fade_ms: 0,
         action,
         slot,
         revision,
@@ -112,4 +113,102 @@ fn changes_to_device_identity_and_input_protection_fence_memory_edits() {
             )
             .is_err()
     );
+}
+
+#[test]
+fn recall_fade_starts_on_application_and_reports_the_remaining_programme_time() {
+    let mixer = Mixer::new(None);
+    let mut src = mixer.open(None);
+    let render =
+        |s: &mut super::super::Sources<'_>, at| s.mix_scene(at, &[[10000; 1920]; 3], &[0; 1920]);
+    render(&mut src, 0);
+    let save = edit(Action::Store, Slot::A, 0, 0);
+    assert!(
+        mixer
+            .memory(
+                Edit {
+                    fade_ms: 1000,
+                    ..save
+                },
+                8
+            )
+            .is_err()
+    );
+    mixer.memory(save, 8).unwrap();
+    let mut other = Levels::default();
+    other.programme.percent = 20;
+    other.routes.recording.programme = false;
+    mixer.set(0, other).unwrap();
+    render(&mut src, 1920);
+    src.begin();
+    let recall = Edit {
+        fade_ms: 1000,
+        ..edit(Action::Recall, Slot::A, 1, 1)
+    };
+    assert!(
+        mixer
+            .check_take(
+                Edit {
+                    fade_ms: 10001,
+                    ..recall
+                },
+                8
+            )
+            .is_err()
+    );
+    mixer.memory(recall, 8).unwrap();
+    assert_eq!(render(&mut src, 3840).stream.pcm, [2000; 1920]);
+    assert!(mixer.snapshot()["memory_fade"]["start_sample_48k"].is_null());
+    let on = render(&mut src, 5760);
+    assert_eq!(on.stream.pcm[0], 2000);
+    assert_eq!(on.recording.pcm[0], 0);
+    let snapshot = mixer.snapshot();
+    assert_eq!(snapshot["memory_fade"]["remaining_ms"], 960);
+    assert_eq!(snapshot["memory_fade"]["start_sample_48k"], 5760);
+    assert_eq!(snapshot["memory"]["ready"], false);
+    assert!(mixer.memory(edit(Action::Store, Slot::B, 2, 2), 8).is_err());
+    let mid = render(&mut src, 5760 + 24000);
+    assert_eq!(mid.stream.pcm[0], 6000);
+    assert_eq!(mid.recording.pcm[0], 5000);
+    render(&mut src, 5760 + 48000 - 1920);
+    assert!(mixer.snapshot()["memory_fade"].is_null());
+    assert_eq!(mixer.snapshot()["memory"]["ready"], true);
+    assert_eq!(render(&mut src, 5760 + 48000).monitor.pcm, [10000; 1920]);
+}
+
+#[test]
+fn recall_fade_honours_full_screen_routing_and_immediate_manual_override() {
+    let mixer = Mixer::new(None);
+    let mut src = mixer.open(None);
+    src.mix(0, &[10000; 1600]);
+    mixer.memory(edit(Action::Store, Slot::A, 0, 0), 8).unwrap();
+    let mut other = Levels::default();
+    other.programme.percent = 20;
+    other.routes.stream.programme = false;
+    mixer.set(0, other).unwrap();
+    src.mix(1600, &[10000; 1600]);
+    let recall = Edit {
+        fade_ms: 1000,
+        ..edit(Action::Recall, Slot::A, 1, 1)
+    };
+    src.begin();
+    src.recall_for_take(recall, 8, 3200).unwrap();
+    let first = src.mix(3200, &[10000; 1600]);
+    assert_eq!(first.stream.pcm[0], 0);
+    assert_eq!(first.recording.pcm[0], 2000);
+    src.begin();
+    mixer
+        .set(
+            2,
+            Levels {
+                mute_all: true,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let prior = src.mix(4800, &[10000; 1600]);
+    assert!(prior.recording.pcm[0] > 2000 && prior.recording.pcm[0] < 3000);
+    assert_eq!(src.mix(6400, &[10000; 1600]).stream.pcm, [0; 1600]);
+    assert!(mixer.snapshot()["memory_fade"].is_null());
+    assert!(mixer.memory(recall, 8).is_err());
 }

@@ -308,7 +308,8 @@ impl Panel {
             if s["scene"]["preload"]["automatic_mix"] != true {
                 return false;
             }
-            now.recall = Recall::choices(s, now.request.gate)[recall.edit.slot.index()];
+            now.recall = Recall::choices(s, now.request.gate)[recall.edit.slot.index()]
+                .and_then(|choice| choice.with_duration(recall.edit.fade_ms));
         }
         &now == review
     }
@@ -333,7 +334,7 @@ impl Panel {
                 "场景、媒体或转场已变化，请重新核对。"
             });
         }
-        if let Some(review) = self.review.clone() {
+        if let Some(mut review) = self.review.clone() {
             ui.group(|ui| {
                 if let Trigger::SlideshowEnd { layer, .. } = review.request.trigger
                     && let Some(row) = s["scene"]["slideshows"]["items"]
@@ -391,8 +392,11 @@ impl Panel {
                 }
                 ui.weak("将同时切换横竖画面和素材声音，后续预览修改不影响本次安排。");
                 ui.weak("转入后台后仍会执行，进入备用会取消。");
-                let label = if let Some(recall) = review.recall {
-                    recall.compare(ui);
+                let label = if let Some(recall) = &mut review.recall {
+                    recall.compare(ui, transition);
+                    if let Some(approved) = self.review.as_mut() {
+                        approved.recall = Some(*recall);
+                    }
                     ui.weak("等待期间更改混音、静音锁或音频输入会取消整个安排。");
                     format!("确认自动切场并调用 {:?}", recall.edit.slot)
                 } else {

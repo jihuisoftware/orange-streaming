@@ -133,9 +133,10 @@ impl Bus {
         levels: Levels,
         media: &[i32; N],
         role: Option<&[i16; N]>,
-        mic: &InputBlock<N>,
-        system: &InputBlock<N>,
+        inputs: (&InputBlock<N>, &InputBlock<N>),
+        ramp: Option<super::memory::fade::Ramp>,
     ) -> OutputBlock<N> {
+        let (mic, system) = inputs;
         let mut l = channels.apply(levels);
         if role.is_none() {
             l.duck_background = false;
@@ -179,9 +180,14 @@ impl Bus {
         system
             .clock
             .mask(&mut desktop, &mut self.system_skip, system.consumed);
-        let (pcm, mut meter) =
-            self.mixer
-                .render_bus(l, &source, role.unwrap_or(&[0; N]), &microphone, &desktop);
+        let (pcm, mut meter) = self.mixer.render_fading(
+            l,
+            &source,
+            role.unwrap_or(&[0; N]),
+            &microphone,
+            &desktop,
+            ramp,
+        );
         meter.loudness = Some(self.loudness.push(&pcm));
         let role_enabled = if role.is_some() {
             !l.mute_all && l.presenter.gain() > 0
@@ -217,8 +223,25 @@ impl Router {
         mic: &InputBlock<N>,
         system: &InputBlock<N>,
     ) -> Outputs<N> {
-        let render =
-            |bus: &mut Bus, c, i: usize| bus.render(c, levels, &media[i], role, mic, system);
+        self.mix_fading(levels, media, role, mic, system, None)
+    }
+
+    pub fn mix_fading<const N: usize>(
+        &mut self,
+        levels: Levels,
+        media: &super::MediaBuses<N>,
+        role: Option<&[i16; N]>,
+        mic: &InputBlock<N>,
+        system: &InputBlock<N>,
+        fade: Option<super::memory::Fade>,
+    ) -> Outputs<N> {
+        let render = |bus: &mut Bus, c, i: usize| {
+            let ramp = fade.and_then(|f| {
+                let r = f.from.routes;
+                f.ramp([r.stream, r.recording, r.monitor][i])
+            });
+            bus.render(c, levels, &media[i], role, (mic, system), ramp)
+        };
         Outputs {
             stream: render(&mut self.stream, levels.routes.stream, 0),
             recording: render(&mut self.recording, levels.routes.recording, 1),

@@ -24,6 +24,7 @@ fn armed() -> (Switcher, Edit) {
     let (reservation, assets) = s.reserve_auto(&id, request, &target).unwrap();
     let mut ready = s.activate(assets).unwrap();
     let edit = Edit {
+        fade_ms: 0,
         action: Action::Recall,
         slot: Slot::B,
         revision: 5,

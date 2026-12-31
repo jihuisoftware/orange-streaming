@@ -35,8 +35,53 @@ pub(super) enum Mode {
 }
 
 pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
+    run(rate, mode, false)
+}
+
+fn verify_fade(pcm: &[i16], origin: u64, marks: [u64; 3], recording: bool) -> Value {
+    // The previous programme send is closed on stream and monitor. The
+    // same media stays on the recording at 50% throughout the muted run.
+    let mut values = Vec::new();
+    for (mark, opening) in [(marks[1], true), (marks[2], false)] {
+        for ms in [200, 500, 800, 1250] {
+            let at = (mark - origin) as usize + ms * 48;
+            let slice = &pcm[at - 1920..at + 1920];
+            let rms = (slice.iter().map(|&x| f64::from(x).powi(2)).sum::<f64>()
+                / slice.len() as f64)
+                .sqrt();
+            let progress = (ms as f64 / 1000.).min(1.);
+            let gain = match (opening, recording) {
+                (true, true) => 0.5 + progress * 0.5,
+                (true, false) => progress,
+                (false, true) => 1. - progress * 0.5,
+                (false, false) => 0.,
+            };
+            let expected = 2900. * gain;
+            assert!(
+                (rms - expected).abs() < if gain == 0. { 4. } else { 180. },
+                "unexpected RMS {rms}, expected {expected}, at {at}"
+            );
+            values.push(rms.round() as u64);
+        }
+    }
+    json!({"rms":values,"samples":pcm.len()})
+}
+
+#[test]
+#[ignore = "packaged worker, synthetic tone, two FFmpeg receivers and temporary profile"]
+fn recall_fades_follow_the_mixer_and_both_types_of_scene_take() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        for mode in [Mode::Standalone, Mode::Manual, Mode::Automatic] {
+            println!("Recall fade evidence {}", run(rate, mode, true));
+        }
+    }
+}
+
+fn run(rate: Rate, mode: Mode, smooth: bool) -> Value {
+    let verify = if smooth { verify_fade } else { verify };
     let linked = mode != Mode::Standalone;
-    let (dir, _, mut p) = prepare(&format!("mix-memory-{mode:?}-{}", rate.fps()));
+    let variant = if smooth { "fade-" } else { "" };
+    let (dir, _, mut p) = prepare(&format!("mix-memory-{variant}{mode:?}-{}", rate.fps()));
     let _cleanup = background::Cleanup;
     let mut desk = PlacementDesk::with_deck(&background::root(), source(&dir));
     ready(&mut desk);
@@ -110,39 +155,55 @@ pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
         preload::click_in(&ctx, p, &mut desk.editor, label, &["studio-check"])
     };
     if mode == Mode::Automatic {
-        automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 2", "A");
+        automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 2", "A", smooth);
         background::detach(&mut p);
         drop(p);
         thread::sleep(Duration::from_millis(10400));
         p = background::reopen(&mut desk.editor);
     } else if linked {
-        take_mix::switch(&mut p, &mut desk, &ctx, "Stage 2", "A");
+        take_mix::switch(&mut p, &mut desk, &ctx, "Stage 2", "A", smooth);
     } else {
         for label in ["本场混音记忆", "调用 A…"] {
             click(&mut p, &mut desk, label);
         }
         assert_eq!(active(&p).state().snapshot["mix"]["version"], v + 1);
+        if smooth {
+            click(&mut p, &mut desk, "渐变 1000 ms");
+        }
         click(&mut p, &mut desk, "确认调用 A");
+    }
+    if smooth && mode != Mode::Automatic {
+        let moving = wait(active(&p), |s| {
+            s["mix"]["memory_fade"]["start_sample_48k"].is_u64()
+        });
+        assert_eq!(
+            moving["mix"]["memory_fade"]["start_sample_48k"],
+            moving["mix"]["applied_sample"]
+        );
+        assert_eq!(moving["mix"]["memory_fade"]["duration_ms"], 1000);
+        assert_eq!(moving["mix"]["memory"]["ready"], false);
     }
     let second = stable(&p, 3, v + 2);
     assert_eq!(second["mix"]["levels"], json!(initial));
     thread::sleep(Duration::from_millis(1650));
     if linked {
         if mode == Mode::Automatic {
-            automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 1", "B");
+            automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 1", "B", smooth);
             click(&mut p, &mut desk, "暂停切场倒计时");
             wait(active(&p), |s| {
                 s["scene"]["automatic"]["event"]["delay_change"]["paused"] == true
             });
             click(&mut p, &mut desk, "立即切入已安排场景");
         } else {
-            take_mix::switch(&mut p, &mut desk, &ctx, "Stage 1", "B");
+            take_mix::switch(&mut p, &mut desk, &ctx, "Stage 1", "B", smooth);
         }
         click(&mut p, &mut desk, "本场混音记忆");
     } else {
-        for label in ["调用 B…", "确认调用 B"] {
-            click(&mut p, &mut desk, label);
+        click(&mut p, &mut desk, "调用 B…");
+        if smooth {
+            click(&mut p, &mut desk, "渐变 1000 ms");
         }
+        click(&mut p, &mut desk, "确认调用 B");
     }
     let third = stable(&p, 4, v + 3);
     assert_eq!(third["mix"]["levels"], json!(alternate));
@@ -212,6 +273,14 @@ pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
     assert_eq!(records.len(), 5);
     for (i, e) in records.iter().enumerate() {
         assert!(e.valid());
+        assert_eq!(
+            e.fade_ms,
+            if smooth && [2, 3].contains(&i) {
+                1000
+            } else {
+                0
+            }
+        );
         assert_eq!(e.revision, i as u64 + 1);
     }
     let schedules = (mode == Mode::Automatic).then(|| automatic_mix::history(&log, marks));
@@ -221,7 +290,12 @@ pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
         let [on, off] = [marks[1], marks[2]].map(|t| (t - start) as usize);
         let peak = |block: &[i16]| block.iter().map(|x| x.unsigned_abs()).max().unwrap();
         assert_eq!(peak(&pcm[on - 512..on]), 0);
-        assert!(peak(&pcm[on..on + 512]) > 3000);
+        if smooth {
+            assert!(peak(&pcm[on..on + 512]) < 50);
+            assert!(peak(&pcm[on + 24000..on + 24512]).abs_diff(2048) < 65);
+        } else {
+            assert!(peak(&pcm[on..on + 512]) > 3000);
+        }
         assert!(peak(&pcm[off - 512..off]) > 3000);
         assert_eq!(peak(&pcm[off..off + 512]), 0);
         assert_eq!(records[2].through_48k, marks[1]);
@@ -232,7 +306,7 @@ pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
             take_mix::check_frames(&files[0], rate, 0, marks),
         ]
     });
-    json!({"schedules":schedules, "video":video, "fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
+    json!({"mode":format!("{mode:?}"), "schedules":schedules, "video":video, "fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
 }
 
 #[test]

@@ -156,6 +156,7 @@ impl Mixer {
             None
         };
         state.version += 1;
+        state.recall_fade = None;
         state.disconnect = false;
         state.inputs.pending = Some(Pending {
             port,

@@ -23,12 +23,31 @@ struct State {
     inputs: switching::Inputs,
     mutes: mutes::State,
     memory: orange_program::mix::memory::Status,
+    recall_fade: Option<memory::RecallFade>,
     peaks: Meter,
     recording: Meter,
     monitor: Meter,
     mic: Value,
     system: Value,
 }
+struct Block {
+    version: u64,
+    raw: Levels,
+    disconnect: bool,
+    fade: Option<memory::RecallFade>,
+}
+
+impl State {
+    fn latch(&self) -> Block {
+        Block {
+            version: self.version,
+            raw: self.levels,
+            disconnect: self.disconnect,
+            fade: self.recall_fade,
+        }
+    }
+}
+
 pub struct Mixer {
     state: Mutex<State>,
     media_fade: Mutex<team::Fades>,
@@ -44,7 +63,7 @@ pub struct Sources<'a> {
     mic_clock: clock::Log,
     system_clock: clock::Log,
     last: Levels,
-    frame: Option<(u64, Levels, bool)>,
+    frame: Option<Block>,
     input_gate: Option<u64>,
     router: Router,
     loudness: loudness::Log,
@@ -62,6 +81,7 @@ impl Mixer {
                 inputs: switching::Inputs::new(config),
                 mutes: Default::default(),
                 memory: Default::default(),
+                recall_fade: None,
                 peaks: Meter::default(),
                 recording: Meter::default(),
                 monitor: Meter::default(),
@@ -117,6 +137,7 @@ impl Mixer {
             return Err("mix changed");
         }
         s.version += 1;
+        s.recall_fade = None;
         s.inputs.cancel();
         s.levels = levels;
         Ok(s.version)
@@ -156,6 +177,7 @@ impl Mixer {
             s.inputs.cancel();
             s.inputs.last = Value::Null;
             s.disconnect = true;
+            s.recall_fade = None;
             s.version += 1;
         }
         s.version
@@ -170,7 +192,8 @@ impl Mixer {
             "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "silence_watch":watch,
-            "memory":s.memory_status(),
+            "memory":s.memory_status(),"memory_fade_version":1,
+            "memory_fade":s.recall_fade.map(|f|f.status(s.mutes.controller.status().through_48k)),
             "applied_version":s.applied.map(|a|a.0),"applied_sample":s.applied.map(|a|a.1)})
     }
 }
@@ -204,15 +227,15 @@ impl Sources<'_> {
     pub fn begin(&mut self) -> Levels {
         let s = self.mixer.state.lock().unwrap();
         self.input_gate = None;
-        self.frame = Some((s.version, s.levels, s.disconnect));
+        self.frame = Some(s.latch());
         s.levels
     }
     pub fn silence(&mut self) {
-        let (_, levels, _) = self
-            .frame
+        self.frame
             .as_mut()
-            .expect("latch levels before applying standby");
-        levels.mute_all = true;
+            .expect("latch levels before applying standby")
+            .raw
+            .mute_all = true;
     }
     pub fn mix<const N: usize>(&mut self, sample: u64, source: &[i16; N]) -> Outputs<N> {
         self.render_mode(sample, &[[0; N]; 3], Some(source), true)
@@ -243,7 +266,12 @@ impl Sources<'_> {
         if self.frame.is_none() {
             self.begin();
         }
-        let (version, raw, disconnect) = self.frame.take().unwrap();
+        let Block {
+            version,
+            raw,
+            disconnect,
+            fade,
+        } = self.frame.take().unwrap();
         let (levels, timed) = self.lock_inputs::<N>(sample, version, raw);
         if disconnect {
             self.mic = None;
@@ -276,16 +304,25 @@ impl Sources<'_> {
         let levels = timed.map_or(levels, |expected| {
             self.recheck_mic(sample, expected, levels)
         });
-        let mut effective = levels;
-        if full_screen {
-            effective.duck_background = false;
-            effective.presenter = levels.programme;
-            let r = &mut effective.routes;
-            for c in [&mut r.stream, &mut r.recording, &mut r.monitor] {
-                c.presenter = c.programme;
+        let effective = |mut l: Levels| {
+            if full_screen {
+                l.duck_background = false;
+                l.presenter = l.programme;
+                let r = &mut l.routes;
+                for c in [&mut r.stream, &mut r.recording, &mut r.monitor] {
+                    c.presenter = c.programme;
+                }
             }
-        }
-        let mut out = self.router.mix(effective, source, presenter, &mic, &system);
+            l
+        };
+        let ramp = fade.map(|f| orange_program::mix::memory::Fade {
+            from: effective(f.from),
+            duration_ms: f.duration_ms,
+            elapsed_48k: f.elapsed(sample),
+        });
+        let mut out =
+            self.router
+                .mix_fading(effective(levels), source, presenter, &mic, &system, ramp);
         if full_screen {
             for bus in [&mut out.stream, &mut out.recording, &mut out.monitor] {
                 bus.meter.programme = std::mem::take(&mut bus.meter.presenter);
@@ -302,6 +339,14 @@ impl Sources<'_> {
         }
         if !state.inputs.busy() && state.applied.is_none_or(|a| a.0 != version) {
             state.applied = Some((version, sample));
+        }
+        if state.version == version
+            && let Some(fade) = &mut state.recall_fade
+        {
+            fade.start.get_or_insert(sample);
+            if fade.elapsed(sample.saturating_add(N as u64)) >= u64::from(fade.duration_ms) * 48 {
+                state.recall_fade = None;
+            }
         }
         state.peaks = out.stream.meter;
         state.recording = out.recording.meter;

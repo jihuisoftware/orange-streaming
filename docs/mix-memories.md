@@ -13,6 +13,17 @@ Recalling a mix can restore a channel that was muted or routed away from the aud
 
 To recall A or B when a new scene starts, [link the memory to a preloaded take](scene-mix-take.md). The review includes the target scene and the routing changes.
 
+## Fade between two mixes
+
+On the recall review choose **推子渐变**. **立即调用** is the default. Select **渐变 500 ms**, **渐变 1000 ms** or **渐变 2000 ms**. After selecting a preset, adjust the duration from 100 to 10,000 ms. The choice applies to this recall only. When linking a scene, **与转场等长** uses the selected transition's duration.
+
+For example, keep a clip at 50% in the recording and turn off its stream send in B. Store A with the same clip at 100% and its stream send on. Recall A from B over one second. Halfway through, the stream receives the clip at 50% and the recording receives it at 75%. On the way back to B, the stream send closes immediately and the recording falls smoothly to 50%.
+
+- The media, presenter, microphone and system faders move linearly in amplitude. Each output starts from its own previous send. An enabled input that was muted or absent from that output starts at zero. A route change never replays buffered audio to create the fade.
+- A disabled send, an explicit mute or a target of 0% silences the channel immediately. For a gradual fade all the way to silence on a scene clip, use [素材淡变](live-media-fades.md). Timing offsets, compression, noise reduction, ducking and limiting switch at the first block.
+- The desk shows the target faders and time remaining. Check the meters and listen to the relevant bus. Wait for the fade to finish before editing or recalling another memory. A direct mixer edit takes priority and ends interpolation. Muting the master or locking an input always takes priority.
+- Reconnecting the desk leaves the programme clock running. The timer starts at the first applied sample. The session receipt records the requested duration. It does not certify that the fade finished. Older workers retain immediate recall.
+
 ## Scope and timing
 
 - Each memory contains four channel faders and their mutes, all three output send matrices, ducking, compressor settings, noise reduction, limiting and timing offsets. The master mute, input locks, devices and scene layers are excluded. Recall updates the live mix and leaves the preview draft alone.
@@ -22,10 +33,10 @@ To recall A or B when a new scene starts, [link the memory to a preloaded take](
 
 ## Reproduce
 
-Run `cargo test --workspace --locked -- mixer::memory::` for the worker tests. For packaged trials set `ORANGE_TEST_MEDIA_WORKER` to the worker executable, `FFMPEG_BIN` to a directory with FFmpeg and FFprobe, and `ORANGE_OUTPUT_TEST_HOME` to a new absolute directory. In a disposable Windows shell point `LOCALAPPDATA` at that same directory.
+Run `cargo test --workspace --locked -- mixer::memory:: recall_fade` for the mixer and worker tests. For packaged trials set `ORANGE_TEST_MEDIA_WORKER` to the worker executable, `FFMPEG_BIN` to a directory with FFmpeg and FFprobe, and `ORANGE_OUTPUT_TEST_HOME` to a new absolute directory. In a disposable Windows shell point `LOCALAPPDATA` at that same directory.
 
 ```sh
-cargo test --workspace --locked --bin orange-streaming -- --ignored --nocapture --test-threads=1 session_mix_memories_restore_three_buses_after_handoff room_memories_keep_master_mute_and_reject_stale_recalls
+cargo test --workspace --locked --bin orange-streaming -- --ignored --nocapture --test-threads=1 session_mix_memories_restore_three_buses_after_handoff room_memories_keep_master_mute_and_reject_stale_recalls recall_fades_follow_the_mixer linked_take_in_windows_room automatic_mix_in_windows_room
 ```
 
-The independent studio uses a generated tone, landscape and portrait RTMP loopback receivers, MP4 and a software listener at 25 and 30 fps. The Windows room uses a local recording. Neither test requires a platform account or audio hardware.
+The independent studio uses a generated tone, landscape and portrait RTMP loopback receivers, MP4 and a software listener at 25 and 30 fps. The fade test measures RMS in 80 ms windows centred 200, 500, 800 and 1,250 ms after each recall. The Windows room uses a local recording. Neither test requires a platform account or audio hardware.

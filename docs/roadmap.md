@@ -466,6 +466,8 @@ The Apple silicon development build can prepare the same NV12 input with [NEON r
 
 ### 1. 独立节目源与场景工作台
 
+For [mixer memory fades](mix-memories.md#fade-between-two-mixes), verify different starting levels on each bus, immediate silence on disabled sends and sample-level alignment with manual and automatic scene changes. Check a detached schedule, a direct mixer override and a locked input.
+
 Test [scheduled mix recall](automatic-mix.md) with a detached controller, paused and early takes, and invalidation after a mixer edit. Verify the applied sample on both orientations, recording and monitor, including session history.
 
 For [scene changes with mix recall](scene-mix-take.md), check both output layouts and every audio bus at the same programme sample. Verify that an invalid recall keeps the outgoing visit and that master mute survives a dissolve.

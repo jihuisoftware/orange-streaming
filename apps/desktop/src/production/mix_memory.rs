@@ -155,6 +155,29 @@ fn details(ui: &mut egui::Ui, current: Levels, target: Levels) {
     }
 }
 
+fn fade_controls(ui: &mut egui::Ui, edit: &mut Edit, transition_ms: u16) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("推子渐变");
+        ui.selectable_value(&mut edit.fade_ms, 0, "立即调用");
+        for ms in [500, 1000, 2000] {
+            ui.selectable_value(&mut edit.fade_ms, ms, format!("渐变 {ms} ms"));
+        }
+        if transition_ms >= 100 {
+            ui.selectable_value(&mut edit.fade_ms, transition_ms, "与转场等长");
+        }
+        if edit.fade_ms > 0 {
+            ui.add(
+                egui::DragValue::new(&mut edit.fade_ms)
+                    .range(100..=orange_program::mix::memory::MAX_FADE_MS)
+                    .suffix(" ms"),
+            );
+        }
+    });
+    if edit.fade_ms > 0 {
+        ui.weak("推子从当前音量逐步变化，新开启的发送从零淡入。关闭发送、静音、零音量和处理设置立即生效。");
+    }
+}
+
 fn confirmation(
     ui: &mut egui::Ui,
     edit: Edit,
@@ -219,7 +242,8 @@ impl Panel {
             && gate.is_some()
             && !locks.pending
             && mix["applied_version"] == version;
-        let review = |action: Action, slot: Slot| {
+        let supports_fade = mix["memory_fade_version"] == 1;
+        let review = |action: Action, slot: Slot, fade_ms: u16| {
             if !ready {
                 return None;
             }
@@ -230,6 +254,7 @@ impl Panel {
                 Action::Store => levels,
             };
             let edit = Edit {
+                fade_ms,
                 action,
                 slot,
                 revision: memory.revision,
@@ -237,12 +262,12 @@ impl Panel {
                 gate: gate?,
                 locks: locks.revision(),
             };
-            Some((session.to_owned(), edit, levels, target))
+            (edit.valid() && (fade_ms == 0 || supports_fade))
+                .then(|| (session.to_owned(), edit, levels, target))
         };
-        let expired = self
-            .review
-            .as_ref()
-            .is_some_and(|(_, edit, _, _)| review(edit.action, edit.slot) != self.review);
+        let expired = self.review.as_ref().is_some_and(|(_, edit, _, _)| {
+            review(edit.action, edit.slot, edit.fade_ms) != self.review
+        });
         if expired {
             self.review = None;
         }
@@ -252,7 +277,13 @@ impl Panel {
             .id_salt(("mix-memory", session))
             .show(ui, |ui| {
                 ui.weak("保存已生效的本场混音。音频设备更换、重连或场次结束时清空两组记忆。");
-                if !applied {
+                let fading = &mix["memory_fade"];
+                if let (Some(slot), Some(ms)) =
+                    (fading["slot"].as_str(), fading["remaining_ms"].as_u64())
+                {
+                    ui.label(format!("正在调用混音 {slot} · 推子渐变剩余 {ms} ms"));
+                    ui.weak("推子显示目标音量，实际输出请看电平。直接应用新混音将结束渐变。");
+                } else if !applied {
                     ui.weak("等待本场混音生效…");
                 } else if !ready {
                     ui.weak("请先应用或撤销调整，结束提问或限时解锁，等待主节目和音频输入稳定。");
@@ -260,8 +291,14 @@ impl Panel {
                 if expired {
                     ui.weak("混音状态已变化，请重新核对。");
                 }
-                if let Some((_, edit, current, target)) = self.review.clone() {
+                if let Some((_, mut edit, current, target)) = self.review.clone() {
                     let label = confirmation(ui, edit, current, target, locks.locks());
+                    if supports_fade && edit.action == Action::Recall {
+                        fade_controls(ui, &mut edit, 0);
+                        if let Some(review) = self.review.as_mut() {
+                            review.1 = edit;
+                        }
+                    }
                     ui.horizontal_wrapped(|ui| {
                         if ui.button(label).clicked() {
                             submit = Some(edit);
@@ -277,7 +314,11 @@ impl Panel {
                     ui.horizontal_wrapped(|ui| {
                         if let Some(saved) = memory.stored(slot, levels.mute_all) {
                             let same = saved == levels;
-                            let suffix = if same && applied { " · 当前" } else { "" };
+                            let suffix = if same && applied && fading.is_null() {
+                                " · 当前"
+                            } else {
+                                ""
+                            };
                             ui.strong(format!("混音 {slot:?}{suffix}"));
                             for (action, label, allow) in [
                                 (Action::Recall, "调用", !same),
@@ -286,13 +327,13 @@ impl Panel {
                             ] {
                                 let button = egui::Button::new(format!("{label} {slot:?}…"));
                                 if ui.add_enabled(ready && allow, button).clicked() {
-                                    self.review = review(action, slot);
+                                    self.review = review(action, slot, 0);
                                 }
                             }
                         } else {
                             let save = egui::Button::new(format!("保存到混音 {slot:?}"));
                             if ui.add_enabled(ready, save).clicked() {
-                                submit = review(Action::Store, slot).map(|(_, edit, _, _)| edit);
+                                submit = review(Action::Store, slot, 0).map(|(_, edit, _, _)| edit);
                             }
                         }
                     });

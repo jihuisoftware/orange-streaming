@@ -19,6 +19,7 @@ fn linked(s: &Switcher, edit: MixRecall, transition: Transition) -> Scene {
 
 fn edit() -> MixRecall {
     MixRecall {
+        fade_ms: 0,
         action: Action::Recall,
         slot: Slot::A,
         revision: 1,
