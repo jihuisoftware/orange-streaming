@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Optional follow-up preparation (0.2.193 development preview)
+
+[Source cfb74131](https://github.com/jihuisoftware/orange-streaming/commit/cfb74131449ced3e7c1a742b94c54dd44acaff34) · [Operator guide](answer-preparation.md) · [Paired measurements](evidence/windows-answer-preparation-0.2.193.json)
+
+The local studio and Windows rooms can use idle time to prepare a rolling operator conversation. The option starts off. Each eligible completed answer can trigger one extra local inference request. The next live question still uses the full selected context. The desk reports preparation time separately.
+
+At six turns, the same 30 distinct typed prompts measured 6,000 ms P95 normally and 1,568 ms with preparation completed before each eligible submission. For questions 8–30 the backend evaluated 187–199 prompt tokens normally. With preparation it evaluated 163–174 early and 28–30 on the live request. The 23 measured preparation gaps were silent in the MP4. An independent reviewed question cancelled the final preparation.
+
+The median preparation took 4,426 ms. Adding preparation time back to each direct turn before ranking gives 6,351 ms P95. The two full series took 185.4 and 195.6 seconds respectively. The interrupted preparation did not produce speech, but the final reviewed draft took longer with the model already busy. This feature is most useful when the operator has time between questions.
+
+Windows passed 1,454 workspace tests with 485 skipped and 46 Node tests. Separate synthetic voice trials passed for 2D, GLB and VRM. Both Apple targets passed cross-target lint. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53043995556) and real viewer and hardware trials remain open.
+
+
 ## 2027-01-01 · Operator context and response latency (0.2.193 development preview)
 
 [Source 671028d0](https://github.com/jihuisoftware/orange-streaming/commit/671028d0e77b7d1b4e6851af5f22062fa1543d58) · [Operator guide](answer-history.md) · [Measurements](evidence/windows-answer-history-0.2.193.json)
