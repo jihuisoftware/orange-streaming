@@ -1,0 +1,263 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "80c7ec5d770069393f376ba7c698d582f81d5ad2",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-keyword-actions",
+  "sha256": {
+    "orange-avatar-worker.exe": "acce80c54cd86c4c817b960934580c5bee1ebb4e2c6b57c145abea52c8fdf5d3",
+    "orange-media-worker.exe": "645af70e1155a9eca6bdc1ae9840b4a9e912239d28d8475ddaab2665cfa409da",
+    "orange-streaming.exe": "2863823827df310b71278e9bd5cc736391dc9c6820fd9240b003a2f9ee93756f",
+    "orange-team-server.exe": "8d11d17714a1ce21863926745ce9007275e18288bf46e91b71a221e61288ee12",
+    "portable.json": "183e75493c91c431afb561346947c8a0e83302da55b79e2eef7a01437c73909f",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1322,
+      "failed": 0,
+      "ignored": 458,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "production::chat::cards::keywords::tests::reactions::keyword_blink_on_a_vrm_finishes_once_while_the_ticker_keeps_moving",
+      "production::chat::cards::keywords::tests::reactions::keyword_reaction_on_both_canvases_leaves_the_approved_card_on_screen",
+      "relay::comments::tests::live::graphics::room_keyword_greeting_on_a_glb_stops_when_the_reply_is_withdrawn",
+      "production::chat::cards::keywords::tests::output::keyword_deletion_and_feed_loss_withdraw_only_approved_replies",
+      "relay::comments::tests::live::graphics::room_keyword_replies_require_page_review_and_stop_on_request",
+      "production::tests::host::gestures::presenter_gestures_leave_speech_running_and_expire_on_handoff"
+    ]
+  },
+  "method": [
+    "Exercised the local studio and Windows room UI with an isolated profile and packaged workers. Viewer events were simulated. No accounts or physical capture devices were used. A reply and its gesture share the same sample on the 48 kHz programme clock. The first matching rendered pose can follow later.",
+    "The studio waited for a real actor preview before opening the launch review. A silent built-in duck greeted on a still reply. A VRM blinked on a scrolling reply, with no repeat during the observation. Both runs used local RTMP listeners and MP4 recording. The worker rejected a stop request and a gesture attached to an ordinary card.",
+    "FFmpeg decoded the duck recording and both captures at 25 fps. Frames were scaled to 320 by 180 or 180 by 320. The character occupied the top half, with the reply below. Relative to a neutral frame 400 ms before the trigger, count pixels with a channel change over 65 at 600 ms and 1800 ms. The reply was still visible at the second measurement.",
+    "The Windows room test clicked through saving and reviewing a sample deck, selected a greeting, simulated a keyword and stopped the reply during the GLB greeting. It checked that the command cancelled only that action and the recording sealed.",
+    "Control tests repeated plain replies on two destinations, comment withdrawal, source loss, Windows room rehearsal, speech during gestures, manual interruption and return. The speech test timed out in the sandbox and passed on rerun with access to the installed Windows Mandarin voice."
+  ],
+  "duck": {
+    "action": {
+      "action": "greet",
+      "duration_ms": 1200,
+      "end_48k": 144000,
+      "phase": "completed",
+      "rendered_48k": 90240,
+      "revision": 2,
+      "sample_48k": 86400
+    },
+    "answers": 0,
+    "card_start": 86400,
+    "decoded": [
+      {
+        "after_changed_pixels": 0,
+        "card_pixels": 675,
+        "frames": 111,
+        "gesture_changed_pixels": 72,
+        "portrait": false
+      },
+      {
+        "after_changed_pixels": 0,
+        "card_pixels": 675,
+        "frames": 111,
+        "gesture_changed_pixels": 72,
+        "portrait": false
+      },
+      {
+        "after_changed_pixels": 0,
+        "card_pixels": 662,
+        "frames": 111,
+        "gesture_changed_pixels": 185,
+        "portrait": true
+      }
+    ],
+    "invalid_commands_rejected": 2,
+    "redacted": true,
+    "retries": 0,
+    "skips": 0,
+    "first_pose_delay_ms": 80
+  },
+  "vrm": {
+    "action": {
+      "action": "blink",
+      "duration_ms": 200,
+      "end_48k": 105600,
+      "phase": "completed",
+      "rendered_48k": 97920,
+      "revision": 2,
+      "sample_48k": 96000
+    },
+    "card_start": 96000,
+    "connections_preserved": true,
+    "ticker": "left",
+    "first_pose_delay_ms": 40
+  },
+  "glb": {
+    "action": {
+      "action": "greet",
+      "duration_ms": 1292,
+      "end_48k": 82560,
+      "phase": "cancelled",
+      "rendered_48k": 80640,
+      "revision": 2,
+      "sample_48k": 78720
+    },
+    "card_start": 78720,
+    "responses": 0,
+    "sealed": true,
+    "first_pose_delay_ms": 40
+  },
+  "plain_replies": {
+    "deletion_withdrawn": true,
+    "events": 4,
+    "feed_loss_stopped": true,
+    "marks_48k": [
+      117120,
+      336000,
+      430080,
+      510720
+    ],
+    "occupied_rejected": true,
+    "outputs": [
+      {
+        "clear": 3,
+        "frames": 306,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            296,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 306,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            296,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 306,
+        "portrait": true,
+        "visible": [
+          [
+            245,
+            451
+          ],
+          [
+            311,
+            74
+          ]
+        ]
+      }
+    ],
+    "preexisting_ignored": true,
+    "redacted": true,
+    "retries": 0,
+    "skipped": 0,
+    "speech_rejected": true
+  },
+  "room": {
+    "destinations": 0,
+    "explicit_stop": true,
+    "frames": 190,
+    "hidden_by_48k": 314880,
+    "pages": 2,
+    "redacted": true,
+    "start_48k": 96000,
+    "upper_pixels": [
+      [
+        0,
+        0
+      ],
+      [
+        307,
+        411
+      ],
+      [
+        0,
+        0
+      ]
+    ]
+  },
+  "speech": {
+    "blink": {
+      "action": "blink",
+      "duration_ms": 200,
+      "end_48k": 199680,
+      "phase": "completed",
+      "rendered_48k": 193920,
+      "revision": 6,
+      "sample_48k": 190080
+    },
+    "first": {
+      "action": "greet",
+      "duration_ms": 1200,
+      "end_48k": 122880,
+      "phase": "completed",
+      "rendered_48k": 67200,
+      "revision": 2,
+      "sample_48k": 65280
+    },
+    "interrupted": {
+      "action": "greet",
+      "duration_ms": 1200,
+      "end_48k": 147840,
+      "phase": "cancelled",
+      "rendered_48k": 136320,
+      "revision": 3,
+      "sample_48k": 134400
+    },
+    "old_command_rejected": true,
+    "same_recording": true,
+    "same_renderer": true,
+    "script_after": 105600,
+    "script_before": 40320
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Only the duck test measured decoded changes in the character and card regions. The GLB and VRM tests used worker action receipts.",
+    "Native execution on Apple silicon and Intel Mac, live provider comments, public broadcasts and long-duration operation remain unverified."
+  ],
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52939401854",
+  "prior_native_job": {
+    "revision": "d8fc92e3bcecf6baad686fca796e6169eb7fcac5",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938/job/163879816100",
+    "arch": "aarch64-apple-darwin",
+    "conclusion": "failure",
+    "failed_step": "Verify recording and session timers with receivers",
+    "note": "The older job predates timer-specific diagnostics. It passed nine playlist receiver trials and sealed three parts during the storage reserve trial."
+  }
+}

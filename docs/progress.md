@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Presenter reactions to approved keywords (0.2.188 development preview)
+
+[Source 80c7ec5d](https://github.com/jihuisoftware/orange-streaming/commit/80c7ec5d770069393f376ba7c698d582f81d5ad2) · [Rehearsal guide](keyword-replies.md#let-the-presenter-react) · [Measurements](evidence/windows-keyword-actions-0.2.188.json)
+
+Operators can assign a greeting or blink to a reviewed keyword in the independent studio and Windows rooms. Replies default to text only. Manual controls and programme cues take priority. Removing a reply cancels its own gesture. A clean recording can still show movement on an included character layer.
+
+With simulated comments on Windows, the first matching pose followed the card trigger by 80 ms for the 2D duck and 40 ms for both the GLB and VRM. The duck's wing returned to neutral while the approved card remained visible in the decoded recording and both RTMP captures. The Windows room stopped the GLB greeting early. The VRM blink finished once during a moving ticker. The local preview is at `target/portable-0.2.188-keyword-actions`.
+
+The workspace passed 1,322 tests with 458 ignored. Six packaged checks passed, including the speech check on rerun with the installed Windows voice. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52939401854) was queued when checked. The [earlier Apple silicon build](https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938/job/163879816100) failed the same receiver timer step previously seen on Intel Mac. The newer timer diagnostics were absent in that revision. Native Mac and live provider testing remain open.
+
 ## 2026-12-31 · Recording deadlines and late encoder errors (0.2.188 development preview)
 
 [Worker 7dc0470a](https://github.com/jihuisoftware/orange-streaming/commit/7dc0470a26ac9de914ea3d970c1ffbf92d64db69) · [Timer checks](native-playlists.md#session-and-recording-deadlines) · [Operator guide](recording-timer.md) · [Measurements](evidence/windows-timer-guards-0.2.188.json)
