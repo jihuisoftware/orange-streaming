@@ -902,6 +902,8 @@ impl Switcher {
                 "slot":state.last_mix_recall.map(|e| e.slot),
                 "start_sample_48k":state.scene_start,
             });
+            out["output_masks"] =
+                json!({"version":1,"canvases":self.canvases,"masks":state.curtain.masks.as_ref()});
             out["capture_holds"] = json!(state.curtain.hold_views());
             out["capture_cover"] = json!(state.curtain.status());
             out["recent"] = json!(state.recent.visits());

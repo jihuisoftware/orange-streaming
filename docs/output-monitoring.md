@@ -13,6 +13,8 @@ Use the operator monitor to check the public picture, the recording and the audi
 
 This compares the media worker's live encoder inputs. **对比净版录像** in the scene editor instead previews the draft. To check an encoded result, review the actual recording and verify the public stream from the platform's viewer.
 
+Use [live programme masks](output-masks.md) for a fixed region on a running output. Verify it in both views, especially after a scene change.
+
 ## Listen to one mix
 
 Wear headphones, select the intended playback device and check the level before enabling sound. The source selector is local to the controller. It does not change which tracks are sent to the stream, file or monitor bus.

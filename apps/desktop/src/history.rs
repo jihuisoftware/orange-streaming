@@ -789,6 +789,16 @@ impl History {
                         } else {
                             ui.weak("混音记忆记录不可读");
                         }
+                    } else if kind == "output_mask" {
+                        if let Ok(event) = serde_json::from_str::<
+                            orange_program::scene::capture::curtain::regions::Event,
+                        >(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description());
+                        } else {
+                            ui.weak("节目遮挡记录不可读");
+                        }
                     } else if kind == "capture_hold" {
                         if let Ok(event) = serde_json::from_str::<
                             orange_program::scene::capture::curtain::hold::Event,
@@ -958,6 +968,7 @@ fn label(value: &str) -> &str {
         "mix_loudness" => "混音响度",
         "silence_watch" => "无声提醒",
         "mix_memory" => "混音记忆",
+        "output_mask" => "节目局部遮挡",
         "capture_hold" => "采集定格",
         "capture_cover" => "采集遮挡",
         "input_mute" => "输入静音锁",

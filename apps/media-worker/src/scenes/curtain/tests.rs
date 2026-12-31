@@ -1,5 +1,6 @@
 use super::*;
 mod hold;
+mod regions;
 use crate::scenes::Prepared;
 use image::{Rgba, RgbaImage};
 use orange_program::scene::{Scene, capture::Kind};

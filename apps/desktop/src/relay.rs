@@ -1449,6 +1449,20 @@ impl Relay {
                         && self.end.is_none()
                         && action.is_none()
                         && snapshot.received.elapsed() < Duration::from_secs(3),
+                    self.preview.as_ref().and_then(|(at, tex)| {
+                        let pic = snapshot.preview.as_ref()?;
+                        (!self.listening.active()
+                            && pic.canvas == self.preview_canvas
+                            && pic.sample_48k == *at
+                            && crate::production::curtain::accepts_picture(&snapshot.scene, *at)
+                            && snapshot.scene["sample_48k"]
+                                .as_u64()
+                                .is_none_or(|start| *at >= start)
+                            && crate::production::monitor::now()
+                                .checked_sub(pic.captured_ms)
+                                .is_some_and(|age| age < orange_program::team::PREVIEW_FRESH_MS))
+                        .then(|| (pic.canvas, tex.id()))
+                    }),
                 ) {
                     action = Some(Action::CaptureCover(edit));
                 }

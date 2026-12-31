@@ -570,6 +570,8 @@ The [capture cover](capture-curtain.md) hides camera layers independently of win
 
 [Capture freeze](capture-holds.md) retains one timed image for a layer in the current scene visit. Live capture still feeds health checks. A source or protection change clears the image and leaves a placeholder until explicit release. The existing session-wide cover takes priority.
 
+[Live programme masks](output-masks.md) cover a fixed output rectangle after the scene and user graphics are composed. They persist across scene changes within the session. Each layout can have its own masks. Required attribution and emergency standby retain priority.
+
 场景内的摄像头、窗口、显示器图层可单独勾选「来源中断时整场切备用并静音」。默认值为关闭，沿用只替换缺失图层的行为。只有开启保护才在场景清单写入 `standby_on_loss`，原有场景无需迁移。该字段可随场景包移交，原生句柄、设备标识和进程信息仍不随包传输。已开启的场景包需要 0.2.13 或更新版本。
 
 - 编辑预览时可以配置保护，正在播出的场景仅在切场后应用修改。首次启动、切换前仍检查必要来源，准备失败不会让新场景上屏。正在执行转场时，原场景与新场景都受保护，转场完成后只看新场景。

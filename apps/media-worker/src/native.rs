@@ -1081,6 +1081,13 @@ async fn broadcast_scene<const N: usize>(
                 } else {
                     if let Some(clean) = &mut variant.private {
                         programme.paint_clean(variant.canvas, picture_time, &mut clean.pixels);
+                        if let Some(ticket) = &cover_ticket {
+                            ticket.masks.paint(
+                                variant.canvas,
+                                room.config.video.resolution,
+                                &mut clean.pixels,
+                            )?;
+                        }
                         programme.paint_credit(variant.canvas, &mut clean.pixels)?;
                     }
                     if let Some(graphic) = &card {
@@ -1096,6 +1103,13 @@ async fn broadcast_scene<const N: usize>(
                             card.as_ref().map(|frame| frame.graphic(variant.canvas)),
                         );
                     }
+                }
+                if let Some(ticket) = &cover_ticket {
+                    ticket.masks.paint(
+                        variant.canvas,
+                        room.config.video.resolution,
+                        &mut variant.rgba,
+                    )?;
                 }
                 programme.paint_credit(variant.canvas, &mut variant.rgba)?;
             }

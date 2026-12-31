@@ -179,6 +179,11 @@ impl View {
         .then_some(*stamp)
     }
 
+    pub(super) fn mask_picture(&self, s: &Value) -> Option<(Canvas, egui::TextureId)> {
+        let (canvas, sample, texture) = self.frame.as_ref()?;
+        (self.clocked_tap.is_none() && valid_sample(s, *canvas, now()) == Some(*sample))
+            .then(|| (*canvas, texture.id()))
+    }
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,

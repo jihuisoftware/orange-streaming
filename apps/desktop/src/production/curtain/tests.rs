@@ -1,5 +1,6 @@
 use super::*;
 mod hold;
+mod regions;
 use egui::{Context, Event, Pos2};
 use serde_json::json;
 
@@ -38,7 +39,7 @@ impl Desk {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     if let Some(edit) =
                         self.panel
-                            .show(ui, Some(&self.session), &self.state, self.gate, true)
+                            .show(ui, Some(&self.session), &self.state, self.gate, true, None)
                     {
                         command = Some(edit);
                     }

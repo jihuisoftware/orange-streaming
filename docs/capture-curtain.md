@@ -4,6 +4,8 @@ In a local scene show, cover all windows and displays while you switch documents
 
 For a still image on only one layer, use [capture freeze](capture-holds.md). Applying a group cover clears any frozen images in that group. After lifting the cover, resume those individual layers separately.
 
+To hide a fixed part of the final picture, use [programme masks](output-masks.md). They apply to both the programme and the corresponding clean recording.
+
 **This is a programme picture control.** The devices keep running. Your draft preview, microphone, system audio, local media, other graphics and presenter continue. Other layers may also contain private information. For a silent full-screen fallback, use [emergency standby](../packaging/windows/studio.md#紧急切换与结束本场). Neither action can retract media already encoded, transmitted or recorded.
 
 ## During a show

@@ -1621,18 +1621,18 @@ impl Panel {
                 _ => run.send(json!({"command":"input_mute","edit":edit})),
             }
         }
+        let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
+        self.viewer.show(ui, s, run, editor, available);
         if let Some(edit) = self.curtain.show(
             ui,
             s["session_id"].as_str(),
             scene,
             mute_gate,
             !self.ending && !run.stopping() && !status.stale(),
+            self.viewer.mask_picture(s),
         ) {
             run.send(json!({"command":"capture_cover","edit":edit}));
         }
-
-        let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
-        self.viewer.show(ui, s, run, editor, available);
         if let Some(cmd) = self.ducking.show(ui, s, !self.ending && !run.stopping()) {
             run.send(cmd);
         }

@@ -1,5 +1,6 @@
 //! Shared by the independent desk and classic Windows rooms.
 mod hold;
+mod regions;
 use eframe::egui;
 use orange_program::scene::capture::curtain::{Edit, Group, Status};
 use serde_json::Value;
@@ -24,6 +25,7 @@ struct Review {
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    regions: regions::Panel,
     thaw: Option<hold::Review>,
     review: Option<Review>,
 }
@@ -35,12 +37,14 @@ impl Panel {
         scene: &Value,
         gate: Option<u64>,
         enabled: bool,
+        preview: Option<(orange_program::canvas::Canvas, egui::TextureId)>,
     ) -> Option<Edit> {
         let (Some(session), Some(version), Ok(status)) = (
             session,
             scene["version"].as_u64(),
             serde_json::from_value::<Status>(scene["capture_cover"].clone()),
         ) else {
+            self.regions = Default::default();
             self.review = None;
             self.thaw = None;
             return None;
@@ -68,7 +72,7 @@ impl Panel {
         let groups = [Group::Screens, Group::Cameras];
         if status.pending {
             ui.spinner();
-            ui.label("采集画面切换中，请核对节目监看。");
+            ui.label("遮挡或定格切换中，请核对节目监看。");
         } else {
             for group in groups {
                 if status.mask.blocked(group) {
@@ -80,7 +84,7 @@ impl Panel {
             }
         }
         if status.declined {
-            ui.weak("采集状态已变化，本次操作未生效，请重新核对。");
+            ui.weak("节目状态已变化，本次操作未生效，请重新核对。");
         }
         let section = egui::CollapsingHeader::new("采集画面遮挡")
             .id_salt(("capture-cover", session))
@@ -162,6 +166,21 @@ impl Panel {
                 },
             );
         }
-        command
+        let change = self.regions.show(
+            ui,
+            scene,
+            status,
+            regions::Context {
+                session,
+                version,
+                gate,
+                preview,
+                enabled: enabled
+                    && command.is_none()
+                    && self.review.is_none()
+                    && self.thaw.is_none(),
+            },
+        );
+        command.or(change)
     }
 }

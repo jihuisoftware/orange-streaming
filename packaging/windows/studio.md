@@ -1108,6 +1108,12 @@ Loss, resize, a new capture producer, group cover or standby clears the held fra
 
 Review the current sources before choosing **恢复窗口和显示器…** or **恢复摄像头…**. Confirm the chosen group within ten seconds. **保持遮挡** cancels. Delayed pictures start fresh after release. Restoring the group permits its use in later scenes. New sessions use the current opening settings.
 
+### Programme masks
+
+Open **节目局部遮挡** to cover a fixed area of a live scene and its clean recording. Choose **横屏遮挡** or **竖屏遮挡**. Drag on the guide or select a preset, then choose **添加节目遮挡**. Select **同时遮挡另一画幅相同比例区域** to apply the same proportions on both layouts. An orange draft is local to the editor. Wait for the worker and check all outputs before showing private material.
+
+The black rectangles stay fixed during scene changes and controller handoff. They cover cards and captions, leave required credits visible and do not cover standby material. Sound continues. Remove sensitive content first, then select **解除第 1 处…** for the intended number and confirm within ten seconds. Release each canvas separately. A new session starts with no programme masks.
+
 1. 在「场景制作」中选中摄像头、窗口或显示器图层，勾选「来源中断时整场切备用并静音」。默认关闭，普通来源丢失时保留其他图层与声音。可以只保护主画面。开播后修改预览，需切到直播才能生效。
 2. 受保护的图层只要在一个输出画幅启用并且不透明度大于零，失去画面就会让全部画幅进入备用。即使该图层被另一图层挡住，保护仍然有效。窗口隐藏、最小化或改变大小造成的短时缺帧也可能触发。开播与切场前仍需准备好来源。
 3. 中控会指出中断的场景和图层。采集继续尝试获取所选来源。恢复原窗口、重新选择来源后切场，或切到另一可用场景。核对新画面、麦克风和混音，再点击「恢复节目」并确认。来源中断期间禁止恢复。

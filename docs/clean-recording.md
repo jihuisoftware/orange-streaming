@@ -22,6 +22,7 @@ Use a clean recording when viewers need graphics that would get in the way of ed
 | Embedded video text and attached SRT cues | Follow the video layer |
 | Live information cards, card decks, polls, presenter captions and product headings | Omitted automatically |
 | Source masks inherited from another layer | Preserved even if the other layer is excluded |
+| [Live programme masks](output-masks.md) | Preserved at the same coordinates on this canvas |
 | Required model attribution | Preserved |
 | Emergency slate or standby scene | Shown in full in both outputs, including any marked backup layers |
 | Microphone, loopback, video audio and presenter speech | Follow the recording mix independently of visual settings |

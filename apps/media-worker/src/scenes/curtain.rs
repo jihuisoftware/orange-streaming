@@ -1,5 +1,13 @@
 //! A visual cover is latched on the switcher, across cuts and reattachment.
 //! Health sampling and protected-source standby always run before this filter.
+use orange_program::canvas::Canvas;
+use orange_program::scene::capture::curtain::regions::{Change, Event as MaskEvent, Masks};
+use std::sync::Arc;
+
+pub(crate) struct Ticket {
+    revision: u64,
+    pub(crate) masks: Arc<Masks>,
+}
 mod hold;
 use super::{Input, OnAir, Prepared, State, Switcher};
 pub(super) use hold::Pictures;
@@ -30,6 +38,8 @@ pub(super) struct Bank {
     release: Option<Edit>,
     holds: Vec<Marker>,
     published_holds: Vec<Marker>,
+    pub(super) masks: Arc<Masks>,
+    published_masks: Arc<Masks>,
     last_mask: Mask,
 }
 
@@ -106,7 +116,7 @@ fn eligible(s: &State, edit: Edit, gate: Option<u64>, now: u64) -> bool {
         } => (
             revision,
             version,
-            gate,
+            Some(gate),
             seen_ms,
             status.mask.blocked(group) && !status.unavailable.blocked(group),
         ),
@@ -120,13 +130,27 @@ fn eligible(s: &State, edit: Edit, gate: Option<u64>, now: u64) -> bool {
         } => (
             revision,
             version,
-            gate,
+            Some(gate),
             seen_ms,
             s.curtain.can_hold(layer, frozen),
         ),
+        Edit::OutputMask {
+            change,
+            version,
+            gate,
+            revision,
+            seen_ms,
+        } => (
+            revision,
+            version,
+            gate,
+            seen_ms,
+            (gate.is_some() || matches!(change, Change::Add { .. }))
+                && s.curtain.masks.accepts(change),
+        ),
         Edit::Block { .. } => return false,
     };
-    gate == Some(expected)
+    gate == expected
         && s.active.is_some()
         && s.version == version
         && s.pending.is_none()
@@ -151,7 +175,10 @@ impl Switcher {
                 bank.status.revision += 1;
                 bank.status.declined = false;
             }
-            Edit::Release { .. } | Edit::SetFrozen { .. } => {
+            Edit::OutputMask { change, .. } if !change.supported(&self.canvases) => {
+                return Err(CHANGED);
+            }
+            Edit::Release { .. } | Edit::SetFrozen { .. } | Edit::OutputMask { .. } => {
                 if s.curtain.status.pending || !eligible(&s, edit, gate, now_ms()) {
                     return Err(CHANGED);
                 }
@@ -163,7 +190,7 @@ impl Switcher {
         Ok(())
     }
 
-    pub(crate) fn curtain_frame(&self, programme: &mut OnAir, gate: Option<u64>) -> u64 {
+    pub(crate) fn curtain_frame(&self, programme: &mut OnAir, gate: Option<u64>) -> Ticket {
         let mut s = self.state.lock().unwrap();
         s.curtain.observe(&programme.current);
         let mask = s.curtain.status.mask;
@@ -188,6 +215,11 @@ impl Switcher {
                             .set(layer, frozen, gate, &programme.current.sampled);
                         s.curtain.track(&programme.current);
                     }
+                    Edit::OutputMask { change, .. } => {
+                        if !Arc::make_mut(&mut s.curtain.masks).apply(change) {
+                            s.curtain.status.declined = true;
+                        }
+                    }
                     Edit::Block { .. } => unreachable!(),
                 }
             } else {
@@ -196,6 +228,7 @@ impl Switcher {
             s.curtain.status.revision += 1;
         }
         let status = s.curtain.status;
+        let masks = Arc::clone(&s.curtain.masks);
         drop(s);
         if status.mask != Mask::default() {
             suppress(&mut programme.current, status.mask);
@@ -203,10 +236,14 @@ impl Switcher {
                 suppress(old, status.mask);
             }
         }
-        status.revision
+        Ticket {
+            revision: status.revision,
+            masks,
+        }
     }
 
-    pub(crate) fn curtain_published(&self, ticket: u64, sample: u64) {
+    pub(crate) fn curtain_published(&self, frame: Ticket, sample: u64) {
+        let ticket = frame.revision;
         let mut s = self.state.lock().unwrap();
         let bank = &mut s.curtain;
         if bank.status.revision != ticket || !bank.status.pending || bank.release.is_some() {
@@ -230,10 +267,22 @@ impl Switcher {
                 layers: bank.holds.clone(),
             }
         });
+        let areas = (bank.published_masks != frame.masks).then(|| {
+            bank.published_masks = frame.masks;
+            MaskEvent {
+                revision: ticket,
+                sample_48k: sample,
+                landscape: bank.published_masks.rows(Canvas::Landscape).len(),
+                portrait: bank.published_masks.rows(Canvas::Portrait).len(),
+            }
+        });
         drop(s);
         if let Some(history) = &self.reporter {
             if let Some(event) = cover {
                 history.observe(&serde_json::json!({"capture_cover_event":event}));
+            }
+            if let Some(event) = areas {
+                history.observe(&serde_json::json!({"output_mask_event":event}));
             }
             if let Some(event) = held {
                 history.observe(&serde_json::json!({"capture_hold_event":event}));

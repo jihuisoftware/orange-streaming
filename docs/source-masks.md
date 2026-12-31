@@ -2,6 +2,8 @@
 
 Orange Streaming 0.2.123 can cover part of a window, display, camera feed, still image or local MP4. For example, cover the account strip above a software demonstration while keeping the rest of the window visible. The setting belongs to the scene layer. Both canvases use the same source coordinates.
 
+For an immediate change on a running programme, [cover a fixed output rectangle](output-masks.md). That rectangle stays in place when a source moves. A source mask follows its layer.
+
 **Original files remain readable.** The mask replaces pixels during composition. Scene bundles, room packages, backups and team downloads can contain the entire original file, including material outside a crop or under a mask. Check the final recording before sharing it. Avoid sending the original or a portable package if the recipient should not see that content.
 
 To share just the design without the original files or wording, export an [asset-free layout](asset-free-layouts.md). Review the mask positions again after filling each slot.
