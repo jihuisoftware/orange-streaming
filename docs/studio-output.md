@@ -180,6 +180,8 @@ node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 To start with picture covers or audio locks, select [开场输入保护](opening-inputs.md) before **检查本场设置**. Review the selected inputs again when starting a new session.
 
+Before preflight open **开场局部遮挡** to [mark output regions](opening-masks.md) on either canvas or merge a saved layout. Check the counts for both orientations. Opening and live mask changes are independent.
+
 To [cover windows and displays or cameras](capture-curtain.md) across both orientations without muting audio, open **采集画面遮挡**. Confirm the applied status in the programme monitor before changing documents.
 
 For a [single frozen layer](capture-holds.md), open **采集画面定格** and choose the layer number. Check the actual input before confirming a return to live video. A new scene visit does not inherit the hold.

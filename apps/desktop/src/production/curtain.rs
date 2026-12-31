@@ -25,11 +25,21 @@ struct Review {
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    setup: regions::opening::Setup,
     regions: regions::Panel,
     thaw: Option<hold::Review>,
     review: Option<Review>,
 }
 impl Panel {
+    pub(super) fn setup_masks(
+        &mut self,
+        ui: &mut egui::Ui,
+        masks: &mut orange_program::scene::capture::curtain::regions::Masks,
+        preview: Option<(orange_program::canvas::Canvas, egui::TextureId)>,
+    ) {
+        self.setup.show(ui, masks, preview);
+    }
+
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,

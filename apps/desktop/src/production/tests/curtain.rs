@@ -3,6 +3,47 @@ mod regions;
 use super::*;
 
 #[test]
+fn opening_masks_are_frozen_in_review_and_cleared_on_room_switch() {
+    use orange_program::scene::{Rect, capture::curtain::regions::Change};
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor = editor(tmp.path());
+    let mut p = Panel::new(&mut editor).unwrap();
+    let mut file = default_recording(tmp.path().to_owned());
+    file.canvas = Some(Canvas::Landscape);
+    p.recording = Some(file);
+    let first = p.config(&editor, &nonce().unwrap()).unwrap();
+    p.review = Some(reviewed(first));
+    let change = Change::Add {
+        canvas: Canvas::Landscape,
+        both: false,
+        rect: Rect::FULL,
+    };
+    assert!(p.opening_inputs.masks.apply(change));
+    assert!(p.confirm(&editor, &egui::Context::default()).is_err());
+    assert!(p.active.is_none());
+    let frozen = p.config(&editor, &nonce().unwrap()).unwrap();
+    assert_eq!(
+        frozen["opening_inputs"]["masks"]["landscape"][0],
+        json!(Rect::FULL)
+    );
+    assert!(p.opening_inputs.masks.apply(Change::Add {
+        canvas: Canvas::Portrait,
+        both: false,
+        rect: Rect::FULL
+    }));
+    assert!(p.config(&editor, &nonce().unwrap()).is_err());
+    p.external = true;
+    assert!(
+        p.config(&editor, &nonce().unwrap())
+            .unwrap()
+            .get("opening_inputs")
+            .is_none()
+    );
+    p.bind_room(2, tmp.path());
+    assert!(p.opening_inputs.masks.is_empty());
+}
+
+#[test]
 fn opening_inputs_change_requires_review_and_never_follows_external_output() {
     let tmp = tempfile::tempdir().unwrap();
     let mut editor = editor(tmp.path());
@@ -44,7 +85,7 @@ fn opening_inputs_start_at_zero_and_survive_reattachment() {
     for label in ["开场输入保护", "保护全部输入"] {
         preload::click_in(&ctx, &mut panel, &mut editor, label, &[]);
     }
-    let selection = panel.opening_inputs;
+    let selection = panel.opening_inputs.clone();
     begin(&mut panel, &editor);
     assert_eq!(panel.opening_inputs, selection);
     let first = settled(&panel, true, true);

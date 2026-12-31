@@ -175,6 +175,13 @@ mod tests {
             };
             let mut opening_inputs = crate::production::opening::Opening::default();
             opening_inputs.picture.cameras = true;
+            assert!(opening_inputs.masks.apply(
+                orange_program::scene::capture::curtain::regions::Change::Add {
+                    canvas: Canvas::Landscape,
+                    both: false,
+                    rect: orange_program::scene::Rect::FULL
+                }
+            ));
             opening_inputs.audio.system = true;
             let result = manager.start(
                 vec![("one".into(), target)],
@@ -200,7 +207,8 @@ mod tests {
         assert!(result.unwrap().is_none() && guarded.ready(), "{guarded:?}");
         assert!(guarded.checks.iter().any(|c| c.label == "开场输入保护"
             && c.detail.contains("摄像头")
-            && c.detail.contains("系统声")));
+            && c.detail.contains("系统声")
+            && c.detail.contains("横屏 1 处")));
         let pattern = || StartSource::Pattern(TestPattern::default());
         let (result, ready) = test(true, pattern());
         assert!(!ready.checks.iter().any(|c| c.label == "开场输入保护"));

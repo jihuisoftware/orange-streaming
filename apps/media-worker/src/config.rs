@@ -185,6 +185,9 @@ impl Config {
         {
             return Err("开场输入保护需要本机场景、中控和相应调音台");
         }
+        self.opening_inputs
+            .masks
+            .check_outputs(|c| self.has_canvas(c))?;
         self.video.validate()?;
         if self.recording.as_ref().is_some_and(|r| r.clean)
             && (self.scene.is_none()
@@ -513,6 +516,20 @@ mod tests {
             bad.as_object_mut().unwrap().remove(field);
             assert!(valid(&bad).is_err(), "{field}");
         }
+        let mut protected = doc.clone();
+        let r = json!({"x":0,"y":0,"w":250,"h":1000});
+        protected["opening_inputs"]["masks"] = json!({"landscape":[r],"portrait":[]});
+        assert_eq!(valid(&protected), Ok(()));
+        protected["opening_inputs"]["masks"]["portrait"] = json!([r]);
+        assert!(valid(&protected).is_err());
+        protected["destinations"][0]["canvas"] = "portrait".into();
+        assert!(valid(&protected).is_err());
+        protected["opening_inputs"]["masks"]["landscape"] = json!([]);
+        assert_eq!(valid(&protected), Ok(()));
+        protected["opening_inputs"]["masks"]["portrait"] = json!([r, r]);
+        assert!(valid(&protected).is_err());
+        protected["opening_inputs"]["masks"]["portrait"] = json!([{"x":0,"y":0,"w":0,"h":1000}]);
+        assert!(valid(&protected).is_err());
         doc["opening_inputs"]["audio"]["system"] = false.into();
         doc.as_object_mut().unwrap().remove("mix");
         assert_eq!(valid(&doc), Ok(()));

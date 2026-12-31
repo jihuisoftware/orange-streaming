@@ -1,5 +1,7 @@
 //! Final programme masks are separate from source-space masks. Never store
 //! a frame in this editor. Only use a currently valid monitor texture.
+pub(super) mod opening;
+mod presets;
 use super::{Duration, Edit, Instant, Status, Value, egui};
 use orange_program::{
     canvas::Canvas,
@@ -34,6 +36,7 @@ const TOP: Rect = Rect {
 };
 
 pub(super) struct Panel {
+    files: presets::Files,
     session: String,
     canvas: Canvas,
     draft: Rect,
@@ -45,6 +48,7 @@ pub(super) struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            files: Default::default(),
             session: String::new(),
             canvas: Canvas::Landscape,
             draft: TOP,
@@ -79,7 +83,13 @@ pub(super) fn selection(bounds: egui::Rect, start: egui::Pos2, end: egui::Pos2) 
 }
 
 impl Panel {
-    fn draw(&mut self, ui: &mut egui::Ui, texture: Option<egui::TextureId>, masks: &Masks) {
+    fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        texture: Option<egui::TextureId>,
+        masks: &Masks,
+        setup: bool,
+    ) {
         let (w, h) = self.canvas.size();
         let scale = (ui.available_width().max(1.) / w as f32).min(290. / h as f32);
         let size = egui::vec2(w as f32, h as f32) * scale;
@@ -142,7 +152,11 @@ impl Panel {
                 egui::StrokeKind::Inside,
             );
         }
-        ui.weak(if texture.is_some() {
+        ui.weak(if setup && texture.is_some() {
+            "草稿预览 · 拖动框选。橙框尚未加入，数字为开场遮挡。"
+        } else if setup {
+            "位置示意图 · 切换到相应画幅的场景草稿可查看画面。橙框尚未加入。"
+        } else if texture.is_some() {
             "节目监看 · 拖动框选。橙框仅为草稿，数字为现有遮挡。"
         } else {
             "位置示意图 · 可拖动框选。切换到对应画幅的节目监看并关闭同步监听可查看画面。"
@@ -266,7 +280,10 @@ impl Panel {
             if prior!=self.canvas{self.removal=None;self.origin=None;self.draft=TOP;self.both=false;}
             let canvas=self.canvas;
             let texture=ctx.preview.filter(|(c,_)|*c==canvas && ctx.gate.is_some() && enabled).map(|(_,id)|id);
-            self.draw(ui,texture,&masks);
+            self.draw(ui,texture,&masks,false);
+            if !masks.is_empty() || self.files.busy(){
+                self.files.show(ui,&masks,false,enabled);
+            }
             let edit=|change|Edit::OutputMask{change,version:ctx.version,gate:ctx.gate,revision:status.revision,seen_ms:status.now_ms};
             if let Some(r)=&self.removal{
                 ui.strong(format!("解除 {} 的第 {} 处遮挡会露出当前位置的内容。请先核对来源。",canvas.label(),r.layer+1));

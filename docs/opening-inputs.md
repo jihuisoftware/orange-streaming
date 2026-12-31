@@ -2,6 +2,8 @@
 
 Use **开场输入保护** in the independent studio or a Windows local room with a scene selected. This is useful when the presenter needs to prepare a window or check a microphone after the programme starts.
 
+For fixed parts of the final picture, configure [opening programme masks](opening-masks.md). The masks can be reused independently of the four input switches.
+
 1. Before checking the broadcast, select one or more groups. **保护全部输入** selects all four. Clear individual boxes to leave those groups available.
 2. Check the summary, then review the output and audio plan. In the independent studio, changing the choices invalidates an earlier check. A Windows room checks the actual request again on start.
 3. Verify each applied [picture cover](capture-curtain.md) and [audio lock](input-mutes.md) in the live controls. Review and release one group at a time. Confirm that protected sources are healthy and the intended sends are enabled.

@@ -534,7 +534,10 @@ impl Switcher {
     pub fn new(config: &crate::config::Config) -> Self {
         Self {
             state: Mutex::new(State {
-                curtain: curtain::Bank::opening(config.opening_inputs.picture),
+                curtain: curtain::Bank::opening(
+                    config.opening_inputs.picture,
+                    &config.opening_inputs.masks,
+                ),
                 ..Default::default()
             }),
             protected_start: config.team_switch.as_ref().is_some_and(|s| s.start_covered)

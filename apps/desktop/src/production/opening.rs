@@ -2,13 +2,19 @@
 use eframe::egui;
 pub(crate) use orange_program::scene::capture::curtain::Opening;
 
-pub(crate) fn apply(config: &mut serde_json::Value, selection: Opening) {
+pub(crate) fn apply(config: &mut serde_json::Value, selection: &Opening) {
     if selection.active() {
         config["opening_inputs"] = serde_json::json!(selection);
     }
 }
 
-pub(crate) fn show(ui: &mut egui::Ui, selection: &mut Opening, scene: bool) {
+pub(crate) fn show(
+    ui: &mut egui::Ui,
+    selection: &mut Opening,
+    scene: bool,
+    editor: Option<&crate::relay::scenes::Editor>,
+    controls: &mut super::curtain::Panel,
+) {
     if !scene {
         if selection.active() {
             ui.colored_label(
@@ -36,6 +42,11 @@ pub(crate) fn show(ui: &mut egui::Ui, selection: &mut Opening, scene: bool) {
         });
         ui.weak("此窗口下次开播沿用勾选项，关闭后不保存。采集和编辑预览继续，媒体、测试音及主持声音仍可播出。");
     });
+    controls.setup_masks(
+        ui,
+        &mut selection.masks,
+        editor.and_then(|e| e.opening_picture()),
+    );
     if selection.active() {
         ui.colored_label(
             ui.visuals().warn_fg_color,

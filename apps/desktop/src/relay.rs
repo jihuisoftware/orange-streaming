@@ -539,7 +539,7 @@ impl Manager {
                 config["scene_host"] = json!(host);
             }
             if let Some(request) = &check {
-                crate::production::opening::apply(&mut config, request.opening_inputs);
+                crate::production::opening::apply(&mut config, &request.opening_inputs);
             }
             config["captures"] = json!(scene.bindings());
             config["scene"] = json!(scene);
@@ -2273,12 +2273,14 @@ impl Relay {
             if source == Source::Scene && draft.is_none() {
                 ui.weak("请先确认场景已保存，采集来源、素材和预览都已就绪。");
             }
-            let previous = self.opening_inputs;
+            let previous = self.opening_inputs.clone();
             ui.add_enabled_ui(!self.busy, |ui| {
                 crate::production::opening::show(
                     ui,
                     &mut self.opening_inputs,
                     source == Source::Scene,
+                    self.scenes.as_ref(),
+                    &mut self.curtain,
                 );
             });
             if self.opening_inputs != previous {
@@ -2422,7 +2424,7 @@ impl Relay {
                             self.standby.backup.selected.clone(),
                         );
                         if source == Source::Scene {
-                            check.opening_inputs = self.opening_inputs;
+                            check.opening_inputs = self.opening_inputs.clone();
                         }
                         self.submit(Action::Start(
                             targets,

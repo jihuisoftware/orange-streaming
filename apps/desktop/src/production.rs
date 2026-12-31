@@ -368,6 +368,7 @@ impl Panel {
         self.timer = Default::default();
         self.record_timer = Default::default();
         self.opening_inputs = Default::default();
+        self.curtain = Default::default();
         self.room_id = id;
         self.playlist = playlist::Panel::for_room(path);
         self.card_deck = card_deck::Panel::for_room(path);
@@ -511,7 +512,11 @@ impl Panel {
         if let Some(backup) = &self.backup.selected {
             config["local_backup"] = json!(backup);
         }
-        opening::apply(&mut config, self.opening_inputs);
+        self.opening_inputs.masks.check_outputs(|c| {
+            self.destinations.iter().any(|d| d.canvas == c)
+                || self.recording.as_ref().and_then(|r| r.canvas) == Some(c)
+        })?;
+        opening::apply(&mut config, &self.opening_inputs);
         Ok(config)
     }
     fn check(&mut self, editor: &Editor, ctx: &egui::Context) -> Result<(), &'static str> {
@@ -1143,7 +1148,13 @@ impl Panel {
     }
 
     fn preflight_settings(&mut self, ui: &mut egui::Ui, editor: &Editor) {
-        opening::show(ui, &mut self.opening_inputs, !self.external);
+        opening::show(
+            ui,
+            &mut self.opening_inputs,
+            !self.external,
+            Some(editor),
+            &mut self.curtain,
+        );
         self.timer.setup(ui);
         ui.add_space(5.);
         ui.separator();

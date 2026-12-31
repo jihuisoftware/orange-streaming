@@ -41,6 +41,50 @@ pub struct Masks {
 }
 
 impl Masks {
+    pub fn is_empty(&self) -> bool {
+        self.landscape.is_empty() && self.portrait.is_empty()
+    }
+    pub fn summary(&self) -> String {
+        format!(
+            "节目遮挡 · 横屏 {} 处 · 竖屏 {} 处",
+            self.landscape.len(),
+            self.portrait.len()
+        )
+    }
+    pub fn check_outputs(&self, has: impl Fn(Canvas) -> bool) -> Result<(), &'static str> {
+        if !self.valid() {
+            return Err("开场局部遮挡区域无效，请核对范围、重复项和数量");
+        }
+        if !self.landscape.is_empty() && !has(Canvas::Landscape) {
+            return Err("已设置横屏开场遮挡，请配置横屏输出或移除该画幅的遮挡");
+        }
+        if !self.portrait.is_empty() && !has(Canvas::Portrait) {
+            return Err("已设置竖屏开场遮挡，请配置竖屏输出或移除该画幅的遮挡");
+        }
+        Ok(())
+    }
+    /// Add a reviewed layout without weakening any existing protection.
+    pub fn merged(&self, other: &Self) -> Result<Self, &'static str> {
+        if !self.valid() || !other.valid() || other.is_empty() {
+            return Err("遮挡方案无效或为空");
+        }
+        let mut merged = self.clone();
+        for canvas in [Canvas::Landscape, Canvas::Portrait] {
+            for &rect in other.rows(canvas) {
+                if !merged.rows(canvas).contains(&rect)
+                    && !merged.apply(Change::Add {
+                        canvas,
+                        both: false,
+                        rect,
+                    })
+                {
+                    return Err("合并后每幅最多八处遮挡，请先调整当前设置");
+                }
+            }
+        }
+        Ok(merged)
+    }
+
     pub fn rows(&self, canvas: Canvas) -> &[Rect] {
         match canvas {
             Canvas::Landscape => &self.landscape,

@@ -1098,6 +1098,12 @@ In local scene mode, open **开场输入保护** before the preflight check. Sel
 
 Use the live picture and audio controls to review and release each group separately. A live release leaves the setup choices unchanged. Recheck the selections before every start, especially after closing the window or changing rooms. External relay, presenter-only and test signal modes bypass these options.
 
+### Mask part of the opening picture
+
+Before preflight, open **开场局部遮挡**. Select **横屏开场** or **竖屏开场**. Draw a rectangle on the draft or the position diagram. Click **加入开场遮挡** and verify the counts. The orange outline alone has no effect. Configure a recording or stream for each masked canvas. **演示遮挡示例** covers the left quarter of landscape and right quarter of portrait after **确认合并到开场**.
+
+Save applied rectangles with **另存开场遮挡方案…**, or use **另存当前遮挡方案…** during a show. Choose **载入遮挡方案…** before another launch. Check the proposed merge and confirm. Existing rectangles are preserved. The file contains only geometry and its format version.
+
 ### Cover a group of live inputs
 
 In a local scene show, open **采集画面遮挡**. Choose **遮挡窗口和显示器** or **遮挡摄像头**. Wait for the status to settle and check both programme layouts. The neutral placeholder applies across cuts, transitions and recording. It remains in effect when the desk reattaches. Devices, local preview, audio and other layers continue. Use emergency standby if the whole programme must be hidden and muted.
@@ -1112,7 +1118,7 @@ Review the current sources before choosing **恢复窗口和显示器…** or **
 
 Open **节目局部遮挡** to cover a fixed area of a live scene and its clean recording. Choose **横屏遮挡** or **竖屏遮挡**. Drag on the guide or select a preset, then choose **添加节目遮挡**. Select **同时遮挡另一画幅相同比例区域** to apply the same proportions on both layouts. An orange draft is local to the editor. Wait for the worker and check all outputs before showing private material.
 
-The black rectangles stay fixed during scene changes and controller handoff. They cover cards and captions, leave required credits visible and do not cover standby material. Sound continues. Remove sensitive content first, then select **解除第 1 处…** for the intended number and confirm within ten seconds. Release each canvas separately. A new session starts with no programme masks.
+The black rectangles stay fixed during scene changes and controller handoff. They cover cards and captions, leave required credits visible and do not cover standby material. Sound continues. Remove sensitive content first, then select **解除第 1 处…** for the intended number and confirm within ten seconds. Release each canvas separately. The next session starts with the opening selection. Recheck that selection after a room change or restart.
 
 1. 在「场景制作」中选中摄像头、窗口或显示器图层，勾选「来源中断时整场切备用并静音」。默认关闭，普通来源丢失时保留其他图层与声音。可以只保护主画面。开播后修改预览，需切到直播才能生效。
 2. 受保护的图层只要在一个输出画幅启用并且不透明度大于零，失去画面就会让全部画幅进入备用。即使该图层被另一图层挡住，保护仍然有效。窗口隐藏、最小化或改变大小造成的短时缺帧也可能触发。开播与切场前仍需准备好来源。

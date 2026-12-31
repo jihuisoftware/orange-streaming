@@ -2,6 +2,8 @@
 
 Use **节目局部遮挡** in the independent studio or a Windows scene room to cover a fixed area of the programme with an opaque black rectangle. It works even when the area contains several layers, a transition, an information card or captions. The setting belongs to the running session. It also covers the matching [clean recording](clean-recording.md).
 
+Use [opening masks](opening-masks.md) to protect the first frame. During the show choose **另存当前遮挡方案…** to save the current layout for a later session.
+
 **Keep sensitive material off the programme until you have checked the applied masks on every relevant output.** A draft rectangle does nothing to a stream. Previously delivered frames and recorded files cannot be changed. If the material is already visible, use emergency standby first.
 
 ## Select an area
@@ -18,7 +20,7 @@ Use **节目局部遮挡** in the independent studio or a Windows scene room to 
 - The worker applies the mask after programme composition and before required model attribution. The emergency slate and standby material remain visible in full. Check your backup material separately. You can add protection for the underlying programme during standby. Removing it requires a live programme and fresh confirmation.
 - Use up to eight rectangles on each canvas. Width and height must be at least one percent. The renderer rounds outwards to even pixel boundaries. Overlapping rectangles remain independent. The original layer, source files, editor preview and scene exports are unchanged. Audio continues.
 - The worker checks the session, scene visit, standby state, cover revision and age before applying a command. A pending take, unsupported canvas, invalid bounds, repeated rectangle or stale removal is refused. The monitor uses the existing cover frame fence. History and diagnostic exports record only the counts, revision and programme sample for each applied change.
-- New sessions start without these masks. Opening input protection is available [before the first frame](opening-inputs.md). External packet relays, supervised jobs and full-screen presenter programmes do not offer this scene control.
+- A new session uses the opening selection. Live edits stay in the running session. Opening input protection is available [before the first frame](opening-inputs.md). External packet relays, supervised jobs and full-screen presenter programmes do not offer this scene control.
 
 ## Regression checks
 

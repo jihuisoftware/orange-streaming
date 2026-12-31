@@ -49,9 +49,10 @@ fn now_ms() -> u64 {
 }
 
 impl Bank {
-    pub(super) fn opening(mask: Mask) -> Self {
-        let pending = mask != Mask::default();
+    pub(super) fn opening(mask: Mask, masks: &Masks) -> Self {
+        let pending = mask != Mask::default() || !masks.is_empty();
         Self {
+            masks: Arc::new(masks.clone()),
             status: Status {
                 mask,
                 pending,

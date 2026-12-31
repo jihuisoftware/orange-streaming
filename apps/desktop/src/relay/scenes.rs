@@ -168,6 +168,11 @@ impl Editor {
         Ok(())
     }
 
+    /// Use the current draft texture only while it belongs to a ready scene.
+    pub(crate) fn opening_picture(&self) -> Option<(Canvas, egui::TextureId)> {
+        self.ready()?;
+        Some((self.canvas, self.preview.as_ref()?.texture.id()))
+    }
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
             && !self.masks.active()

@@ -33,18 +33,20 @@ pub struct Mask {
     pub cameras: bool,
 }
 /// Initial state for local output. Never stored in a scene or profile.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Opening {
     pub picture: Mask,
+    #[serde(default, skip_serializing_if = "regions::Masks::is_empty")]
+    pub masks: regions::Masks,
     pub audio: crate::mix::input_mute::Locks,
 }
 
 impl Opening {
-    pub fn active(self) -> bool {
-        self != Self::default()
+    pub fn active(&self) -> bool {
+        *self != Self::default()
     }
-    pub fn mute(self) -> Option<crate::mix::input_mute::Input> {
+    pub fn mute(&self) -> Option<crate::mix::input_mute::Input> {
         use crate::mix::input_mute::Input::*;
         match (self.audio.microphone, self.audio.system) {
             (true, true) => Some(Both),
@@ -53,7 +55,7 @@ impl Opening {
             _ => None,
         }
     }
-    pub fn summary(self) -> String {
+    pub fn summary(&self) -> String {
         let mut labels = Vec::new();
         for group in [Group::Screens, Group::Cameras] {
             if self.picture.blocked(group) {
@@ -63,7 +65,14 @@ impl Opening {
         if let Some(input) = self.mute() {
             labels.push(input.label());
         }
-        labels.join("、")
+        let mut text = labels.join("、");
+        if !self.masks.is_empty() {
+            if !text.is_empty() {
+                text.push('、');
+            }
+            text.push_str(&self.masks.summary());
+        }
+        text
     }
 }
 

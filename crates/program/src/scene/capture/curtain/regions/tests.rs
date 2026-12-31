@@ -5,6 +5,44 @@ fn add(canvas: Canvas, both: bool, rect: Rect) -> Change {
 }
 
 #[test]
+fn opening_masks_merge_preserves_existing_coverage_or_fails_atomically() {
+    let mut current = Masks::default();
+    let mut incoming = Masks::default();
+    let left = Rect {
+        w: 250,
+        ..Rect::FULL
+    };
+    assert!(current.apply(add(Wide, false, left)));
+    assert!(incoming.apply(add(Wide, true, left)));
+    let merged = current.merged(&incoming).unwrap();
+    assert_eq!(merged.rows(Wide), [left]);
+    assert_eq!(merged.rows(Tall), [left]);
+    assert!(merged.check_outputs(|c| c == Wide).is_err());
+    assert!(merged.check_outputs(|_| true).is_ok());
+    let mut full = Masks::default();
+    for i in 0..LIMIT {
+        assert!(full.apply(add(
+            Tall,
+            false,
+            Rect {
+                x: i as u16 * 40,
+                w: 30,
+                ..Rect::FULL
+            }
+        )));
+    }
+    let before = full.clone();
+    assert!(full.merged(&incoming).is_err());
+    assert_eq!(before, full);
+    assert!(full.rows(Wide).is_empty());
+    assert!(
+        !serde_json::to_string(&super::super::Opening::default())
+            .unwrap()
+            .contains("masks")
+    );
+}
+
+#[test]
 fn output_mask_rectangle_covers_chroma_cells_on_both_canvases() {
     for resolution in Resolution::ALL {
         let mut masks = Masks::default();
