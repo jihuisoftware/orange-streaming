@@ -1,4 +1,6 @@
 pub(crate) mod still;
+#[cfg(test)]
+mod tests;
 use orange_program::{
     canvas::Canvas,
     monitor_feed::{self, SAMPLES, Tap},
@@ -47,8 +49,7 @@ impl Hub {
         tap: Tap,
         sample: u64,
         pcm: &[i16; SAMPLES],
-        rgba: &[u8],
-        (w, h): (u32, u32),
+        picture: &crate::monitor::Thumbnail<'_>,
     ) {
         let channel = self.channel(canvas, tap);
         if channel.receiver_count() == 0 {
@@ -59,12 +60,11 @@ impl Hub {
             .unwrap_or_default()
             .as_millis() as u64;
         let jpeg = if sample.is_multiple_of(2 * SAMPLES as u64) {
-            crate::monitor::thumbnail(rgba, w, h)
+            picture.jpeg()
         } else {
             None
         };
-        let bytes =
-            monitor_feed::encode(sample, captured, pcm, jpeg.as_deref().unwrap_or_default());
+        let bytes = monitor_feed::encode(sample, captured, pcm, jpeg.unwrap_or_default());
         let _ = channel.send(Packet {
             tap,
             data: bytes.into(),

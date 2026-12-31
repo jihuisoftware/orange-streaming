@@ -238,6 +238,7 @@ fn linked_placement_validates_both_banks_and_never_consumes_half_a_revision() {
     let read = status(&s);
     assert_eq!(v["placement_levels"]["undo_levels"], true);
     assert_eq!(v["placement"]["last"]["sample_48k"], 96000);
+    assert_eq!(s.overview().unwrap().minimum_sample, 96000);
     assert_eq!(read.last.unwrap().sample_48k, 96000);
     assert_eq!(read.rows[1].landscape.unwrap().current, 5000);
     assert_eq!(read.rows[0].portrait.unwrap().current, 7500);

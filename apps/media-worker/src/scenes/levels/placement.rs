@@ -19,7 +19,7 @@ pub(super) struct Bank {
     active: BTreeMap<(u32, Canvas), Move>,
     previous: Vec<Change>,
     pub(super) undo_levels: bool,
-    last: Option<Event>,
+    pub(super) last: Option<Event>,
 }
 
 fn authored(layer: &Layer, canvas: Canvas, elapsed: u64) -> Rect {

@@ -89,6 +89,15 @@ pub struct Frame {
     pub jpeg: String,
 }
 
+/// Requested explicitly so earlier overview clients can still parse a
+/// filtered report. A new client treats an absent policy as status only.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PicturePolicy {
+    pub clean_only: Option<Canvas>,
+    pub mask_pending: bool,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Report {
@@ -101,6 +110,8 @@ pub struct Report {
     pub scene_version: Option<u64>,
     pub scene_pending: bool,
     pub minimum_sample: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_policy: Option<PicturePolicy>,
     pub gate: Option<Gate>,
     pub outputs: Vec<Output>,
     pub recording: Recording,
@@ -123,6 +134,9 @@ impl Report {
     pub fn accepts(&self, p: &Frame, now: u64) -> bool {
         self.source == Source::Publishing
             && self.mode != Mode::External
+            && self
+                .picture_policy
+                .is_some_and(|v| !v.mask_pending && v.clean_only != Some(p.canvas))
             && self.gate.is_some_and(|g| {
                 !g.pending
                     && (!g.active || g.sample_48k.is_some())
@@ -150,6 +164,7 @@ mod tests {
             scene_version: Some(1),
             scene_pending: false,
             minimum_sample: 48000,
+            picture_policy: Some(PicturePolicy::default()),
             gate: Some(Gate {
                 active: false,
                 pending: false,
@@ -210,6 +225,27 @@ mod tests {
         v["cue"] = serde_json::json!({"draft":"not a monitor field"});
         assert!(serde_json::from_value::<Report>(v).is_err());
     }
+    #[test]
+    fn room_monitor_withholds_private_pending_and_legacy_pictures_but_keeps_status() {
+        let mut r = example();
+        let mut image = picture();
+        r.picture_policy = Some(PicturePolicy {
+            clean_only: Some(Canvas::Landscape),
+            mask_pending: false,
+        });
+        assert!(!r.accepts(&image, 5000));
+        image.canvas = Canvas::Portrait;
+        assert!(r.accepts(&image, 5000));
+        r.picture_policy.as_mut().unwrap().mask_pending = true;
+        assert!(!r.accepts(&image, 5000));
+        r.picture_policy = None;
+        let raw = serde_json::to_value(&r).unwrap();
+        assert!(raw.get("picture_policy").is_none());
+        let old: Report = serde_json::from_value(raw).unwrap();
+        assert!(old.matches(1, "test"));
+        assert!(!old.accepts(&image, 5000));
+    }
+
     #[test]
     fn room_monitor_rejects_stale_pre_cover_pre_cut_and_oversized_pictures() {
         let mut r = example();

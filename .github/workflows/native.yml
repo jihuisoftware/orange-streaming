@@ -92,6 +92,14 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Cannot run $tool" }
           }
           "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Keep clean-only recording pictures out of the Windows room overview
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-wall-privacy')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --nocapture windows_wall_filters_clean_only_canvas
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Multiview privacy .*"private_excluded":true')) { throw 'Missing multiview privacy verification' }
       - name: Check exact chat triggers on both studio outputs and in a Windows room
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

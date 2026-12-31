@@ -22,6 +22,14 @@ pub(super) struct Bank {
     last: Option<Event>,
 }
 impl Bank {
+    pub(super) fn picture_floor(&self) -> u64 {
+        self.last
+            .as_ref()
+            .map(|e| e.sample_48k)
+            .max(self.placement.last.as_ref().map(|e| e.sample_48k))
+            .unwrap_or_default()
+    }
+
     pub(super) fn pending(&self) -> bool {
         self.queued.is_some() || self.placement.queued.is_some()
     }

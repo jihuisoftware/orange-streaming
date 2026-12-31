@@ -1,5 +1,7 @@
 //! Per-room, bounded asynchronous transport. Only the database lease of
 //! the selected session can locate its existing loopback controller.
+#[cfg(test)]
+mod tests;
 use super::{Key, MAX_AGE};
 use crate::{production::monitor::now, relay::request};
 use eframe::egui;
@@ -21,6 +23,7 @@ const CHANGED: &str = "场次或控制状态已变化，请重新核对。";
 const FORMAT: &str = "未收到兼容的监看数据，请检查媒体进程版本。";
 
 struct Endpoint {
+    legacy: std::cell::Cell<bool>,
     address: SocketAddr,
     token: String,
 }
@@ -56,21 +59,40 @@ impl Endpoint {
         }
         Ok(Self {
             address: SocketAddr::from(([127, 0, 0, 1], port + 1)),
+            legacy: Default::default(),
             token,
         })
     }
     fn read(&self, key: &Key) -> Result<Report> {
-        let raw = request(
-            self.address,
-            &self.token,
-            json!({"command":"room_monitor","room_id":key.room,"session_id":key.session}),
-        )
-        .map_err(|_| FORMAT)?
-        .ok_or(UNAVAILABLE)?;
-        let report: Report = serde_json::from_value(raw).map_err(|_| FORMAT)?;
+        let read = |guarded: bool| {
+            let mut cmd =
+                json!({"command":"room_monitor","room_id":key.room,"session_id":key.session});
+            if guarded {
+                cmd["picture_policy"] = true.into();
+            }
+            request(self.address, &self.token, cmd)
+        };
+        // A legacy worker rejects unknown fields before sending a response.
+        // Negotiate once per endpoint. Keep emergency control available but
+        // never decode older thumbnails that lack visibility information.
+        let (result, legacy) = if self.legacy.get() {
+            (read(false), true)
+        } else {
+            match read(true) {
+                Err(e) if e.kind() == std::io::ErrorKind::Other => (read(false), true),
+                result => (result, false),
+            }
+        };
+        let raw = result.map_err(|_| FORMAT)?.ok_or(UNAVAILABLE)?;
+        let mut report: Report = serde_json::from_value(raw).map_err(|_| FORMAT)?;
+        if legacy {
+            report.picture_policy = None;
+            report.frames.clear();
+        }
         if !report.matches(key.room, &key.session) {
             return Err(CHANGED);
         }
+        self.legacy.set(legacy);
         Ok(report)
     }
 }

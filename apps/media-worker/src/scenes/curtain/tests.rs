@@ -74,7 +74,11 @@ fn curtain_covers_both_sides_discards_old_delay_and_never_stops_other_layers() {
     }
     let request = release(&s, Group::Screens);
     assert!(s.edit_curtain(request, Some(5)).is_err());
+    assert!(s.overview().unwrap().mask_pending);
     s.curtain_published(ticket, 1920);
+    let overview = s.overview().unwrap();
+    assert!(!overview.mask_pending);
+    assert_eq!(overview.minimum_sample, 1920);
     assert!(
         !s.snapshot(true)["capture_cover"]["pending"]
             .as_bool()

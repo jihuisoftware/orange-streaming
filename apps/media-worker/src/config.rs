@@ -134,6 +134,16 @@ impl Config {
             .and_then(|r| r.canvas)
     }
 
+    /// A canvas with no public variant must never supply an overview or still.
+    pub fn clean_only_canvas(&self) -> Option<orange_program::canvas::Canvas> {
+        self.clean_canvas().filter(|&canvas| {
+            !self
+                .destinations
+                .iter()
+                .any(|d| d.canvas.unwrap_or_default() == canvas)
+        })
+    }
+
     /// Reserve an additional encoder only if stream and clean recording
     /// share a canvas. Keep the private encoder independent of the RTMP device.
     pub fn clean_encoder(

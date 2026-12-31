@@ -15,6 +15,14 @@ For scheduled room programmes on playout nodes, open [team multiview](team-multi
 
 The pictures show local input to the encoders. [Clean recordings](studio-output.md) may omit layers, and the actual viewer experience still requires independent confirmation. The programme pixels can contain sensitive information even though the monitor response omits editable text, media paths and account details. The overview is for the current Windows user's local rooms. Independent studio rooms and supervised team sessions remain in their own workspaces.
 
+## Protect a clean-only layout
+
+A room may publish in landscape and simultaneously record a clean portrait layout. The portrait recording can contain information hidden under the public graphics. The overview now labels that layout and shows only the landscape thumbnail. Open **直播中控** in the room itself to inspect the clean picture. An ordinary recording-only room still has a thumbnail. Where a public feed and a clean recording share a layout, the public composition remains visible.
+
+A pending [output mask](output-masks.md) or capture cover temporarily withholds the pictures. After the change, the worker and desk reject any earlier programme sample. A layer placement, visibility edit, media cue, cut or standby change also advances the minimum accepted sample. The overview polls periodically. Allow time for the next response. Anything already seen, captured by a screen recorder or delivered to an external viewer cannot be recalled.
+
+The current worker applies these restrictions even to earlier overview clients. The current desk requests the picture policy explicitly. When a previous worker only supports the original status reply, the desk omits its thumbnails and retains compatible room status and emergency controls. Use matching builds for pictures. The restricted response carries no mask coordinates, layer names, draft text or paths.
+
 ## Session boundaries
 
 - The [room list](../crates/sessions/src/lib.rs) supplies a room number and the current session identity. A [per-room probe](../apps/desktop/src/relay/multiview/wire.rs) reads the already assigned loopback port and protected identity from the existing room database. It opens the database read-only and does not select rooms, allocate ports or create keys.
@@ -30,7 +38,7 @@ Use a fresh PowerShell session with the local worker build, FFmpeg and access to
 cargo test --locked --workspace -q -- room_monitor:: multiview:: scene_plan::
 cargo xtask package-portable
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.188-room-privacy/orange-media-worker.exe).Path
 $prior = $env:LOCALAPPDATA
 try {
     $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
@@ -43,4 +51,4 @@ try {
 }
 ```
 
-The [tests](../apps/desktop/src/relay/multiview/tests.rs) drive the tile controls with pointer events. They inspect the four displayed thumbnails, decode two recordings and four loopback RTMP receivers, and exercise a restart on the same room address. A separate check verifies recording pause and resume. See [Windows instructions](../packaging/windows/studio.md#多房间监看与紧急遮挡) and [development results](progress.md).
+The [tests](../apps/desktop/src/relay/multiview/tests.rs) drive the tile controls with pointer events. They inspect the four displayed thumbnails, decode two recordings and four loopback RTMP receivers, and exercise a restart on the same room address. A separate check verifies recording pause and resume. The [privacy test](../apps/desktop/src/relay/multiview/tests/privacy.rs) opens a real clean-only thumbnail on the desk, checks the wall, changes the public mask and polls both versions of the report. It decodes the public receiver file and the private recording separately. See [Windows instructions](../packaging/windows/studio.md#多房间监看与紧急遮挡) and [development results](progress.md).

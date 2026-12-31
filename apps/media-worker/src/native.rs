@@ -130,29 +130,29 @@ impl Variant {
         } else {
             None
         };
-        let picture = self
+        // Each rendered buffer owns its thumbnail for exactly this tick.
+        // The public taps may share a JPEG, never their PCM blocks.
+        let main = monitor::Thumbnail::new(&self.rgba, size);
+        let private = self
             .private
             .as_ref()
-            .map_or(self.rgba.as_slice(), |lane| lane.pixels.as_slice());
+            .map(|lane| monitor::Thumbnail::new(&lane.pixels, size));
         if self.refresh || tick.is_multiple_of(u64::from(video.rate.fps() / 5)) {
             monitor::preview_pair(
                 sample,
-                &self.rgba,
+                &main,
                 canvas,
-                size,
-                file.filter(|_| self.private.is_some())
-                    .map(|tap| (tap, picture)),
+                self.clean_only,
+                file.zip(private.as_ref()),
             );
         }
         self.monitor_clock
             .push(sample, &mixed.monitor.pcm, |at, block| {
-                room.listen
-                    .publish(canvas, Tap::Monitor, at, block, &self.rgba, size);
+                room.listen.publish(canvas, Tap::Monitor, at, block, &main);
             });
         self.stream_clock
             .push(sample, &mixed.stream.pcm, |at, block| {
-                room.listen
-                    .publish(canvas, Tap::Stream, at, block, &self.rgba, size);
+                room.listen.publish(canvas, Tap::Stream, at, block, &main);
             });
         // Preserve 1920-sample boundaries at 30 fps. Never include the
         // previous run's or the paused interval's partial block.
@@ -163,7 +163,8 @@ impl Variant {
         self.file_clock
             .push(sample, &mixed.recording.pcm, |at, block| {
                 if let Some(tap) = file {
-                    room.listen.publish(canvas, tap, at, block, picture, size);
+                    room.listen
+                        .publish(canvas, tap, at, block, private.as_ref().unwrap_or(&main));
                 }
             });
         // Coalesce joins for this canvas without restarting the encoder,

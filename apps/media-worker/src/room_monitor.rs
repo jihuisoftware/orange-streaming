@@ -1,10 +1,19 @@
 //! Restricted public programme snapshot for the Windows room overview.
 //! The outer authenticated protocol checks the exact session ID.
 use crate::{Room, monitor};
+use orange_program::room_monitor::PicturePolicy;
 use orange_program::room_monitor::{FORMAT, Gate, Mode, Output, Recording, Report, Source, State};
 use serde_json::{Value, json};
 
-pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
+pub(crate) struct Scene {
+    pub id: u64,
+    pub version: u64,
+    pub pending: bool,
+    pub mask_pending: bool,
+    pub minimum_sample: u64,
+}
+
+pub(crate) fn snapshot(room: &Room, room_id: i64, include_policy: bool) -> Option<Value> {
     let spec = room
         .config
         .session
@@ -17,8 +26,9 @@ pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
         "external" => Mode::External,
         _ => return None,
     };
+    let clean_only = room.config.clean_only_canvas();
     let frames = if room.config.generated() {
-        monitor::overview_frames()
+        monitor::overview_frames(clean_only)
     } else {
         Vec::new()
     };
@@ -74,16 +84,11 @@ pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
         Some("failed") => Recording::Failed,
         _ => Recording::Off,
     };
-    let scene = room
-        .scenes
-        .as_ref()
-        .map(|s| s.snapshot(false))
-        .unwrap_or(Value::Null);
-    let minimum_sample = scene["sample_48k"]
-        .as_u64()
-        .max(scene["layer_mix"]["last"]["sample_48k"].as_u64())
-        .max(scene["media_cue"]["last"]["sample_48k"].as_u64())
-        .unwrap_or(0);
+    let scene = room.scenes.as_ref().and_then(|s| s.overview());
+    let policy = PicturePolicy {
+        clean_only,
+        mask_pending: scene.as_ref().is_some_and(|s| s.mask_pending),
+    };
     // Read visibility gates after copying frames. Never send a thumbnail
     // from before an acknowledged cover, cut, visibility edit or media seek.
     let gate = if room.local_standby {
@@ -105,10 +110,11 @@ pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
         session: spec.id.clone(),
         mode,
         source,
-        scene: scene["id"].as_u64(),
-        scene_version: scene["version"].as_u64(),
-        scene_pending: scene["pending"] == true,
-        minimum_sample,
+        scene: scene.as_ref().map(|s| s.id),
+        scene_version: scene.as_ref().map(|s| s.version),
+        scene_pending: scene.as_ref().is_some_and(|s| s.pending),
+        minimum_sample: scene.as_ref().map_or(0, |s| s.minimum_sample),
+        picture_policy: Some(policy),
         gate,
         outputs,
         recording,
@@ -120,5 +126,10 @@ pub(crate) fn snapshot(room: &Room, room_id: i64) -> Option<Value> {
         .into_iter()
         .filter(|v| report.accepts(v, now))
         .collect();
+    // Always filter with the current policy, even for clients that do not
+    // understand the optional status fields.
+    if !include_policy {
+        report.picture_policy = None;
+    }
     report.matches(room_id, &spec.id).then(|| json!(report))
 }

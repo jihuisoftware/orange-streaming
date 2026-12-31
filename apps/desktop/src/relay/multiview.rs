@@ -108,9 +108,22 @@ impl View {
                 ui.weak("正在切场");
             }
         }
+        if let Some(canvas) = report.picture_policy.and_then(|v| v.clean_only) {
+            ui.weak(format!("{} · 净版录像仅在本房间中控显示", canvas.label()));
+        }
         if self.pictures.is_empty() {
             ui.weak(if report.mode == Mode::External {
                 "原画转推 · 请在上游核对画面"
+            } else if report.picture_policy.is_none() {
+                "旧版媒体进程 · 仅显示状态，可在本房间中控核对画面"
+            } else if report.picture_policy.is_some_and(|v| v.mask_pending) {
+                "正在应用遮挡，暂不显示画面"
+            } else if report.outputs.is_empty()
+                && report
+                    .picture_policy
+                    .is_some_and(|v| v.clean_only.is_some())
+            {
+                "仅录制净版 · 总览不显示画面"
             } else {
                 "等待最新节目画面…"
             });

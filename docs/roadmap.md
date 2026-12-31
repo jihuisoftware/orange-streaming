@@ -522,6 +522,8 @@ The [recording start countdown](recording-start.md) can run without an attached 
 
 ### 3. 推流、录制与现场控制
 
+For the [local room overview](room-multiview.md#protect-a-clean-only-layout), verify that a private recording cannot appear on the wall even after the desk requests it. Check the image boundary after masking and moving layers, status-only fallback with older workers and independent audio mixes when previews share a JPEG.
+
 For [live programme stills](live-stills.md), verify the original landscape and portrait pixel dimensions, visible overlays, separation from the clean recording, stale session and privacy checks, and uninterrupted local receivers. Include a recording-only room and a clean-only rejection.
 
 For [opening preparation on a Mac](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts), check both live and clean outputs from sample zero. Confirm independent keyframes after interruption and exact cover timing. Record startup cost separately from live encoder time. Keep native receiver, storage and timer checks strict.

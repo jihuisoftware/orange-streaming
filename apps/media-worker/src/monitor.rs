@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 mod answers;
+mod preview;
+pub(crate) use preview::Thumbnail;
 mod delivery;
 pub use delivery::Delivery;
 mod ingest;
@@ -28,10 +30,10 @@ struct Monitor {
     history: Option<orange_sessions::Reporter>,
     session: Option<String>,
     resources: Option<orange_program::resources::Minute>,
-    preview_until: Option<Instant>,
+    preview_until: preview::Demand,
     overview_until: Option<Instant>,
     comparison: Option<Comparison>,
-    pictures: BTreeMap<orange_program::canvas::Canvas, Value>,
+    pictures: preview::Pictures,
     mode: String,
     programme: Value,
     cue: Value,
@@ -93,10 +95,10 @@ pub fn init<'a>(
                 history,
                 session,
                 resources: None,
-                preview_until: None,
+                preview_until: Default::default(),
                 overview_until: None,
                 comparison: None,
-                pictures: BTreeMap::new(),
+                pictures: Default::default(),
                 mode: "external".into(),
                 programme: Value::Null,
                 cue: Value::Null,
@@ -373,17 +375,14 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
         .lock()
         .expect("monitor lock");
     if preview {
-        m.preview_until = Some(Instant::now() + Duration::from_secs(2));
+        m.preview_until.request(canvas, Instant::now());
     }
     let history = m.history.as_ref().map(|r| {
         let (online, lost) = r.status();
         json!({"online":online,"lost":lost})
     });
     let picture = preview
-        .then(|| match canvas {
-            Some(selected) => m.pictures.get(&selected),
-            None => m.pictures.values().next(),
-        })
+        .then(|| m.pictures.local(canvas))
         .flatten()
         .filter(|p| {
             p["captured_ms"]
@@ -409,13 +408,12 @@ pub fn snapshot(preview: bool, canvas: Option<orange_program::canvas::Canvas>) -
 
 /// A short-lived, low-rate request for the public canvases only. Do not
 /// turn on the separate clean-recording comparison or an audio monitor.
-pub(crate) fn overview_frames() -> Vec<orange_program::room_monitor::Frame> {
+pub(crate) fn overview_frames(
+    clean_only: Option<Canvas>,
+) -> Vec<orange_program::room_monitor::Frame> {
     let mut m = MONITOR.get().expect("initialized monitor").lock().unwrap();
     m.overview_until = Some(Instant::now() + Duration::from_secs(2));
-    m.pictures
-        .values()
-        .filter_map(|v| serde_json::from_value(v.clone()).ok())
-        .collect()
+    m.pictures.overview(clean_only)
 }
 
 pub(crate) fn unix_ms() -> u64 {
@@ -435,7 +433,7 @@ pub fn supervised_previews(canvases: Vec<orange_program::canvas::Canvas>) {
         let mut outgoing = m.outgoing_pictures.lock().expect("supervisor pictures");
         outgoing.clear();
         for canvas in &canvases {
-            if let Some(frame) = m.pictures.get(canvas) {
+            if let Some(frame) = m.pictures.public(*canvas) {
                 outgoing.insert(*canvas, frame.clone());
             }
         }
@@ -448,7 +446,8 @@ pub fn preview_frame(
     canvas: orange_program::canvas::Canvas,
     (width, height): (u32, u32),
 ) {
-    preview_pair(sample, rgba, canvas, (width, height), None);
+    let thumb = Thumbnail::new(rgba, (width, height));
+    preview_pair(sample, &thumb, canvas, false, None);
 }
 
 /// Only return the clean picture that belongs to the public sample from
@@ -477,10 +476,10 @@ pub fn compare(canvas: Canvas, tap: Tap, sample: Option<u64>) -> Option<Value> {
 
 pub fn preview_pair(
     sample: u64,
-    rgba: &[u8],
+    main: &Thumbnail<'_>,
     canvas: Canvas,
-    (width, height): (u32, u32),
-    recording: Option<(Tap, &[u8])>,
+    clean_only: bool,
+    recording: Option<(Tap, &Thumbnail<'_>)>,
 ) {
     let monitor = MONITOR.get().expect("initialized monitor");
     let captured = unix_ms();
@@ -493,7 +492,10 @@ pub fn preview_pair(
             m.comparison = None;
         }
         let now = Instant::now();
-        if !m.preview_until.is_some_and(|t| t > now) {
+        if !m.preview_until.wanted(canvas, now) {
+            if clean_only {
+                return;
+            }
             let interval = if m.remote_canvases.contains(&canvas) {
                 400
             } else if m.overview_until.is_some_and(|t| t > now) {
@@ -502,7 +504,7 @@ pub fn preview_pair(
                 return;
             };
             if m.pictures
-                .get(&canvas)
+                .public(canvas)
                 .and_then(|p| p["captured_ms"].as_u64())
                 .and_then(|previous| captured.checked_sub(previous))
                 .is_some_and(|age| age < interval)
@@ -514,22 +516,22 @@ pub fn preview_pair(
             .as_ref()
             .is_some_and(|slot| slot.canvas == canvas)
     };
-    let picture = |data: &[u8]| {
-        thumbnail(data, width, height).map(|bytes| {
+    let picture = |data: &Thumbnail<'_>| {
+        data.jpeg().map(|bytes| {
             json!({
                 "canvas":canvas,"sample_48k":sample,"captured_ms":captured,
                 "jpeg":base64::engine::general_purpose::STANDARD.encode(bytes)
             })
         })
     };
-    if let Some(public) = picture(rgba) {
+    if let Some(frame) = picture(main) {
         let clean = recording.filter(|_| requested).and_then(|(tap, data)| {
             let mut frame = picture(data)?;
             frame["tap"] = json!(tap);
             Some((tap, frame))
         });
         let mut m = monitor.lock().expect("monitor lock");
-        m.pictures.insert(canvas, public);
+        m.pictures.store(canvas, frame, clean_only);
         if let Some(slot) = &mut m.comparison
             && slot.canvas == canvas
         {
@@ -537,33 +539,6 @@ pub fn preview_pair(
                 .filter(|(tap, _)| *tap == slot.tap)
                 .map(|(_, frame)| frame);
         }
-    }
-}
-pub fn thumbnail(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
-    let (w, h) = if width > height {
-        (320, 180)
-    } else {
-        (180, 320)
-    };
-    if rgba.len() != (width * height * 4) as usize {
-        return None;
-    }
-    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let i = (((y * height / h) * width + x * width / w) * 4) as usize;
-            rgb.extend_from_slice(&rgba[i..i + 3]);
-        }
-    }
-    let mut jpeg = Vec::new();
-    if image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 65)
-        .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
-        .is_ok()
-        && jpeg.len() < 48 * 1024
-    {
-        Some(jpeg)
-    } else {
-        None
     }
 }
 

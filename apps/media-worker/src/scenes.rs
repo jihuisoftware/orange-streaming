@@ -851,6 +851,25 @@ impl Switcher {
     fn status(&self) -> Value {
         self.snapshot(true)
     }
+    /// Read only the public timeline, without building a local editor
+    /// snapshot or copying layer names, masks, device details or file paths.
+    pub(crate) fn overview(&self) -> Option<crate::room_monitor::Scene> {
+        let state = self.state.lock().unwrap();
+        let (active, at) = state.active.as_ref()?;
+        let cover = state.curtain.status();
+        let cue = state.cue.status.last.as_ref().map(|e| e.sample_48k);
+        Some(crate::room_monitor::Scene {
+            id: u64::from(active.id),
+            version: state.version,
+            pending: state.pending.is_some() || state.applying.is_some(),
+            mask_pending: cover.pending,
+            minimum_sample: (*at)
+                .max(state.levels.picture_floor())
+                .max(cover.sample_48k.unwrap_or_default())
+                .max(cue.unwrap_or_default()),
+        })
+    }
+
     pub fn snapshot(&self, local: bool) -> Value {
         let state = self.state.lock().unwrap();
         let Some((active, sample)) = &state.active else {

@@ -4,6 +4,12 @@ Use the operator monitor to check the public picture, the recording and the audi
 
 [Live media fades](live-media-fades.md) can change the media contribution to each mix. A monitor-only reduction leaves the stream and recording taps at their respective levels.
 
+## Thumbnail and sound isolation
+
+The media worker creates a JPEG only on demand. When a programme preview and several listening routes need the same rendered buffer on one tick, they can reuse its compressed picture. Each mix retains its own audio samples and timestamps. A separately composed clean picture uses a separate JPEG. A new tick cannot reuse the previous tick's thumbnail.
+
+A request for one orientation renews that orientation's two-second preview window. An unspecified request covers both for compatibility. The [Windows room overview](room-multiview.md#protect-a-clean-only-layout) has its own lower-rate request. It cannot activate or read a clean-only canvas. Use the full room desk if you intend to inspect that recording.
+
 ## Compare both pictures silently
 
 1. Prepare a scene with an overlay and choose [clean recording](clean-recording.md) for a canvas also configured to publish. Start the show and wait for the recording to enter its writing state.

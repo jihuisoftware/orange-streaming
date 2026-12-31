@@ -386,6 +386,8 @@ enum Command {
     },
     RoomMonitor {
         room_id: i64,
+        #[serde(default)]
+        picture_policy: bool,
     },
     Snapshot {
         #[serde(default)]
@@ -1571,7 +1573,10 @@ fn control(
                 serde_json::json!({"error":"not a character programme"})
             }
         }
-        Command::RoomMonitor { room_id } => {
+        Command::RoomMonitor {
+            room_id,
+            picture_policy,
+        } => {
             if independent()
                 || supervisor::has_lease()
                 || room.config.preview_only()
@@ -1579,7 +1584,7 @@ fn control(
             {
                 serde_json::json!({"error":"room monitor unavailable"})
             } else {
-                room_monitor::snapshot(room, room_id)
+                room_monitor::snapshot(room, room_id, picture_policy)
                     .unwrap_or_else(|| serde_json::json!({"error":"room monitor unavailable"}))
             }
         }

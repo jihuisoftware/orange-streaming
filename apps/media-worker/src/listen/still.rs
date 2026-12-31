@@ -93,11 +93,7 @@ pub(crate) fn canvases(room: &Room) -> Vec<Canvas> {
             room.local_standby
                 && cfg.session.is_some()
                 && cfg.has_canvas(c)
-                && (cfg.clean_canvas() != Some(c)
-                    || cfg
-                        .destinations
-                        .iter()
-                        .any(|d| d.canvas.unwrap_or_default() == c))
+                && cfg.clean_only_canvas() != Some(c)
         })
         .collect()
 }
