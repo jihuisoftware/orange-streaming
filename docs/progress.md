@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Long Windows media paths (0.2.191 development preview)
+
+[Source fd0bda25](https://github.com/jihuisoftware/orange-streaming/commit/fd0bda25b80e385befe88a3ece43f057637057a0) · [Operator guide](native-media.md#deep-local-folders-on-windows) · [Measurements](evidence/windows-long-paths-0.2.191.json)
+
+The original Windows tests reproduced failures publishing images and clips and opening an existing MP4 under a deep profile. The native reader now handles those files with a byte stream. Temporary and final writes support long local destinations while the session retains the operator's directory.
+
+All eight native media tests passed across 18 temporary directories up to 368 UTF-16 units long. No test media remained after those runs. The packaged worker recorded a single FLV in a 318-unit directory. The preview was muted, the replay retained audio, the silent highlight decoded 75 frames at zero peak and the remux and recovery copies matched in picture count and peak. Both local receivers stayed connected in the separate 25 and 30 fps trials.
+
+The workspace passed 1,417 tests with 479 skipped. [Hosted checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/53017805230) were queued. The earlier Windows runner failure did not identify a media format or underlying cause. Its connection to the local path issue remains unknown.
+
+
 ## 2027-01-01 · Subscriber entry points on a prepared sweep (0.2.191 development preview)
 
 [Source 462f148d](https://github.com/jihuisoftware/orange-streaming/commit/462f148dee70ba6a6a2aa3e05543cfa51ac6297a) · [Encoding guide](static-encoding.md#joining-a-prepared-moving-opening) · [Measurements](evidence/windows-prepared-joins-0.2.191.json)

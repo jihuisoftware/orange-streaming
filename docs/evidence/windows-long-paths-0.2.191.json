@@ -1,0 +1,287 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "fd0bda25b80e385befe88a3ece43f057637057a0",
+  "version": "0.2.191",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile with locked dependencies. Source isolated from local edits.",
+  "portable": "target/portable-0.2.191-long-paths",
+  "sha256": {
+    "orange-avatar-worker.exe": "1da35ac6870c692e01075fc66ad38b54bb7ede31642d6f10279d53de33254874",
+    "orange-media-worker.exe": "e4610482041b2f16ed5c52d933f7419b42ccb96b0a68a144a40638d8670a6e2f",
+    "orange-streaming.exe": "cd0d4225e15b120f9f41533f3d07f7ee13714a5720b2e62c2da1661f087f3dfd",
+    "orange-team-server.exe": "15b6a2b35c318297153c9d5cc210a9abb9adfb86cac0b525a593fb9c5b36cde6",
+    "portable.json": "b9ba9196f38255a29c8e1261b976b560a9cdbfc631c23c80e2e1e82bda3447ef",
+    "studio.md": "66e2fa686d17ba298d421d7935d659bc7dd0c7166091ede7b6758c7f2130231b"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1417,
+      "failed": 0,
+      "ignored": 479,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_local_edits_checked": true,
+    "diagnostic_tests": 41,
+    "additional_tests": [
+      "production::tests::clean::replay::paths::deep_recording_directory_supports_replay_remux_recovery_and_silent_highlights",
+      "production::tests::clean::replay::saved_replay_stays_private_while_both_outputs_and_recording_continue"
+    ]
+  },
+  "before": {
+    "source": "a5785a3a4d619fe6c329e50d2b3dd26ac425c400",
+    "deep_profile_failures": [
+      "image publication",
+      "media publication",
+      "native poster from existing file"
+    ],
+    "temp_path_lengths": [
+      {
+        "units": 134,
+        "exit_code": 0
+      },
+      {
+        "units": 169,
+        "exit_code": 101
+      },
+      {
+        "units": 184,
+        "exit_code": 101
+      },
+      {
+        "units": 194,
+        "exit_code": 101
+      },
+      {
+        "units": 209,
+        "exit_code": 101
+      },
+      {
+        "units": 224,
+        "exit_code": 101
+      },
+      {
+        "units": 239,
+        "exit_code": 101
+      },
+      {
+        "units": 244,
+        "exit_code": 101
+      }
+    ],
+    "system_temp_fallback_lengths": [
+      265,
+      368
+    ]
+  },
+  "after": {
+    "profiles": [
+      {
+        "case": "plain",
+        "temp_directory_units": 88,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "spaces",
+        "temp_directory_units": 100,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "fragment",
+        "temp_directory_units": 92,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "esc",
+        "temp_directory_units": 96,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "escapedhash",
+        "temp_directory_units": 94,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "multi",
+        "temp_directory_units": 103,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "deep",
+        "temp_directory_units": 368,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "long",
+        "temp_directory_units": 265,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "bracket",
+        "temp_directory_units": 98,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "emote",
+        "temp_directory_units": 90,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir135",
+        "temp_directory_units": 134,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir170",
+        "temp_directory_units": 169,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir185",
+        "temp_directory_units": 184,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir195",
+        "temp_directory_units": 194,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir210",
+        "temp_directory_units": 209,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir225",
+        "temp_directory_units": 224,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir240",
+        "temp_directory_units": 239,
+        "passed": 8,
+        "exit_code": 0
+      },
+      {
+        "case": "dir245",
+        "temp_directory_units": 244,
+        "passed": 8,
+        "exit_code": 0
+      }
+    ],
+    "test_threads": 3,
+    "remaining_test_media_files": 0,
+    "coverage": [
+      "MP4 poster and playback from normal and canonical paths",
+      "MP3 and M4A downmix and restart",
+      "WAV seek and playback",
+      "Image, SRT and video scene transfer, template and package collision safety",
+      "Configured long scratch folder and decoder file release"
+    ]
+  },
+  "deep_recording": {
+    "directory_units": 318,
+    "parts": 1,
+    "preview_muted": true,
+    "recording_preserved": true,
+    "remux_and_recovery_match": true,
+    "replay_blocks": 86,
+    "replay_peak": 4907,
+    "silent_frames": 75,
+    "silent_peak": 0
+  },
+  "live_replay": [
+    {
+      "fps": 25,
+      "same_connections": true,
+      "public": [
+        {
+          "frames": 210,
+          "peak": 0,
+          "samples": 403456
+        },
+        {
+          "frames": 210,
+          "peak": 0,
+          "samples": 403456
+        }
+      ],
+      "original": {
+        "frames": 210,
+        "peak": 4167,
+        "samples": 403456
+      },
+      "silent_highlight": {
+        "frames": 92,
+        "peak": 0,
+        "samples": 176128
+      }
+    },
+    {
+      "fps": 30,
+      "same_connections": true,
+      "public": [
+        {
+          "frames": 256,
+          "peak": 0,
+          "samples": 409600
+        },
+        {
+          "frames": 256,
+          "peak": 0,
+          "samples": 409600
+        }
+      ],
+      "original": {
+        "frames": 256,
+        "peak": 4173,
+        "samples": 409600
+      },
+      "silent_highlight": {
+        "frames": 112,
+        "peak": 0,
+        "samples": 178176
+      }
+    }
+  ],
+  "method": [
+    "Run the workspace media integration binary with TMP and TEMP set to each fresh directory. Directory lengths count UTF-16 code units. Include spaces, non-ASCII names, percent sequences, a number sign, brackets and a supplementary Unicode character. Three native tests also ran in each baseline directory. The four Windows deep-folder cases and the later isolated scratch test use paths of at least 300 units.",
+    "The initial long directory experiment found publication and playback failures. After repairing them, unusually long temporary directories could still fall back to an unavailable profile. Honor the explicit Windows directory during scene staging and check it from a separate child process. Waiting for the test decoder to release its file pin eliminated leftover media copies in the final matrix.",
+    "The packaged worker test runs the desktop preflight, FLV recording, instant replay, native muted preview, MP4 remux, recovery and silent clip export in the same deep folder. Repeat the independent live replay check at both rates with two local receivers. No real devices, network shares or platform accounts were used."
+  ],
+  "open": [
+    "The Windows media preparation failure at line 64 in hosted run 257 had no format or category. It has not been linked to the reproducible long-path bug. Native verification for this revision is still required.",
+    "The earlier Apple Silicon packaged microphone protection check failed and requires separate investigation. Network volumes, external player support, real equipment and signed release acceptance are open."
+  ],
+  "native_workflow_at_check": {
+    "id": 53017805230,
+    "run_number": 259,
+    "head_sha": "fd0bda25b80e385befe88a3ece43f057637057a0",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53017805230"
+  }
+}
