@@ -8,12 +8,34 @@ const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"
 const source = "apps/media-worker/tests/interop/storage_volume.rs";
 const launcher = "tools/test-support/native-check.mjs";
 
+test("both native routing jobs actually launch the same two Cargo tests", () => {
+    const workflow = readFileSync(".github/workflows/native.yml", "utf8");
+    const commands = workflow.split(/\r?\n/).map(line => line.trim())
+        .filter(line => /^node .*native-check\.mjs (?:windows-)?routes /.test(line));
+    assert.equal(commands.length, 2);
+    for (const [job, target] of [["windows-routes", []], ["routes", ["--target", '"$host"']]]) {
+        const command = commands.find(line => line.startsWith(`node ${launcher} ${job} `));
+        assert.ok(command, job);
+        const args = command.split(/\s+/).slice(3);
+        assert.deepEqual(args.slice(0, 2 + target.length), ["cargo", "test", ...target]);
+        const separator = args.indexOf("--");
+        assert.deepEqual(args.slice(2 + target.length, separator),
+            ["--locked", "-p", "orange-media-worker", "--test", "interop"]);
+        assert.deepEqual(args.slice(separator + 1).sort(), [
+            "--ignored", "--exact", "--nocapture", "--test-threads=1",
+            "preflight::audio_review_matches_decoded_stream_and_recording",
+            "preflight::estimates_network_and_storage_before_publishing",
+        ].sort());
+    }
+});
+
 function routes(mac, change = () => {}) {
     const d = new NativeDiagnostics(mac ? "routes" : "windows-routes", "x86_64");
     const bus = media => ({media, microphone:false, system:false, presenter:false, tone:false});
     const audio = {version, os:mac ? "macos" : "windows", arch:"x86_64",
         audio:{stream:bus([1]), monitor:bus([1]), recording:bus([])},
-        preflight_connections:0, hidden_video_warning:true, landscape_live:true, portrait_hidden:true,
+        preflight_connections:0, hidden_video_warning:true, clean_overlay_warning:true, landscape_live:true, portrait_hidden:true,
+        monitor:{rate:48000, blocks:75, samples:144000, audible_blocks:9, peak:4096},
         local_frames:103, remote_frames:102, flash_changes:8, streamed_peak:4160, recorded_peak:0,
         portrait_reused:mac ? 90 : 0,
         portrait_opening:mac ? {ready:true, renders:1, frames:25, elapsed_us:204010} : null};
@@ -32,6 +54,9 @@ test("route checks require both decoded views, separate mixes and the full offli
         assert.match(d.notices()[0], /103 pictures.*102 portrait pictures, audio peak 4160/);
         if (mac) assert.match(d.notices()[0], /prepared portrait in 204010 us, reused 90 pictures/);
         for (const change of [
+            a => delete a.monitor, a => a.monitor.rate=44100, a => a.monitor.blocks=74,
+            a => a.monitor.samples=144001, a => a.monitor.audible_blocks=1, a => a.monitor.audible_blocks=76,
+            a => a.monitor.peak=500, a => a.monitor.peak=32769, a => a.clean_overlay_warning=false,
             a => a.recorded_peak=1, a => a.streamed_peak=500, a => a.flash_changes=3,
             a => a.landscape_live=false, a => a.portrait_hidden=false,
             a => a.audio.recording.media.push(1), a => a.audio.stream.microphone=true,
@@ -46,6 +71,18 @@ test("route checks require both decoded views, separate mixes and the full offli
     assert.match(routes(true,a=>a.portrait_opening.ready=false).annotations(0)[0],/invalid route/);
     assert.match(routes(true,a=>a.portrait_reused=0).annotations(0)[0],/invalid route/);
     assert.match(new NativeDiagnostics("routes").annotations(0)[0],/missing/);
+});
+
+test("monitor errors show only bounded measurements for the active stage", () => {
+    const d = new NativeDiagnostics("routes");
+    d.line("Orange check > route monitor");
+    d.line("Route monitor 75 1 512");
+    d.line("Route monitor 75 80 38000");
+    d.line("Route monitor 75 8 1234 private");
+    d.line("thread 'private' panicked at apps/media-worker/tests/interop/preflight.rs:358:1:");
+    const [issue] = d.annotations(101);
+    assert.match(issue, /route monitor.*monitor 1\/75 audible blocks, peak 512/);
+    assert.doesNotMatch(issue, /38000|1234|private/);
 });
 
 test("route failures retain only numeric evidence for the right decoder and source", () => {

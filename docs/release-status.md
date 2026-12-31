@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.190 开发预览
 
+The [audio review](sound-desk.md#开播前核对声音去向) flags presenter speech on layouts without a visible host and video audio that remains in a [clean recording](clean-recording.md). The native workflow checks the actual monitor feed alongside local and receiver recordings.
+
 [Window recovery and short interruptions](native-capture.md#restore-the-selected-mac-window) now clear delayed images across readers. Mac window recovery still requires a live session with screen access.
 
 The independent studio now offers [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac). Native device and hot-plug checks remain open. Windows 0.2.189 remains the latest packaged beta.

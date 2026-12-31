@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+Check the [opening audio plan](sound-desk.md#开播前核对声音去向) against actual monitor samples and both decoded recordings. Verify that hidden video and presenter warnings follow the output canvas, recording exclusions and independent sends.
+
 Check [window recovery](native-capture.md#restore-the-selected-mac-window) with the selected window continuously listed and again with it removed. Confirm that retired callbacks cannot restore a hidden surface and a replacement between pulls clears both the preview and programme delay history.
 
 For [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac), verify a non-default playback clock, same-name outputs, the default changing during a session and the selected device disconnecting. Check for feedback and continuity in a separate recording.

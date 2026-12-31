@@ -122,16 +122,35 @@ pub(super) fn review(cfg: &Config, report: &mut Report, has_audio: impl Fn(u32) 
                 if !enabled {
                     continue;
                 }
+                let clean = !stream && cfg.clean_canvas() == Some(canvas);
+                let visible = |layer: &orange_program::scene::Layer| {
+                    let layout = layer.layout(canvas);
+                    layout.visible && layout.opacity > 0 && !(clean && layer.overlay)
+                };
+                // Speech follows the presenter bus across both layouts. The
+                // renderer can be active solely for the other canvas.
+                if host
+                    && out.presenter
+                    && !scene.layers.iter().any(|layer| {
+                        matches!(layer.input, orange_program::scene::Input::Avatar { .. })
+                            && visible(layer)
+                    })
+                {
+                    report.add("隐藏角色仍有声音",Warning,format!(
+                        "{}{}未显示虚拟角色，角色发言仍会送出。请核对调音台中的主持音量和发送开关",
+                        canvas.label(),label));
+                }
                 let mut hidden = Vec::new();
                 for &(id, clip) in &tracks {
                     if !out.media.contains(&id) || !clip.file.format.video() {
                         continue;
                     }
-                    if let Some(layer) = scene.layers.iter().find(|l| l.id == id) {
-                        let layout = layer.layout(canvas);
-                        if !layout.visible || layout.opacity == 0 {
-                            hidden.push(format!("#{id}"));
-                        }
+                    if scene
+                        .layers
+                        .iter()
+                        .any(|layer| layer.id == id && !visible(layer))
+                    {
+                        hidden.push(format!("#{id}"));
                     }
                 }
                 if !hidden.is_empty() {
@@ -292,6 +311,81 @@ mod tests {
         assert_eq!(routes.recording.unwrap().media, [a, b]);
         assert_eq!(routes.stream.unwrap().media, [a, b]);
     }
+    #[test]
+    fn clean_recording_excludes_overlay_video_but_warns_only_for_routed_audio() {
+        let mut cfg = config();
+        cfg.mix = None;
+        cfg.test_pattern = None;
+        let mut scene = Scene::new(1, "private-test".into());
+        let clip = Clip::new(MediaFile {
+            digest: "a".repeat(64),
+            format: Format::Mp4,
+        });
+        let id = scene.add(Input::Media { clip }).unwrap();
+        scene.layers[0].overlay = true;
+        cfg.scene = Some(scene);
+        let warnings = |cfg: &Config| {
+            inspect(cfg)
+                .checks
+                .into_iter()
+                .filter(|c| c.label == "隐藏画面仍有音轨")
+                .map(|c| c.detail)
+                .collect::<Vec<_>>()
+        };
+        assert!(warnings(&cfg).is_empty());
+        cfg.recording.as_mut().unwrap().clean = true;
+        let details = warnings(&cfg);
+        assert_eq!(details.len(), 1);
+        assert!(
+            details[0].contains("横屏")
+                && details[0].contains("录像")
+                && details[0].contains(&format!("#{id}"))
+        );
+        let Input::Media { clip } = &mut cfg.scene.as_mut().unwrap().layers[0].input else {
+            unreachable!()
+        };
+        clip.sends.recording = false;
+        assert!(warnings(&cfg).is_empty());
+    }
+
+    #[test]
+    fn presenter_warning_follows_the_actual_canvas_and_mix() {
+        let mut cfg = config();
+        cfg.test_pattern = None;
+        cfg.scene_host = Some(
+            serde_json::from_value(json!({"asset":{"source":"builtin","id":"orange-duck"}}))
+                .unwrap(),
+        );
+        let mut scene = Scene::new(1, "private-show".into());
+        scene
+            .add(Input::Avatar {
+                digest: "a".repeat(64),
+            })
+            .unwrap();
+        scene.layers[0].portrait.opacity = 0;
+        cfg.scene = Some(scene);
+        let warnings = |cfg: &Config| {
+            inspect(cfg)
+                .checks
+                .into_iter()
+                .filter(|c| c.label == "隐藏角色仍有声音")
+                .map(|c| c.detail)
+                .collect::<Vec<_>>()
+        };
+        let detail = warnings(&cfg);
+        assert_eq!(detail.len(), 1);
+        assert!(detail[0].contains("竖屏") && detail[0].contains("推流"));
+        cfg.mix.as_mut().unwrap().levels.routes.stream.presenter = false;
+        assert!(warnings(&cfg).is_empty());
+        cfg.scene.as_mut().unwrap().layers[0].overlay = true;
+        cfg.recording.as_mut().unwrap().clean = true;
+        let detail = warnings(&cfg);
+        assert_eq!(detail.len(), 1);
+        assert!(detail[0].contains("录像"));
+        cfg.scene_host.as_mut().unwrap().visual_only = true;
+        assert!(warnings(&cfg).is_empty());
+    }
+
     #[test]
     fn standalone_avatar_uses_programme_gain_and_scene_avatar_uses_presenter_gain() {
         let mut cfg = config();

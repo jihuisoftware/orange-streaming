@@ -371,7 +371,7 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           export ORANGE_TEST_PROGRAM_WORKER="$1"
-          node tools/test-support/native-check.mjs routes cargo --target "$host" --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
+          node tools/test-support/native-check.mjs routes cargo test --target "$host" --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
       - name: Reject viewer checks during a connected media stall
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

@@ -57,6 +57,8 @@ For a short contribution, [release the microphone for up to 5, 15, 30 or 60 seco
 - 媒体文件按原生解码器识别到的音轨、图层音量和单独发送开关统计。同一素材在同一列只混入一次。**隐藏视频或把不透明度设为零不会关闭音轨。** 若需要画面和声音一起消失，请另行关闭该层声音或取消对应列的发送。仅有画面的 MP4 不计入可用声源。
 - 原有角色直播使用节目推子控制角色语音。场景中的虚拟主持使用独立的主持推子。只有启用了主持且开场画面中有相应角色时，才会显示这条声音路径。
 
+- 净版录像会排除标记为「净版录像隐藏」的画面。若该层的声音仍送入录像，检查结果会列出对应的视频图层编号。隐藏角色时也要看「隐藏角色仍有声音」提示。即使只在横屏显示角色，竖屏推流也可能听到角色发言。两个画幅共用推流混音，取消主持的推流发送会同时影响两边。
+
 检查依据为主场景启动设置。它不打开话筒验证信号，不开始推流，也不保证文件有非静音内容或角色一定会说话。备用期间可能强制静音。切场、更换设备或修改混音后，请观察节目电平并核对实际接收端。外部 RTMP 直转的声音由上游控制。
 
 ### 核对推流和录像的实际内容
@@ -64,11 +66,11 @@ For a short contribution, [release the microphone for up to 5, 15, 30 or 60 seco
 以下测试使用随仓库提供的合成音视频和两个本机媒体进程。先在预检阶段检查没有建立发布连接，再对比两侧实际生成的 MP4。Windows 从项目根目录运行下列命令。Mac 原生工作流使用应用包内的媒体进程运行同一用例。
 
 ```powershell
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
-cargo test --locked -p orange-media-worker --test interop preflight::audio_review_matches_decoded_stream_and_recording -- --ignored --exact --nocapture
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.190/orange-media-worker.exe).Path
+node tools/test-support/native-check.mjs windows-routes cargo test --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
 ```
 
-预期竖屏视频层被隐藏，推流仍有音频，横屏录像因关闭该素材的录制发送而保持静音。核对 `Audio routes` 记录中的各列、提示、预检连接数及两份解码音频的峰值。
+请使用同一版本的便携目录，若目录不同，请相应调整路径。测试先检查净版排除画面后的声音提示，再核对正式试录的竖屏画面、推流声音和横屏静音录像。同时直接读取监听列 75 个连续音频块，共 144,000 个采样点，不打开播放设备。核对 `Audio routes` 记录中的各列、提示、预检连接数及两份解码音频的峰值。
 
 ### 独立工作台节目监听
 

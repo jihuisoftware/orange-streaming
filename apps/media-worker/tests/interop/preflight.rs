@@ -334,6 +334,36 @@ fn estimates_network_and_storage_before_publishing() {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+// Read the actual dedicated monitor feed. No playback device is opened.
+fn review_monitor(addr: &str) -> Value {
+    use orange_program::monitor_feed::{Block, RATE, SAMPLES, VERSION};
+    let (header, mut reader) = super::listening::subscribe(addr, CONTROL_KEY, ID);
+    assert_eq!(header["monitor"], VERSION);
+    assert_eq!(header["session_id"], ID);
+    assert_eq!(header["canvas"], "landscape");
+    assert_eq!(header["rate"], RATE);
+    assert_eq!(header["block_samples"], SAMPLES);
+    assert!(header["tap"].is_null());
+    let mut first = None;
+    let mut peak = 0;
+    let mut heard = 0;
+    let blocks = 75u64;
+    for i in 0..blocks {
+        let block = Block::read(&mut reader).unwrap();
+        let start = *first.get_or_insert(block.sample);
+        assert_eq!(block.sample, start + i * SAMPLES as u64);
+        let level = block.pcm.iter().map(|v| v.unsigned_abs()).max().unwrap();
+        if level > 500 {
+            heard += 1;
+        }
+        peak = peak.max(level);
+    }
+    eprintln!("Route monitor {blocks} {heard} {peak}");
+    assert!(heard >= 2);
+    json!({"rate":RATE,"blocks":blocks,"samples":blocks*SAMPLES as u64,
+        "audible_blocks":heard,"peak":peak})
+}
+
 #[test]
 #[ignore = "packaged native workers, local RTMP, bundled synthetic media, no devices"]
 fn audio_review_matches_decoded_stream_and_recording() {
@@ -382,6 +412,39 @@ fn audio_review_matches_decoded_stream_and_recording() {
         );
     }
     assert!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
+    // Inspect the same file as a clean-only overlay. The source remains
+    // audible on the recording bus unless the operator clears its send.
+    let mut clean = cfg.clone();
+    let Input::Media { clip } = &mut scene.layers[0].input else {
+        unreachable!()
+    };
+    clip.sends.recording = true;
+    scene.layers[0].overlay = true;
+    clean["scene"] = json!(scene);
+    clean["destinations"] = json!([]);
+    clean["recording"]["clean"] = json!(true);
+    let rehearsal = probe(dir, &clean);
+    assert!(rehearsal.ready(), "{rehearsal:?}");
+    assert_eq!(
+        rehearsal
+            .audio
+            .as_ref()
+            .unwrap()
+            .recording
+            .as_ref()
+            .unwrap()
+            .media,
+        [id]
+    );
+    assert!(
+        rehearsal
+            .checks
+            .iter()
+            .any(|check| check.status == Status::Warning
+                && check.label == "隐藏画面仍有音轨"
+                && check.detail.contains("录像"))
+    );
+    assert!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
     drop(listener);
     eprintln!("Orange check > route receiver");
     let (mut sink, listen) = start_executable(
@@ -397,6 +460,8 @@ fn audio_review_matches_decoded_stream_and_recording() {
     let (mut source, control) = start_executable(&exe(), dir, json!([]), cfg);
     let initial = await_status(&control, |s| s["programme"]["video_encoders"] == 2);
     observation::report(&initial);
+    eprintln!("Orange check > route monitor");
+    let monitor = review_monitor(&control);
     await_status(&listen, |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 4100
     });
@@ -495,6 +560,7 @@ fn audio_review_matches_decoded_stream_and_recording() {
         "Audio routes {}",
         json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
         "os":std::env::consts::OS,"audio":plan,"hidden_video_warning":true,
+        "clean_overlay_warning":true,"monitor":monitor,
         "local_frames":local_frames,"remote_frames":remote_frames,"flash_changes":flashes,
         "portrait_opening":opening,"portrait_reused":reused,"landscape_live":true,"portrait_hidden":true,
         "preflight_connections":0,"recorded_peak":recorded,"streamed_peak":streamed})

@@ -3,12 +3,16 @@
 const positive = (v, max) => Number.isSafeInteger(v) && v > 0 && v <= max;
 function route(r, host, arch) {
     if (r.os !== host || r.arch !== arch || r.preflight_connections !== 0 ||
-        r.hidden_video_warning !== true || r.recorded_peak !== 0 ||
+        r.hidden_video_warning !== true || r.clean_overlay_warning !== true || r.recorded_peak !== 0 ||
         !positive(r.streamed_peak, 32768) || r.streamed_peak <= 500 ||
         r.landscape_live !== true || r.portrait_hidden !== true ||
         !positive(r.local_frames, 2000) || r.local_frames <= 80 ||
         !positive(r.remote_frames, 2000) || r.remote_frames <= 80 ||
         !positive(r.flash_changes, r.local_frames) || r.flash_changes < 4) return false;
+    const monitor = r.monitor;
+    if (monitor?.rate !== 48000 || monitor.blocks !== 75 || monitor.samples !== 144000 ||
+        !positive(monitor.peak, 32768) || monitor.peak <= 500 ||
+        !positive(monitor.audible_blocks, monitor.blocks) || monitor.audible_blocks < 2) return false;
     const plan = r.audio;
     for (const bus of ["stream", "monitor", "recording"]) {
         const mix = plan?.[bus];
@@ -31,11 +35,15 @@ export class RouteReports {
     #encoder = "";
 
     line(line, version, host, arch) {
-        const mark = line.match(/(?:^| \.\.\. )Orange check > (route (?:rehearsal|receiver|source|shutdown|local decode|remote decode)|capacity review)$/);
+        const mark = line.match(/(?:^| \.\.\. )Orange check > (route (?:rehearsal|receiver|source|monitor|shutdown|local decode|remote decode)|capacity review)$/);
         if (mark) {
             this.#stage = mark[1];
             this.#metrics = "";
             if (this.#stage === "capacity review" || this.#stage === "route rehearsal") this.#encoder = "";
+        }
+        const pcm = line.match(/(?:^| \.\.\. )Route monitor (\d{1,3}) (\d{1,3}) (\d{1,5})$/);
+        if (this.#stage === "route monitor" && pcm && +pcm[2] <= +pcm[1] && +pcm[3] <= 32768) {
+            this.#metrics = `monitor ${pcm[2]}/${pcm[1]} audible blocks, peak ${pcm[3]}`;
         }
         const record = line.match(/(?:^| \.\.\. )Route recording ([01]) (\d{1,4}) (\d{1,4})$/);
         const decode = line.match(/(?:^| \.\.\. )Route decode ([01]) (\d{1,4}) (\d{1,4}) (\d{1,5}) (\d{1,4})$/);
@@ -79,7 +87,7 @@ export class RouteReports {
 
     summary() {
         const r = this.#route;
-        const base = `Silent recording ${r.local_frames} pictures, ${r.flash_changes} flash changes, hidden video on ${r.remote_frames} portrait pictures, audio peak ${r.streamed_peak}`;
+        const base = `Silent recording ${r.local_frames} pictures, ${r.flash_changes} flash changes, hidden video on ${r.remote_frames} portrait pictures, audio peak ${r.streamed_peak}, monitor peak ${r.monitor.peak}`;
         return r.portrait_opening
             ? base + `, prepared portrait in ${r.portrait_opening.elapsed_us} us, reused ${r.portrait_reused} pictures` : base;
     }

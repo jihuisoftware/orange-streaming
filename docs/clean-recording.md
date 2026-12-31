@@ -29,6 +29,8 @@ Use a clean recording when viewers need graphics that would get in the way of ed
 
 **Check the recording audio separately.** Hiding a character can leave its voice in the file. A hidden [spoken card](card-narration.md) can also remain audible. Hiding a video can leave its soundtrack. [Instant replay](instant-replay.md) uses the picture and audio of the recording. Ordinary recordings continue to include live graphics and every visible layer.
 
+In the 0.2.190 preview, check **开场声音去向** before recording. **隐藏画面仍有音轨** lists video layers by number. **隐藏角色仍有声音** identifies an output where a presenter can speak without appearing. Disable the corresponding recording send if the clean file should omit the sound. Review both layouts again after a scene change.
+
 A [delayed replay](replay-postroll.md) also includes the recording-only audio and clean video arriving after the request. Check the entire clip before sharing.
 
 ## Routing and compatibility
