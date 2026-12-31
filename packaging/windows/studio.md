@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.187 内测操作指南
+# Orange Streaming · Windows 0.2.188 内测操作指南
 
 从开始菜单打开「Orange Streaming 独立工作台」可直接进入场景制作和录制与推流面板。打开「Orange Streaming」可管理直播间，打开「Orange Streaming 资料管理」可备份和还原。启动工作台不会自动推流。
 
@@ -170,6 +170,8 @@ Get-Content -Raw -Encoding UTF8 -LiteralPath $report | ConvertFrom-Json | Select
 ## 从独立窗口录制与推流
 
 ### Check a server without publishing
+
+A server name may resolve to several addresses. If the first TCP connection stalls, the desk can try a second address after 250 ms. Only one socket proceeds to TLS and RTMP. The live view shows IPv4 or IPv6, lookup and TCP times and, when needed, which attempt connected. See **逐次连接核对观看结果** after the show. A new handshake after a disconnect still needs a fresh player check.
 
 Enter a server and application path. You may leave the stream key blank for this check. Use **测试目标 1 连接…**, review the host, port and TLS trust, then choose **确认仅测试握手** within 30 seconds. The server can log this connection. The check closes after the RTMP handshake without sending an application path, stream key or media. Choose **取消测试** to stop.
 

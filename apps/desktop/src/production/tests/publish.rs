@@ -524,6 +524,12 @@ fn signed_link_and_private_ca_work_end_to_end() {
     assert_eq!(target.canvas, "portrait");
     assert!(target.retries > 0);
     assert_eq!(target.connections.total, 1);
+    let network = target.connections.recent[0].network.unwrap();
+    assert!(!network.ipv6 && network.valid());
+    assert_eq!(
+        live["destinations"][0]["quality"]["network"],
+        json!(network)
+    );
     assert_eq!(gate.media[1].load(Ordering::SeqCst), 0);
     let mut diagnostic = Vec::new();
     orange_sessions::export(&background::root(), 1, session, &mut diagnostic).unwrap();
@@ -549,7 +555,7 @@ fn signed_link_and_private_ca_work_end_to_end() {
         "connections_before_confirm":0,"connections":1,"retries":target.retries,"frames":info.frames,
         "untrusted_application_sessions":gate.media[1].load(Ordering::SeqCst),
         "audio":info.audio_packets,"pairs":sync.pairs.len(),"abs_p95_ms":sync.abs_p95_ms,
-        "canvas":target.canvas,"signed_name_verified":true,"scoped_ca_verified":true,"redacted":true});
+        "canvas":target.canvas,"network":network,"signed_name_verified":true,"scoped_ca_verified":true,"redacted":true});
     fs::write(
         dir.join("result.json"),
         serde_json::to_vec_pretty(&result).unwrap(),
@@ -758,7 +764,9 @@ fn route_test_verifies_private_ca_before_any_publish_command() {
         let after = panel.config(&editor, &id).unwrap();
         assert!(frozen["destinations"] == after["destinations"]);
         let result = panel.connection_checks.last(1).unwrap();
-        observations.push(json!({"tcp_ms":result.connect_ms,"tls_ms":result.tls_ms,"rtmp_ms":result.rtmp_ms,"total_ms":result.total_ms,"succeeded":result.failed.is_none()}));
+        let path = result.network.unwrap();
+        assert!(path.valid() && !path.ipv6 && labels.contains("IPv4"));
+        observations.push(json!({"network":path,"tcp_ms":result.connect_ms,"tls_ms":result.tls_ms,"rtmp_ms":result.rtmp_ms,"total_ms":result.total_ms,"succeeded":result.failed.is_none()}));
     }
     panel.destinations[0].server = "rtmps://localhost:1/live".into();
     let changed = connection_labels(&ctx, &mut panel, &mut editor);

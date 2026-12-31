@@ -40,7 +40,7 @@ The lock checks the image delivered by the capture pipeline before delay, crop, 
 ```powershell
 cargo test --workspace --locked -- capture_size exported_capture_is_layout_only transfer_has_no_source_names
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.187/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.188/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --test interop -- capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames --ignored --nocapture --test-threads=1
 if ($LASTEXITCODE) { throw 'Capture size test failed' }

@@ -490,6 +490,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 ### 3. 推流、录制与现场控制
 
+**0.2.188** · [Connection recovery](dual-stack.md) now tries another server address while a preferred route is still waiting. Record the selected family and address attempt number per actual sending connection. Tests continue to require an independently decodable output after recovery and uninterrupted healthy destinations.
+
 The development build adds an [explicit RTMP and RTMPS connection check](route-check.md). The desktop can distinguish network, TLS and RTMP failures without a stream key. Normal preflight stays offline. Confirmed publication and viewer verification remain separate.
 
 - 开播前检查设备、素材、推流参数、编码器与磁盘空间。选择输出画幅、帧率、码率和可用编码器。保留同规格编码复用、每路启停与独立重连。

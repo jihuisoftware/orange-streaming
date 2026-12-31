@@ -221,6 +221,9 @@ fn display(ui: &mut egui::Ui, report: &Report) {
     } else {
         ui.label("握手成功 · 未验证推流码、开播权限或观看端");
     }
+    if let Some(network) = report.network {
+        ui.weak(network.summary());
+    }
     let mut parts = Vec::new();
     for (label, ms) in [
         ("连接", report.connect_ms),

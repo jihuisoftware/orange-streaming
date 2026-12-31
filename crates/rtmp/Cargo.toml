@@ -6,10 +6,11 @@ publish.workspace = true
 
 [dependencies]
 orange-credentials = { path = "../credentials" }
+orange-program = { path = "../program" }
 rml_rtmp = "0.8"
 tokio = { version = "1", features = ["net", "io-util", "time"] }
 tokio-native-tls = "0.3"
 url = "2"
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }

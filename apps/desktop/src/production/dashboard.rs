@@ -164,6 +164,10 @@ pub(crate) fn link(
     let Some(link) = link else {
         return;
     };
+    if let Some(path) = link.network.filter(|p| p.valid()) {
+        ui.weak(path.summary())
+            .on_hover_text("仅一次连接进入握手。地址切换不代表多次开播。");
+    }
     let info = format!(
         "建立连接 {} ms · 等待关键帧 {} ms",
         link.connect_ms, link.keyframe_wait_ms

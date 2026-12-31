@@ -8,6 +8,8 @@ The development build can [save a full-size PNG](recording-stills.md) from the f
 
 ## Start without external files
 
+For a server with several addresses, the studio check and the live sender share [TCP fallback](dual-stack.md). Local recording and the other destinations keep their own clocks and queues during a reconnect.
+
 To check only a destination before attaching a camera or starting a recording, [review the server handshake](route-check.md). The test does not start a programme or enable an output.
 
 [Create a new example room](starter-rooms.md) for a Pet Street tour, a product demonstration or a two-layout transition rehearsal. Inspect the wide and tall compositions before creating a copy. Starting output and confirming any playlist remain separate actions.

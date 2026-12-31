@@ -2,6 +2,8 @@
 
 ## 目的地配置
 
+In 0.2.188 the connection test and actual publisher may open two TCP sockets to addresses of the selected server while establishing a connection. Only one can negotiate TLS or RTMP. The live desk and per-connection history report the selected address family and timing without storing the resolved addresses.
+
 Use **测试目标 1 连接…** and check the server and trust settings before choosing **确认仅测试握手**. This optional check contacts only the selected server. It sends no application name, stream key or media. A successful handshake cannot confirm account access, available bandwidth or viewer playback.
 
 在「独立场景制作 → 录制与推流」或本机房间「直播中控」中，为每个目标选择平台。平台分别给出服务器和推流码时请分栏填写。若只给出一个完整推流地址，展开该目标的「从完整推流地址填写目标」，粘贴到遮罩输入框，点「拆分并替换地址和推流码」。最后一段路径连同查询串作为流名，问号之后的斜线、加号和转义序列按原样保留。拆分失败时保留原配置。请修正输入或点「取消填写」，否则不能向原目标推流。本机房间的目标配置使用当前 Windows 用户的 DPAPI 加密。历史场次会保留当时选择的平台名称。团队执行端线路配置也可以在每个 destination 中填写 `platform`，已有配置沿用自定义目标。

@@ -1,4 +1,6 @@
-# Orange Streaming · 0.2.187 交付状态
+# Orange Streaming · 0.2.188 交付状态
+
+[Windows 0.2.188](windows-beta.md) includes [dual-stack publishing and connection history](dual-stack.md), [server checks without a key](route-check.md) and [PNG export from recordings](recording-stills.md). The unsigned packages retain team schema 26. Connection details are local, optional and readable without a profile conversion.
 
 2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 

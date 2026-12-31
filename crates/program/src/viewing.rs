@@ -86,8 +86,41 @@ pub enum PeerMode {
     Ping,
     Ack,
 }
+/// Per-connection TCP measurements. The resolver's host and addresses must
+/// never enter a status snapshot, saved session or exported diagnostic.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkPath {
+    pub ipv6: bool,
+    pub attempts: u32,
+    pub selected: u32,
+    pub lookup_ms: u64,
+    pub tcp_ms: u64,
+}
+impl NetworkPath {
+    pub fn valid(self) -> bool {
+        self.selected != 0 && self.selected <= self.attempts
+    }
+    pub fn summary(self) -> String {
+        let family = if self.ipv6 { "IPv6" } else { "IPv4" };
+        let mut text = format!(
+            "{family} · 解析 {} ms · TCP {} ms",
+            self.lookup_ms, self.tcp_ms
+        );
+        if self.attempts > 1 {
+            text.push_str(&format!(
+                " · 共尝试 {} 个地址，第 {} 个接通",
+                self.attempts, self.selected
+            ));
+        }
+        text
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Link {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<NetworkPath>,
     pub connect_ms: u64,
     pub keyframe_wait_ms: u64,
     pub peer_mode: PeerMode,

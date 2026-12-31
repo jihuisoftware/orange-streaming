@@ -230,6 +230,13 @@ fn scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe() {
         std::thread::sleep(Duration::from_millis(100));
     }
     let recovery = timer.elapsed();
+    let recovered_network = endpoint("changing")["quality"]["network"].clone();
+    assert_eq!(recovered_network["ipv6"], false);
+    assert!(
+        recovered_network["attempts"]
+            .as_u64()
+            .is_some_and(|n| n > 0)
+    );
     assert_ne!(
         endpoint("changing")["connection"],
         checked["check"]["connection"]
@@ -342,7 +349,7 @@ fn scoped_tls_rejects_untrusted_peers_and_recovers_on_a_keyframe() {
                 > 3000
         );
     }
-    let result = json!({"scope":"loopback RTMPS to TLS terminators and independent FFmpeg RTMP receivers","root_sha256":anchor_a.fingerprint().unwrap(),
+    let result = json!({"recovered_network":recovered_network,"scope":"loopback RTMPS to TLS terminators and independent FFmpeg RTMP receivers","root_sha256":anchor_a.fingerprint().unwrap(),
         "hostname_mismatch_attempts":changing.attempts[1].load(Ordering::SeqCst),"wrong_chain_attempts":changing.attempts[2].load(Ordering::SeqCst),
         "system_only_attempts":system.attempts[0].load(Ordering::SeqCst),"unexpected_application_sessions":0,"recovery_seconds":recovery.as_secs_f64(),"tracks":tracks});
     let events = std::fs::read_to_string(dir.join("events.ndjson")).unwrap();

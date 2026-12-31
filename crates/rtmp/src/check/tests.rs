@@ -51,6 +51,11 @@ async fn handshake_stops_before_any_application_message() {
     });
     let report = client.check().await;
     assert_eq!(report.failed, None);
+    let path = report.network.unwrap();
+    assert!(!path.ipv6);
+    assert_eq!((path.selected, path.attempts), (1, 1));
+    assert!(path.lookup_ms + path.tcp_ms <= report.connect_ms.unwrap());
+    assert!(!format!("{report:?}").contains("127.0.0.1"));
     assert!(report.connect_ms.is_some() && report.rtmp_ms.is_some() && report.tls_ms.is_none());
     timeout(Duration::from_secs(2), check)
         .await
@@ -59,7 +64,7 @@ async fn handshake_stops_before_any_application_message() {
 
     let failed = client.check().await;
     assert_eq!(failed.failed, Some(Step::Connection));
-    assert!(failed.connect_ms.is_none());
+    assert!(failed.connect_ms.is_none() && failed.network.is_none());
 }
 
 #[tokio::test]
@@ -78,6 +83,7 @@ async fn a_tcp_accept_is_not_a_success_and_a_hung_peer_is_bounded() {
     });
     let failure = client.check().await;
     assert_eq!(failure.failed, Some(Step::Rtmp));
+    assert_eq!(failure.network.unwrap().attempts, 1);
     assert!(!failure.timed_out && failure.rtmp_ms.is_none());
     assert!(!format!("{failure:?}").contains("private"));
     let stalled = client.with_budget(Duration::from_millis(450)).await;

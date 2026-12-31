@@ -27,6 +27,17 @@ fn verify_history(room: i64, session: &str, index: usize, old: i64, current: i64
     assert_eq!(record.recordings.len(), 1);
     assert!(record.recordings[0].complete);
     assert_eq!(lane.connections.total, 2);
+    let paths = lane
+        .connections
+        .recent
+        .iter()
+        .map(|link| link.network.unwrap())
+        .collect::<Vec<_>>();
+    assert!(
+        paths
+            .iter()
+            .all(|p| !p.ipv6 && p.attempts == 1 && p.selected == 1)
+    );
     assert_eq!(lane.connections.recent[1].connection, old);
     assert_eq!(lane.connections.recent[0].connection, current);
     assert!(lane.connections.recent[0].controlled.is_none());
@@ -69,7 +80,12 @@ fn verify_history(room: i64, session: &str, index: usize, old: i64, current: i64
             .count(),
         1
     );
-    json!({"from":old,"to":current,"gap_ms":gap.end_ms.unwrap()-gap.start_ms,"retries":gap.retries,
+    assert!(
+        rows.iter()
+            .filter(|r| r["type"] == "output_connection")
+            .all(|r| r["stats"]["network"]["attempts"] == 1)
+    );
+    json!({"from":old,"to":current,"paths":paths,"gap_ms":gap.end_ms.unwrap()-gap.start_ms,"retries":gap.retries,
         "handshake_ms":gap.connect_ms,"keyframe_ms":gap.keyframe_wait_ms})
 }
 fn check_video(dir: &std::path::Path, rate: Rate, portrait: bool) -> Vec<Value> {

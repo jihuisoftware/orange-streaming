@@ -72,6 +72,9 @@ fn connections(ui: &mut egui::Ui, summary: &Summary, has_media: bool) {
                         time(link.last_progress_ms),
                         time(link.closed_ms)
                     ));
+                    if let Some(network) = link.network {
+                        ui.weak(network.summary());
+                    }
                     latest(ui, "平台观看端", link.platform.as_ref());
                     if link.controlled.is_some() {
                         latest(ui, "受控接收端", link.controlled.as_ref());

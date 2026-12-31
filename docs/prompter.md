@@ -59,7 +59,7 @@ The reader keeps its working copy and cursor in this window. Only an explicit fi
 ```powershell
 cargo test --workspace --locked --bin orange-streaming -- prompter:: dock_resize_keeps_preview
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.187/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.188/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --workspace --locked --bin orange-streaming -- --ignored --nocapture --test-threads=1 prompter_tracks_only_live_takes windows_room_prompt_reads_a_local_copy shipped_pet_street_room_times_four_cards_after_confirmed_takes

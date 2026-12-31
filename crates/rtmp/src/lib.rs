@@ -1,5 +1,6 @@
 //! RTMP transport shared by the media worker and the pre-show connection check.
 pub mod check;
+pub mod dial;
 pub use rml_rtmp::handshake::PeerType;
 use rml_rtmp::handshake::{Handshake, HandshakeProcessResult};
 use std::{io, time::Duration};

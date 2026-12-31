@@ -2,7 +2,9 @@
 //! reporter may lag the UI: a viewer check can be committed before the
 //! first send report. Neither side may overwrite the other's fields.
 use super::{Observation, Result};
-use orange_program::viewing::{Check, Receiver};
+use orange_program::viewing::{Check, NetworkPath, Receiver};
+#[cfg(test)]
+mod tests;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -17,11 +19,17 @@ CREATE TABLE IF NOT EXISTS output_connections(
  controlled_seq INTEGER REFERENCES viewer_checks(seq),
  PRIMARY KEY(session,id,connection),
  FOREIGN KEY(session,id) REFERENCES broadcast_targets(session,id)
+);
+CREATE TABLE IF NOT EXISTS output_network_paths(
+ session TEXT NOT NULL,id TEXT NOT NULL,connection INTEGER NOT NULL,stats TEXT NOT NULL,
+ PRIMARY KEY(session,id,connection),
+ FOREIGN KEY(session,id,connection) REFERENCES output_connections(session,id,connection) ON DELETE CASCADE
 );";
 
 pub(super) struct Sample {
     pub(super) number: i64,
     pub(super) closed: bool,
+    network: Option<NetworkPath>,
     runs: Option<Box<super::trial::tracks::Update>>,
 }
 impl Sample {
@@ -37,6 +45,16 @@ impl Sample {
         (number > 0).then(|| Self {
             number,
             closed,
+            network: serde_json::from_value::<NetworkPath>(
+                if closed {
+                    &v["completed_network"]
+                } else {
+                    &v["quality"]["network"]
+                }
+                .clone(),
+            )
+            .ok()
+            .filter(|n| n.valid()),
             runs: super::trial::tracks::Update::read(v, closed),
         })
     }
@@ -70,6 +88,19 @@ impl Sample {
         )?.execute(
             params![session,id,self.number,(!self.closed).then_some(elapsed),self.closed.then_some(elapsed),bytes],
         )?;
+        if let Some(network) = self.network {
+            // A delayed final count can be the only surviving report.
+            tx.prepare_cached(
+                "INSERT INTO output_network_paths VALUES(?1,?2,?3,?4)
+                 ON CONFLICT(session,id,connection) DO NOTHING",
+            )?
+            .execute(params![
+                session,
+                id,
+                self.number,
+                serde_json::to_string(&network)?
+            ])?;
+        }
         if let Some(update) = &self.runs {
             update.save(tx, session, id, self.number, elapsed)?;
         }
@@ -113,6 +144,8 @@ pub struct Transmission {
     pub media_bytes: u64,
     pub platform: Option<Finding>,
     pub controlled: Option<Finding>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub network: Option<NetworkPath>,
 }
 
 #[derive(Default)]
@@ -133,8 +166,9 @@ pub(super) fn each(
     let mut statement=tx.prepare(
         "SELECT c.connection,c.first_report_ms,c.last_progress_ms,c.closed_ms,c.media_bytes,
             p.seq,strftime('%Y-%m-%d %H:%M:%f',p.at/1000.0,'unixepoch'),p.contents,
-            r.seq,strftime('%Y-%m-%d %H:%M:%f',r.at/1000.0,'unixepoch'),r.contents
+            r.seq,strftime('%Y-%m-%d %H:%M:%f',r.at/1000.0,'unixepoch'),r.contents,n.stats
          FROM output_connections c
+         LEFT JOIN output_network_paths n ON n.session=c.session AND n.id=c.id AND n.connection=c.connection
          LEFT JOIN viewer_checks p ON p.seq=c.platform_seq AND p.session=c.session AND p.target=c.id
          LEFT JOIN viewer_checks r ON r.seq=c.controlled_seq AND r.session=c.session AND r.target=c.id
          WHERE c.session=?1 AND c.id=?2 AND c.media_bytes>0 ORDER BY c.connection DESC"
@@ -169,6 +203,10 @@ pub(super) fn each(
             media_bytes: row.get(4)?,
             platform: finding(5, Receiver::PlatformPlayer)?,
             controlled: finding(8, Receiver::ControlledReceiver)?,
+            network: row
+                .get::<_, Option<String>>(11)?
+                .and_then(|v| serde_json::from_str::<NetworkPath>(&v).ok())
+                .filter(|n| n.valid()),
         })?;
     }
     Ok(())

@@ -1,4 +1,4 @@
-# Windows 0.2.187 beta
+# Windows 0.2.188 beta
 
 This unsigned Windows x64 beta includes the latest local studio, room and team previews. Install only on a trusted test system. The team service still uses database schema 26. Local production works without a team database, an AI model or OBS.
 
@@ -12,7 +12,13 @@ This unsigned Windows x64 beta includes the latest local studio, room and team p
 
 Opening the independent studio does not start an output. Use a fresh recording folder outside the application directory.
 
-## What changed since 0.2.186
+## What changed since 0.2.187
+
+- [Check a server before entering a key](route-check.md) in the independent studio or a local Windows room. Confirm a single handshake separately from publishing.
+- [Connect over IPv4 or IPv6](dual-stack.md) with staggered TCP attempts when the server has multiple addresses. Check which family connected and how long it took in the live desk and per-connection history.
+- [Save a full-size PNG](recording-stills.md) from a completed recording. Review the exact frame and optionally use local programme colors for a Windows recording.
+
+## Also available from 0.2.187
 
 - Open the [capture binding list](capture-bindings.md) to find missing devices in a room and reuse a reviewed source across selected layers. [Lock the capture size](native-capture.md#lock-the-reviewed-capture-size) after checking masks and crops.
 - [Hold incoming comments](comment-hold.md) for manual review before selecting questions for a card or spoken answer.
@@ -45,7 +51,7 @@ Keep the desktop and workers from the same build. Back up your profile before ch
 
 ## Try a show without an account
 
-1. Open `target/portable-0.2.187/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
+1. Open `target/portable-0.2.188/orange-streaming.exe` for rooms or use `--scene-studio --output` for the independent studio. Keep the whole directory together. Back up your profile before changing versions and keep recordings outside the program directory.
 2. In **房间管理 → 从示例新建…** choose a room and review both layouts. Start with a recording and no network destinations. [Replace a repeated picture](image-replacement.md) in your draft. Check both layouts and the moving preview before the take.
 3. Schedule a [single scene change](clock-takes.md) or the [start of a playlist](timed-playlist.md). The local programme must already be running. A confirmed change can execute with the desk closed. Use standby to cancel a pending scene change or playlist.
 4. Check [audio](silence-watch.md) and [picture alerts](picture-watch.md) on the appropriate output. Both are opt-in. Inspect [the slowest frame](parallel-encoding.md) and the session history after an [encoder interruption](recording-encoder-recovery.md).
@@ -56,8 +62,8 @@ Keep the desktop and workers from the same build. Back up your profile before ch
 The [Windows MSI tests](../tools/xtask/tests/windows_msi.rs) check the shortcut destinations, names, launch arguments, working directories, payload hashes and embedded guard. Run with a matching build directory. Keep each MSI checksum file next to its installer.
 
 ```powershell
-$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.187-x64.msi).Path
-$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.186-x64.msi).Path
+$env:ORANGE_TEST_MSI_CURRENT = (Resolve-Path target/installer/OrangeStreaming-0.2.188-x64.msi).Path
+$env:ORANGE_TEST_MSI_PREVIOUS = (Resolve-Path target/installer/OrangeStreaming-0.2.187-x64.msi).Path
 cargo test --locked -p xtask --test windows_msi -- --ignored --test-threads=1 verify_packaged_release_without_installing verify_staged_upgrade_without_installing
 ```
 
@@ -76,10 +82,10 @@ The packager holds the packaging lock across a single Cargo build, stages and ch
 
 | Output under the target directory | Use |
 | --- | --- |
-| `portable-0.2.187/` | Run without installing |
-| `installer/OrangeStreaming-0.2.187-x64.msi` | Internal per-user installation tests |
-| `installer/OrangeStreaming-Node-0.2.187-x64.zip` | [Team node deployment](team-upgrades.md) |
-| `installer/OrangeStreaming-0.2.187-x64.beta.json` | Match the two archives to the verified portable manifest |
+| `portable-0.2.188/` | Run without installing |
+| `installer/OrangeStreaming-0.2.188-x64.msi` | Internal per-user installation tests |
+| `installer/OrangeStreaming-Node-0.2.188-x64.zip` | [Team node deployment](team-upgrades.md) |
+| `installer/OrangeStreaming-0.2.188-x64.beta.json` | Match the two archives to the verified portable manifest |
 
 Keep both `.sha256` files beside the archives. The verifier reads the fixed paths for the current source version. It rechecks all portable payload hashes, both archives, both checksum files and the receipt, without executing or extracting the supplied packages. Other releases can coexist. If a build is interrupted, do not distribute a partial set. Use a fresh target directory for a retry. The command refuses to replace a same-version artifact.
 

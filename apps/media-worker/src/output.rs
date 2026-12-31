@@ -5,6 +5,7 @@ use crate::config::Destination;
 use crate::rtmp::{Feed, Headers, Message, Result, Socket, handshake};
 use bytes::Bytes;
 use feedback::{Feedback, LinkError};
+use orange_program::viewing::NetworkPath;
 pub use retry::Switch;
 use rml_rtmp::handshake::PeerType;
 use rml_rtmp::sessions::{
@@ -15,7 +16,6 @@ use rml_rtmp::time::RtmpTimestamp;
 use std::io;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::timeout;
@@ -170,6 +170,7 @@ struct Publisher {
     published: bool,
     writing: bool,
     feedback: Feedback,
+    network: NetworkPath,
 }
 
 impl Publisher {
@@ -177,9 +178,9 @@ impl Publisher {
         let url = dest.url().map_err(io::Error::other)?;
         let host = url.host_str().unwrap().trim_matches(['[', ']']);
         let tls = url.scheme() == "rtmps";
-        let tcp =
-            TcpStream::connect((host, url.port().unwrap_or(if tls { 443 } else { 1935 }))).await?;
-        tcp.set_nodelay(true)?;
+        let (tcp, network) =
+            orange_rtmp::dial::connect(host, url.port().unwrap_or(if tls { 443 } else { 1935 }))
+                .await?;
         let tcp = crate::supervisor::Guarded::wrap(tcp);
         let mut socket: Box<dyn Socket> = if tls {
             let connector = orange_credentials::rtmps::connector(&url, dest.trust_anchor.as_ref())
@@ -202,6 +203,7 @@ impl Publisher {
             session,
             published: false,
             writing: false,
+            network,
             feedback: Default::default(),
         };
         for item in initial {
@@ -328,11 +330,12 @@ struct Attempt<'a> {
     connection: i64,
     bytes: u64,
     runs: orange_program::viewing::MediaRuns,
+    network: NetworkPath,
 }
 impl Drop for Attempt<'_> {
     fn drop(&mut self) {
         crate::monitor::report(
-            serde_json::json!({"destination":self.id,"completed_connection":self.connection,"completed_bytes":self.bytes,"final_runs":self.runs}),
+            serde_json::json!({"destination":self.id,"completed_connection":self.connection,"completed_bytes":self.bytes,"final_runs":self.runs,"completed_network":self.network}),
         );
     }
 }
@@ -406,6 +409,7 @@ async fn forward(
         connection,
         bytes: 0,
         runs: Default::default(),
+        network: publisher.network,
     };
     let mut last_report = Instant::now();
     let mut last_bytes = 0;
@@ -518,6 +522,7 @@ async fn forward(
                             continue;
                         }
                         let mut stats=quality.counters();
+                        stats["network"]=serde_json::json!(publisher.network);
                         stats["connect_ms"]=serde_json::json!(connected.duration_since(started).as_millis());
                         stats["keyframe_wait_ms"]=serde_json::json!(key_wait_ms);
                         publisher.feedback.report(&mut stats,Instant::now());
@@ -549,6 +554,13 @@ mod tests {
             socket: Box::new(socket),
             session,
             published: true,
+            network: NetworkPath {
+                ipv6: false,
+                attempts: 1,
+                selected: 1,
+                lookup_ms: 0,
+                tcp_ms: 0,
+            },
             writing: false,
             feedback: Default::default(),
         };

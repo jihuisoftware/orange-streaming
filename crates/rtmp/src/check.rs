@@ -6,7 +6,7 @@ use std::{
     io::ErrorKind,
     time::{Duration, Instant},
 };
-use tokio::{io::AsyncWriteExt, net::TcpStream, time::timeout};
+use tokio::{io::AsyncWriteExt, time::timeout};
 use url::Url;
 
 #[cfg(test)]
@@ -30,6 +30,7 @@ pub enum Step {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Report {
     pub connect_ms: Option<u64>,
+    pub network: Option<orange_program::viewing::NetworkPath>,
     pub tls_ms: Option<u64>,
     pub rtmp_ms: Option<u64>,
     pub failed: Option<Step>,
@@ -94,8 +95,8 @@ impl Endpoint {
         let mut step = Step::Connection;
         let attempt = async {
             let host = self.authority.host_str().unwrap().trim_matches(['[', ']']);
-            let tcp = TcpStream::connect((host, self.port())).await?;
-            tcp.set_nodelay(true)?;
+            let (tcp, network) = crate::dial::connect(host, self.port()).await?;
+            report.network = Some(network);
             report.connect_ms = Some(elapsed(start));
             let mut socket: Box<dyn Socket> = if self.secure() {
                 step = Step::Tls;
