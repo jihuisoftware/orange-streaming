@@ -107,6 +107,27 @@ test("the Windows silent-highlight gate runs both live rates after packaging", (
     assert.ok(script.includes("foreach ($fps in 25, 30)") && script.includes("silent_highlight.peak -ne 0"));
 });
 
+test("media startup diagnostics retain each failing fixture without paths or arbitrary messages", () => {
+    for (const job of ["windows-tests","app"]) {
+        const d = new NativeDiagnostics(job);
+        for (const line of ["mp4 open 10", "mp3 timeout 12001", "m4a decoder 9"]) {
+            d.line("Media preparation " + line);
+            d.line("Media preparation private decoder 42");
+            d.line("Media preparation m4a private 33");
+            d.line("Media preparation mp4 open 999999999");
+            d.line("thread 'test' panicked at crates/capture/tests/media.rs:64:3:");
+        }
+        d.line("thread 'test' panicked at crates/capture/tests/media.rs:96:3:");
+        const issues = d.annotations(101);
+        assert.equal(issues.length,4);
+        assert.match(issues[0], /mp4 preparation, open, 10 ms/);
+        assert.match(issues[1], /mp3 preparation, timeout, 12001 ms/);
+        assert.match(issues[2], /m4a preparation, decoder, 9 ms/);
+        assert.doesNotMatch(issues[3], /preparation/);
+        assert.doesNotMatch(issues.join(""), /private|999999999/);
+    }
+});
+
 test("Windows workspace errors retain the repository location and exit status", () => {
     const d = new NativeDiagnostics("windows-tests");
     d.line("thread 'private' (123) panicked at crates\\capture\\src\\audio.rs:38:5:");

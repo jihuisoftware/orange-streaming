@@ -61,7 +61,32 @@ fn load(store: &ImageStore, file: &str) -> Players {
         .unwrap();
     let mut players = Players::default();
     players.sync(store, &scene).unwrap();
-    players.prepare(Duration::from_secs(12)).unwrap();
+    let start = Instant::now();
+    if let Err(reason) = players.prepare(Duration::from_secs(12)) {
+        let format = match file {
+            "pulses.mp4" => "mp4",
+            "stereo.mp3" => "mp3",
+            "stereo.m4a" => "m4a",
+            _ => "unknown",
+        };
+        let cause = match reason {
+            "媒体预加载超时" => "timeout",
+            "Windows 无法打开此媒体文件" => "open",
+            "媒体解码失败，请检查文件和系统解码器" => "decoder",
+            "无法读取媒体时长" | "媒体时长无效" => "duration",
+            "MP4 中没有可用视频轨道" | "没有可用音轨" | "没有可解码的视频帧" => {
+                "track"
+            }
+            "不支持此媒体音轨格式" | "音频块长度无效" => "format",
+            "音频时间戳异常" | "视频时间戳异常" => "clock",
+            _ => "other",
+        };
+        eprintln!(
+            "Media preparation {format} {cause} {}",
+            start.elapsed().as_millis()
+        );
+        panic!("native media preparation failed: {reason}");
+    }
     players
 }
 #[test]

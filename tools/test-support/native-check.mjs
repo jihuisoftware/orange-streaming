@@ -124,6 +124,7 @@ export class NativeDiagnostics {
     #job;
     #timers;
     #mic;
+    #media;
     #routes;
     #stage;
     #issues = new Map();
@@ -222,10 +223,16 @@ export class NativeDiagnostics {
                     `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us` + phases(+gap[7], gap.slice(8)) + detail);
             }
         }
+        if (this.#job === "windows-tests" || this.#job === "app") {
+            const media = line.match(/^Media preparation (mp4|mp3|m4a|unknown) (timeout|open|decoder|duration|track|format|clock|other) (\d{1,6})$/);
+            if (media) this.#media = `${media[1]} preparation, ${media[2]}, ${media[3]} ms`;
+        }
         const at = location(line);
         if (at && this.#issues.size < 8) {
-            const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "");
-            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#mic?.observation ?? this.#routes?.observation ?? this.#timers?.observation });
+            const media = at.file === "crates/capture/tests/media.rs" ? this.#media : undefined;
+            this.#media = undefined;
+            const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "") + (media ?? "");
+            this.#issues.set(key, { ...at, stage: this.#stage, metric: media ?? this.#mic?.observation ?? this.#routes?.observation ?? this.#timers?.observation });
         }
     }
 
