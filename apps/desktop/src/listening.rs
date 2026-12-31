@@ -4,6 +4,11 @@ pub(crate) mod device;
 #[cfg(target_os = "macos")]
 #[path = "listening/apple.rs"]
 pub(crate) mod device;
+#[cfg(target_os = "macos")]
+#[path = "listening/apple/route.rs"]
+mod hal;
+#[cfg(any(test, target_os = "macos"))]
+mod route;
 pub(crate) mod studio;
 #[cfg(all(test, windows))]
 mod tests;
@@ -15,7 +20,6 @@ use orange_program::{
     monitor_feed::{Block, RATE, SAMPLES, Tap, VERSION},
 };
 use serde_json::{Value, json};
-#[cfg(windows)]
 use std::sync::mpsc;
 use std::{
     collections::VecDeque,
@@ -444,15 +448,11 @@ fn play(
     }
     Ok(())
 }
-#[cfg(windows)]
 type Devices = Vec<(String, String)>;
 pub struct Settings {
     pub prefs: Prefs,
-    #[cfg(windows)]
     devices: Devices,
-    #[cfg(windows)]
     reading: Option<mpsc::Receiver<std::result::Result<Devices, String>>>,
-    #[cfg(windows)]
     scanned: bool,
     error: String,
 }
@@ -460,16 +460,12 @@ impl Settings {
     pub fn new(prefs: Prefs) -> Self {
         Self {
             prefs,
-            #[cfg(windows)]
             devices: vec![],
-            #[cfg(windows)]
             reading: None,
-            #[cfg(windows)]
             scanned: false,
             error: String::new(),
         }
     }
-    #[cfg(windows)]
     fn scan(&mut self, ctx: egui::Context) {
         let (tx, rx) = mpsc::channel();
         self.reading = Some(rx);
@@ -479,7 +475,6 @@ impl Settings {
             ctx.request_repaint();
         });
     }
-    #[cfg(windows)]
     fn choose_output(&mut self, ui: &mut egui::Ui) {
         if let Some(rx) = &self.reading {
             match rx.try_recv() {
@@ -489,11 +484,13 @@ impl Settings {
                     self.reading = None;
                 }
                 Ok(Err(e)) => {
+                    self.devices.clear();
                     self.error = e;
                     self.reading = None;
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
                 Err(mpsc::TryRecvError::Disconnected) => {
+                    self.devices.clear();
                     self.error = "读取播放设备的任务中断，请重试".into();
                     self.reading = None;
                 }
@@ -534,10 +531,17 @@ impl Settings {
         });
     }
     fn controls(&mut self, ui: &mut egui::Ui) {
-        #[cfg(windows)]
+        if !self.scanned {
+            self.scan(ui.ctx().clone());
+        }
         self.choose_output(ui);
-        #[cfg(target_os = "macos")]
-        ui.weak("节目监听使用 Mac 系统默认播放设备");
+        if self.reading.is_none()
+            && self.error.is_empty()
+            && !self.prefs.device.is_empty()
+            && !self.devices.iter().any(|(id, _)| id == &self.prefs.device)
+        {
+            ui.weak("未找到所选播放设备。请刷新列表或重新选择，程序不会自动改用其他设备。");
+        }
         ui.horizontal_wrapped(|ui| {
             ui.add(egui::Slider::new(&mut self.prefs.volume, 0..=100).text("监听音量 %"));
             ui.checkbox(&mut self.prefs.muted, "监听静音");
@@ -545,9 +549,6 @@ impl Settings {
     }
     #[cfg(windows)]
     pub fn show(&mut self, ui: &mut egui::Ui, store: &RoomStore) -> bool {
-        if !self.scanned {
-            self.scan(ui.ctx().clone());
-        }
         let old = self.prefs.clone();
         self.controls(ui);
         if old != self.prefs

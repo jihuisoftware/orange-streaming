@@ -1,4 +1,6 @@
-# Orange Streaming · Windows 0.2.189 内测
+# Orange Streaming · 0.2.190 开发预览
+
+The independent studio now offers [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac). Native device and hot-plug checks remain open. Windows 0.2.189 remains the latest packaged beta.
 
 [Windows 0.2.189](windows-beta.md) adds [team audio alerts](team-audio-alerts.md) and [separate sound checks for recovery](recovery.md). Team services require PostgreSQL schema 27. Follow the [maintenance procedure](team-upgrades.md) before starting the service. Windows packages are unsigned. Keep a matching database backup for rollback to 0.2.188.
 

@@ -1,6 +1,6 @@
-//! Shared default-output AVAudioEngine for audition and live listening.
+//! AVAudioEngine for audition and live listening.
 //! This graph never attaches an input node.
-use super::{Result, SAMPLES};
+use super::{Result, SAMPLES, hal};
 use block2::RcBlock;
 use objc2::{
     AnyThread,
@@ -9,41 +9,14 @@ use objc2::{
 use objc2_avf_audio::{AVAudioEngine, AVAudioFormat, AVAudioPCMBuffer, AVAudioPlayerNode};
 use std::sync::Arc;
 
-fn output_id() -> Result<u32> {
-    use objc2_core_audio::{
-        AudioObjectGetPropertyData, AudioObjectPropertyAddress,
-        kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyElementMain,
-        kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
-    };
-    use std::ptr::NonNull;
-    let mut address = AudioObjectPropertyAddress {
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain,
-    };
-    let mut id = 0u32;
-    let mut size = std::mem::size_of::<u32>() as u32;
-    // The default output property is exactly one AudioDeviceID.
-    let status = unsafe {
-        AudioObjectGetPropertyData(
-            kAudioObjectSystemObject as u32,
-            NonNull::from(&mut address),
-            0,
-            std::ptr::null(),
-            NonNull::from(&mut size),
-            NonNull::from(&mut id).cast(),
-        )
-    };
-    if status != 0 || size != 4 || id == 0 {
-        return Err("无法确认 Mac 默认播放设备".into());
-    }
-    Ok(id)
+pub(super) fn outputs() -> Result<super::Devices> {
+    hal::outputs()
 }
 
 pub(crate) struct Sink {
     pub id: String,
     pub label: String,
-    output: u32,
+    route: hal::Route,
     origin: Option<u64>,
     engine: Retained<AVAudioEngine>,
     node: Retained<AVAudioPlayerNode>,
@@ -53,16 +26,13 @@ pub(crate) struct Sink {
 }
 impl Sink {
     pub fn open(wanted: &str) -> Result<Self> {
-        if !wanted.is_empty() {
-            return Err("请使用 Mac 系统默认输出".into());
-        }
-        let output = output_id()?;
         autoreleasepool(|_| unsafe {
             let engine = AVAudioEngine::new();
+            let route = hal::Route::bind(&engine, wanted)?;
             let hardware = engine.outputNode().outputFormatForBus(0);
             if hardware.channelCount() == 0 || !(8000.0..=384000.).contains(&hardware.sampleRate())
             {
-                return Err("Mac 系统没有可用的默认音频输出".into());
+                return Err("Mac 播放设备没有可用的输出格式".into());
             }
             let format = AVAudioFormat::initStandardFormatWithSampleRate_channels(
                 AVAudioFormat::alloc(),
@@ -76,14 +46,14 @@ impl Sink {
             engine
                 .startAndReturnError()
                 .map_err(|_| "无法启动 Mac 试听输出")?;
-            if output != output_id()? {
+            if let Err(error) = route.verify(&engine) {
                 engine.stop();
-                return Err("播放设备已变化".into());
+                return Err(error);
             }
             Ok(Self {
-                id: format!("mac-output-{output}"),
-                label: "Mac 系统默认输出".into(),
-                output,
+                id: format!("mac-output-{}", route.endpoint.id),
+                label: route.endpoint.name.clone(),
+                route,
                 origin: None,
                 engine,
                 node,
@@ -94,7 +64,8 @@ impl Sink {
         })
     }
     pub fn still_default(&self) -> Result<bool> {
-        Ok(unsafe { self.engine.isRunning() } && output_id()? == self.output)
+        Ok(unsafe { self.engine.isRunning() }
+            && autoreleasepool(|_| self.route.verify(&self.engine)).is_ok())
     }
     pub fn reset(&mut self) -> Result<()> {
         unsafe {
@@ -131,6 +102,7 @@ impl Sink {
             if !self.engine.isRunning() {
                 return Err("Mac 音频输出已停止".into());
             }
+            self.route.before_write(&self.engine)?;
             let frames = SAMPLES as u32;
             let buffer = AVAudioPCMBuffer::initWithPCMFormat_frameCapacity(
                 AVAudioPCMBuffer::alloc(),
@@ -171,5 +143,55 @@ impl Drop for Sink {
             self.node.stop();
             self.engine.stop();
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn unavailable_route_never_opens_default_playback() {
+        // A real HAL ID is always positive. This does not require an output
+        // on the test host, nor does it start playback on a working device.
+        assert!(Sink::open("0:missing").is_err());
+    }
+
+    #[test]
+    #[ignore = "needs an explicitly selected non-default Mac output and its playback clock"]
+    fn selected_output_advances_silently_without_changing_the_system_default() -> Result<()> {
+        use std::time::Duration;
+        let label = std::env::var("ORANGE_TEST_MAC_OUTPUT")?;
+        let mut available = outputs()?.into_iter().filter(|(_, name)| *name == label);
+        let (key, _) = available.next().ok_or("selected output unavailable")?;
+        if available.next().is_some() {
+            return Err("ambiguous output name".into());
+        }
+        let before = hal::default_id()?;
+        let mut sink = Sink::open(&key)?;
+        assert_ne!(sink.route.endpoint.id, before);
+        let mut first = None;
+        let mut last = None;
+        for block in 0..150 {
+            let (reset, peak) = sink.write(block * SAMPLES as u64, &[0; SAMPLES], 0)?;
+            assert_eq!(peak, 0);
+            if reset {
+                first = None;
+                last = None;
+            }
+            std::thread::sleep(Duration::from_secs_f64(SAMPLES as f64 / 48000.));
+            if let Some(sample) = sink.playing_sample()? {
+                first.get_or_insert(sample);
+                last = Some(sample);
+            }
+        }
+        assert!(
+            first
+                .zip(last)
+                .is_some_and(|(a, b)| b.saturating_sub(a) >= 4800)
+        );
+        assert_eq!(before, hal::default_id()?);
+        drop(sink);
+        assert_eq!(before, hal::default_id()?);
+        Ok(())
     }
 }

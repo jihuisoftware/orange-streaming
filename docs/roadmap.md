@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+For [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac), verify a non-default playback clock, same-name outputs, the default changing during a session and the selected device disconnecting. Check for feedback and continuity in a separate recording.
+
 For [three-band speech EQ](speech-eq.md), measure microphone and presenter changes independently. Verify the monitor signal, decoded landscape and portrait streams, isolated recording send, live return to flat, interruption and mute boundaries at the programme clock.
 
 For [opening input protection](opening-inputs.md), check the first frame of each layout and clean recording, the first mixed block on all three buses, independent release and reattachment. Keep physical device and platform checks separate.

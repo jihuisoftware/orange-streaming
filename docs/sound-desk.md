@@ -74,7 +74,7 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 
 可以[对比推流和录像](../packaging/windows/studio.md#对比推流和录像)，或直接选择一路混音跟随播放时钟监看。切换监听来源后需要手动开启，暂停或停录会断开录像监听。
 
-录制或推流开始后，打开「录制与推流 → 节目监看」。默认只看画面。请先戴上耳机，核对「本机监听设置」中的音量和播放设备，再点击「开启节目监听」。初始音量为 40%。Windows 可点「刷新播放设备」另选输出，Mac 开发版使用系统默认播放设备。
+录制或推流开始后，打开「录制与推流 → 节目监看」。默认只看画面。请先戴上耳机，核对「本机监听设置」中的音量和播放设备，再点击「开启节目监听」。初始音量为 40%。Windows 和 Mac 开发版均可点「刷新播放设备」另选输出。
 
 首次打开播放设备可能需要几百毫秒。工作台先准备设备，再向媒体进程请求当前节目。场次、画幅、音频格式或回声检查未通过时不会写入节目声音。收到监听块和提交播放前都会检查时间，超过 240 ms 或时间戳在未来的块不播放。出现「监听数据已过期」时请检查设备与系统负载，再重新开启监听。
 
@@ -84,6 +84,20 @@ cargo test --locked -p orange-media-worker --test interop preflight::audio_revie
 - 关闭输出面板、切换监看画幅、进入备用、设备中断或切换默认播放设备后，请核对状态并手动重新开启。关闭监听不会中断录像和推流。外部 RTMP 直接转推不提供本机解码监听。
 
 关闭输出面板时，独立工作台会丢弃本次监听的设备选择和音量设置。再次打开前请核对输出设备。仅收起「本机监听设置」会保留当前播放。要更改系统声音来源，需等到原来的监听订阅断开。Windows 原有房间仍使用自己保存的排练与直播监听偏好。
+
+### Select a playback device on Mac
+
+In the 0.2.190 development build, expand **本机监听设置**, click **刷新播放设备** and select your headphones under **监听设备**. When names repeat, use the number beside each name to distinguish them. Start **开启节目监听** after checking the selection. Switching the selection stops the current monitor. The studio forgets the choice when you close the output panel.
+
+The studio sets [CurrentDevice](https://developer.apple.com/documentation/audiotoolbox/kaudiooutputunitproperty_currentdevice) on its playback unit. It checks the actual output before queuing audio and periodically checks the device identity. A missing selection, recycled device number or unexpected route stops playback. Refresh and reselect after reconnecting the headphones. With **系统默认输出**, a changed default also stops playback. An explicit selection can continue if the selected device remains active on the same unit.
+
+To test on a Mac, connect a second output. Set `ORANGE_TEST_MAC_OUTPUT` to its exact menu label, leaving the system default unchanged. Run the following test with the same machine and device list.
+
+```sh
+cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --exact listening::device::tests::selected_output_advances_silently_without_changing_the_system_default
+```
+
+This checks a zero-filled stream, playback clock progress and the system default before and after the session. Separately check audible routing with headphones, unplug and reconnect during local recording, and verify the recording and system-audio feedback protection. Hardware routing and recovery still need native verification.
 
 ### 共享音频启动与自检
 
