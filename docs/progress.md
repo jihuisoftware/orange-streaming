@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Protect private recording pictures in the Windows overview (0.2.188 development preview)
+
+[Source 644e309c](https://github.com/jihuisoftware/orange-streaming/commit/644e309c0fac16e11314681c0d201038fd0d4c03) · [Operator guide](room-multiview.md#protect-a-clean-only-layout) · [Measurements](evidence/windows-room-privacy-0.2.188.json)
+
+Only the full room desk can inspect a clean-only canvas. The wall hides old thumbnails during mask changes and checks the sample of the last placement, layer, seek, cover or scene update. A legacy worker can provide status without a picture. On a single render tick, preview and listening routes can share one JPEG while keeping their PCM blocks independent.
+
+After the full desk loaded the private portrait image, the wall showed the public landscape only. Of 16 polls after masking, four returned no picture and twelve returned a current masked picture. FFmpeg verified 32 frames before and 26 after the mask in each output. The recording stayed green while the public output changed from red to black. The two-room trial kept all four connections. The studio also passed comparison and playback checks with a simulated audio sink.
+
+The workspace passed 1,369 tests with 470 ignored. Five additional tests passed with the packaged worker. Strict Clippy passed on Windows and both Apple targets. The local preview is at `target/portable-0.2.188-room-privacy`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52967248949) was pending when checked. Physical devices and real platform playback remain open.
+
 ## 2026-12-31 · Multiple chat phrases for one reviewed response (0.2.188 development preview)
 
 [Source 077efc90](https://github.com/jihuisoftware/orange-streaming/commit/077efc903338908167f1cd8a3cdb625e5a9c6462) · [Operator guide](keyword-replies.md#add-more-ways-to-request-a-card) · [Sample](../assets/templates/PetStreet.orange-keywords) · [Measurements](evidence/windows-chat-phrases-0.2.188.json)
