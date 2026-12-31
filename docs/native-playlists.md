@@ -26,13 +26,15 @@ If the hosted Mac lacks those tools, the job downloads the pinned [FFmpeg 9.1 so
 
 ## Session and recording deadlines
 
-Run the [timer script](../tools/test-support/timer-checks.sh) with the packaged worker and fresh absolute directories. The local group runs cancellation, idle expiry, input reconnection and pause without external decoders. The receiver group requires FFmpeg and FFprobe. It verifies an unattended end of the whole programme, a recording-only deadline while both destinations continue and a recording deadline before a late external input. The script checks the complete ignored test inventory and rejects missing or unassigned cases.
+Run the [timer script](../tools/test-support/timer-checks.sh) with the packaged worker and fresh absolute directories. The local group runs cancellation, idle expiry, input reconnection and pause without external decoders. The receiver group requires Node, FFmpeg and FFprobe. It covers ending an unattended show, starting and stopping a recording during a live show, a fixed time window and three late-input scenarios. The script checks the complete ignored test inventory and rejects missing or unassigned cases.
+
+The [packet check](../tools/test-support/end-timer.mjs) decodes the unattended recording and both RTMP captures. It checks the first keyframe, dimensions, continuous timestamps, audible tone and final packet counts. The landscape H.264 packets must match the recording byte for byte. Both receivers must match its AAC packets. The portrait view uses a separate video encoder. Windows also runs the full check on cancellation, pause and external relay files.
 
 ```sh
 export ORANGE_TEST_MEDIA_WORKER
 sh tools/test-support/timer-checks.sh local "$PWD/target/timer-local"
 export FFMPEG_BIN
-sh tools/test-support/timer-checks.sh receivers "$PWD/target/timer-receivers"
+node tools/test-support/native-check.mjs timers sh tools/test-support/timer-checks.sh receivers "$PWD/target/timer-receivers"
 ```
 
 Mac packaging runs the local group before FFmpeg provisioning. The optional loopback build and the hosted receiver step run the second group after tool discovery. A third argument selects a Cargo target for a native build.
@@ -51,12 +53,13 @@ A failed single-file playlist assertion reports sealed and total parts, encoder 
 
 The [static AVC trial](static-encoding.md) decodes two rate profiles on each Mac runner. Each timed, held or retimed playlist also records how many frame replies reused static pictures and how many lanes reported hardware encoding. A value of −1 means the worker could not identify both lanes. Compare these observations with deadline misses. A successful codec trial alone does not establish uninterrupted network delivery.
 
-The [native check runner](../tools/test-support/native-check.mjs) annotates failed app, playlist and storage checks in GitHub Actions. Start with the run's commit, job and stage. A Rust failure can also link to the file and line that raised it. An annotation identifies where the check stopped. Use the full job log to establish the cause. Only fixed stage names, workspace source locations and selected measurements go into generated annotations. The normal log still contains the original tool output.
+The [native check runner](../tools/test-support/native-check.mjs) annotates failed app, playlist, timer and storage checks in GitHub Actions. Start with the run's commit, job and stage. A Rust failure can also link to the file and line that raised it. An annotation identifies where the check stopped. Use the full job log to establish the cause. Only fixed stage names, workspace source locations and selected measurements go into generated annotations. The normal log still contains the original tool output.
 
 For a failed receiver check, the annotation can also report signed AAC start and end errors in samples or video gap counters. The encoder numbers are maxima over the active lanes. A missing output counter appears as −1. The message excludes raw assertion text, paths outside the source tree and run data such as destination addresses.
 
 The runner preserves failing process exits. It also rejects incomplete evidence after a successful exit.
 
+- **Timer receivers** requires seven distinct results. On failure, check the named case and the last measured file or receiver for that case. The two cadence errors are maximum absolute video and audio packet interval errors in microseconds. A positive end gap means video outlasted audio. To repeat just the packet check, run `node tools/test-support/end-timer.mjs "$PWD/target/timer-receivers" --detached`.
 - **Playlist receivers** requires nine distinct receipts. Both frame rates need a scheduled start, an operator hold, a live timing adjustment and a trimmed ending. The recording-only 30 fps case must keep the live tone silent. The success notice reports the largest scheduled trigger delay.
 - **Windows storage** requires both the reserve and locked rollover cases. Run it after compiling other targets. The reserve test starts with 12 MiB of headroom above its artificial threshold, then uses at most 32 MiB of temporary padding on a volume with at least 1 GiB free. Other writes during startup can use up that margin before the test applies pressure. Record that failure and rerun on a quiet volume.
 - **Mac storage** requires an actual ENOSPC result from the bounded disk image and a valid recording isolation report. The reserve may stop the writer before the padding reaches the end of the image. Leave the image checks intact. Never substitute a host directory.

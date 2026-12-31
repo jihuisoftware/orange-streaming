@@ -1,6 +1,7 @@
 // Add bounded, source-linked annotations to failed native checks. Do not
 // copy panic text, operator data, command arguments or machine paths into
 // the public Checks API. Child output still goes to the normal job log.
+import { TimerReports } from "./timer-reports.mjs";
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,6 +11,7 @@ const jobs = new Map([
     ["app", "Mac app"],
     ["controls", "Playlist controls"],
     ["receivers", "Playlist receivers"],
+    ["timers", "Timer receivers"],
     ["storage", "Mac recording isolation"],
     ["windows-storage", "Windows recording isolation"],
 ]);
@@ -17,6 +19,7 @@ const stages = new Set([
     "workspace tests", "release build", "package layout", "app signing",
     "profile round trip", "shared audio", "synthetic programme", "scene exchange",
     "local rehearsal", "deferred publishing", "automatic scenes", "playlist controls",
+    "timer execution", "timer reports", "timer playback", "timer packet match",
     "end timers", "native encoding", "recordings", "archive",
     "worker lookup", "decoder lookup", "inventory", "playlist execution",
     "control reports", "receiver reports", "image creation", "initial recording",
@@ -96,6 +99,7 @@ function trial(name, r, version) {
 
 export class NativeDiagnostics {
     #job;
+    #timers;
     #stage;
     #issues = new Map();
     #full = false;
@@ -111,6 +115,7 @@ export class NativeDiagnostics {
         this.#arch = arch;
         if (!jobs.has(job)) throw new Error("Unknown native check");
         this.#job = job;
+        if (job === "timers") this.#timers = new TimerReports();
         this.#version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)?.[1];
     }
 
@@ -118,6 +123,7 @@ export class NativeDiagnostics {
         const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
         const mark = line.match(/(?:^| \.\.\. )Orange check > ([a-z ]+)$/)?.[1];
         if (stages.has(mark)) this.#stage = mark;
+        if (this.#timers) this.#stage = this.#timers.line(line, this.#version) ?? this.#stage;
         if (gates.has(line)) this.#issues.set(gates.get(line), { stage: gates.get(line) });
         if (this.#job.endsWith("storage")) {
             if (/Disposable volume reached ENOSPC at [1-9]\d* bytes of padding$/.test(line)) {
@@ -183,8 +189,8 @@ export class NativeDiagnostics {
         }
         const at = location(line);
         if (at && this.#issues.size < 8) {
-            const key = at.file + ":" + at.row;
-            this.#issues.set(key, { ...at, stage: this.#stage });
+            const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "");
+            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#timers?.observation });
         }
     }
 
@@ -212,6 +218,7 @@ export class NativeDiagnostics {
     }
 
     missingProof() {
+        if (this.#timers) return this.#timers.missingProof();
         if (this.#job !== "receivers") return this.missingStorageProof();
         const unique = new Set(this.#trials.map(t => t?.key));
         return this.#trials.length === 9 && unique.size === 9 && !unique.has(undefined)
@@ -221,6 +228,7 @@ export class NativeDiagnostics {
     notices() {
         if (this.missingProof()) return [];
         const prefix = `::notice title=${jobs.get(this.#job)}::`;
+        if (this.#timers) return [prefix + this.#timers.summary()];
         if (this.#job === "receivers") {
             const peak = Math.max(...this.#trials.map(t => t.delay ?? 0));
             const notices = [prefix + `Nine cases at 25 and 30 fps, peak scheduled delay ${peak} ms`];
@@ -247,14 +255,14 @@ export class NativeDiagnostics {
         const title = jobs.get(this.#job);
         const issues = [...this.#issues.values()];
         if (!issues.length) issues.push({ stage: this.#stage });
-        return issues.map(({ file, row, stage }) => {
+        return issues.map(({ file, row, stage, metric }) => {
             const position = file ? `file=${file},line=${row},` : "";
             const point = stage ? " / " + stage : "";
             // Include the line in the message too. Consumers without access
             // to job logs can retrieve the same details from check annotations.
             const source = file ? ` at ${file}:${row}` : "";
             const extra = file?.startsWith("apps/desktop/src/production/tests/rotation/")
-                ? this.#observations.get(file.split("/").pop()) : this.#observations.get(file);
+                ? this.#observations.get(file.split("/").pop()) : metric ?? this.#observations.get(file);
             return `::error ${position}title=${title}::${title}${point}${source} (${reason})${extra ? " · " + extra : ""}`;
         });
     }

@@ -253,3 +253,64 @@ test("snapshot timing follows only the affected check and rejects untrusted data
         if (job === "app") assert.deepEqual(d.annotations(0), []);
     }
 });
+
+function timerGate(change = () => {}) {
+    const file = {frames: 125, audio_packets: 235, video_end_ms: 5000, audio_end_ms: 5013};
+    const live = {frames: 250, audio_packets: 469, video_end_ms: 10000, audio_end_ms: 10005};
+    const pair = {detached:true, connections_preserved:true, streams:[live,live], retries:0, skips:0};
+    const media = {frames:200, aac:375, peak:4163, end_gap_ms:0};
+    const receipts = [
+        ["Recording window evidence", {...pair, local:file, sealed:true, window_ms:6000, delay_ms:24, held_ms:5975}],
+        ["Idle recording window", {files:0, expired:true, live_after_expiry:true, received:live}],
+        ["Recording deadline evidence", {...pair, local:file, version, elapsed_ms:4006, end_timer_preserved:true}],
+        ["Idle recording deadline", {version, files:0, published_after_expiry:true, receiver:live}],
+        ["Recording start evidence", {...pair, recording:file, elapsed_ms:3004}],
+        ["Scheduled relay evidence", {idle_files:0, local:file, received:live}],
+        ["Timer packet evidence", {version, decoded_files:3, elapsed_ms:6003, detached:media, wide:media, tall:media,
+            wide_video_matched:200, wide_audio_matched:375, tall_audio_matched:375, note:"private user path"}],
+    ];
+    change(receipts);
+    const d = new NativeDiagnostics("timers");
+    const feed = lines(line => d.line(line));
+    for (const [name, data] of receipts) {
+        feed("test x ... " + name + " ");
+        feed(JSON.stringify(data) + "\r\n");
+    }
+    return d;
+}
+
+test("timer receipts require both publishers, scheduled boundaries and complete packet matches", () => {
+    const d = timerGate();
+    assert.deepEqual(d.annotations(0), []);
+    assert.deepEqual(d.notices(), [
+        "::notice title=Timer receivers::Seven timer cases, start 3004 ms, stop 4006 ms, window delay 24 ms, session 6003 ms, matched 200 wide frames and 375 AAC packets on each receiver",
+    ]);
+    for (const breakProof of [
+        rows => rows.pop(), rows => rows.push(rows[1]), rows => rows[0][1].held_ms = 4700,
+        rows => rows[1][1].files++, rows => rows[2][1].end_timer_preserved = false,
+        rows => rows[3][1].receiver.audio_end_ms += 100, rows => rows[4][1].streams.pop(),
+        rows => rows[5][1].idle_files++, rows => rows[6][1].tall_audio_matched--,
+        rows => rows[6][1].wide_video_matched--, rows => rows[6][1].version = "unknown",
+        rows => rows[6][1].elapsed_ms = "6000::warning",
+    ]) {
+        const bad = timerGate(breakProof);
+        assert.deepEqual(bad.notices(), []);
+        assert.equal(bad.annotations(0).length, 1);
+        assert.doesNotMatch(bad.annotations(0)[0], /warning|private/);
+    }
+});
+
+test("timer errors retain the affected case and its own bounded track counts", () => {
+    const d = new NativeDiagnostics("timers");
+    const path = "apps/desktop/src/production/tests/timed/recording.rs";
+    d.line("test production::tests::timed::window::recording_window_late_upstream_cannot_reopen_an_expired_run ... Timer track relay 78 146 0 667 -1023");
+    d.line("Timer track local 89 122 0 200 3123::error");
+    d.line("thread 'private' panicked at " + path + ":42:9:");
+    d.line("test production::tests::timed::start::scheduled_recording_starts_while_detached_without_reconnecting ... ");
+    d.line("Timer track local 89 122 0 200 1234567890");
+    d.line("thread 'private' panicked at " + path + ":42:9:");
+    const [first, second] = d.annotations(1);
+    assert.ok(first.includes("expired window at " + path + ":42"));
+    assert.ok(first.endsWith("relay 78 frames, 146 AAC packets, max cadence error 0/667 us, video minus audio -1023 us"));
+    assert.ok(second.endsWith("scheduled start at " + path + ":42 (process exit 1)"));
+});

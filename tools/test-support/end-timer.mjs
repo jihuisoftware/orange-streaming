@@ -5,7 +5,8 @@ import {execFileSync} from "node:child_process";
 import {readFileSync, readdirSync} from "node:fs";
 import {join} from "node:path";
 
-assert.equal(process.argv.length, 3);
+const detachedOnly = process.argv[3] === "--detached";
+assert.equal(process.argv.length, detachedOnly ? 4 : 3);
 const home = process.argv[2];
 const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)[1];
 const options = {windowsHide:true, maxBuffer:16 * 1024 * 1024, timeout:60000};
@@ -77,34 +78,48 @@ function timer(dir, media, actions) {
     return data;
 }
 
+if (detachedOnly) console.log("Orange check > timer playback");
 const recording=read("timed-dual");
 const wide=read("timed-dual","wide.flv");
 const tall=read("timed-dual","tall.flv",true);
-const sender=read("timed-sender"), relay=read("timed-external");
-const paused=read("timed-paused"), manual=read("timer-cancel");
-assert.equal(local("timed-idle").length,0);
 const detached=timer("timed-dual",recording,["armed","cancelled","armed","elapsed"]);
 assert.ok(detached.timer_expired_without_controller && detached.stale_rejected && detached.duplicate_rejected);
-const attached=timer("timed-external",relay,["armed","armed","elapsed"]);
-assert.ok(attached.waiting_ms >= 500 && attached.after_attach_ms < attached.before_detach_ms);
-const hold=timer("timed-paused",paused,["armed","elapsed"]);
-assert.equal(hold.deferred_connections,0);
-assert.ok(hold.paused_remaining_ms > 1000);
-assert.ok(hold.journal.segments[0] < hold.journal.last_interval_ms);
-const cancelled=report("timer-cancel");
-assert.equal(cancelled.reason,"operator_stop");
-assert.ok(cancelled.continued_ms > cancelled.armed_ms);
-assert.ok((manual.video.length-1)*40 > cancelled.armed_ms);
+if (detachedOnly) console.log("Orange check > timer packet match");
 for(const stream of [wide,tall]){
     assert.equal(stream.video.length,recording.video.length);
     assert.equal(stream.audio.length,recording.audio.length);
 }
-console.log(JSON.stringify({
-    version, decoded_files:7, detached:recording.measure, wide:wide.measure, tall:tall.measure,
-    sender:sender.measure, relay:relay.measure, paused:paused.measure, cancelled:manual.measure,
+function remainingTrials() {
+    const sender=read("timed-sender"), relay=read("timed-external");
+    const paused=read("timed-paused"), manual=read("timer-cancel");
+    assert.equal(local("timed-idle").length,0);
+    const attached=timer("timed-external",relay,["armed","armed","elapsed"]);
+    assert.ok(attached.waiting_ms >= 500 && attached.after_attach_ms < attached.before_detach_ms);
+    const hold=timer("timed-paused",paused,["armed","elapsed"]);
+    assert.equal(hold.deferred_connections,0);
+    assert.ok(hold.paused_remaining_ms > 1000);
+    assert.ok(hold.journal.segments[0] < hold.journal.last_interval_ms);
+    const cancelled=report("timer-cancel");
+    assert.equal(cancelled.reason,"operator_stop");
+    assert.ok(cancelled.continued_ms > cancelled.armed_ms);
+    assert.ok((manual.video.length-1)*40 > cancelled.armed_ms);
+    return {
+        sender:sender.measure, relay:relay.measure, paused:paused.measure, cancelled:manual.measure,
+        relay_video_matched:match(sender.video,relay.video),
+        relay_audio_matched:match(sender.audio,relay.audio)
+    };
+}
+
+const shared = {
+    version, detached:recording.measure, wide:wide.measure, tall:tall.measure,
     wide_video_matched:match(recording.video,wide.video),
     wide_audio_matched:match(recording.audio,wide.audio),
-    tall_audio_matched:match(recording.audio,tall.audio),
-    relay_video_matched:match(sender.video,relay.video),
-    relay_audio_matched:match(sender.audio,relay.audio)
-}));
+    tall_audio_matched:match(recording.audio,tall.audio)
+};
+if (detachedOnly) {
+    console.log("Timer packet evidence " + JSON.stringify({
+        ...shared, decoded_files:3, elapsed_ms:detached.journal.last_interval_ms
+    }));
+} else {
+    console.log(JSON.stringify({...shared, decoded_files:7, ...remainingTrials()}));
+}

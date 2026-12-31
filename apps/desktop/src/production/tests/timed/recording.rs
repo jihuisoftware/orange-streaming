@@ -33,13 +33,35 @@ pub(super) fn media(file: &std::path::Path) -> Value {
     };
     let video = times("video");
     let audio = times("audio");
-    let span = |t: &[f64], step: f64| {
-        assert!(t.len() > 40);
-        assert!(t.windows(2).all(|p| (p[1] - p[0] - step).abs() < 0.0011));
-        t.last().unwrap() + step
+    // Keep the last media measurement even if the cadence assertion fails.
+    // Only fixed labels and numbers are suitable for public CI annotations.
+    let track = match file.file_stem().and_then(|s| s.to_str()) {
+        Some("wide") => "wide",
+        Some("tall") => "tall",
+        Some("late") => "relay",
+        _ => "local",
     };
-    let v = span(&video, 1. / 25.);
-    let a = span(&audio, 1024. / 48000.);
+    let stats = |t: &[f64], step: f64| {
+        let end = t.last().map_or(0., |last| last + step);
+        let error = t
+            .windows(2)
+            .map(|p| (p[1] - p[0] - step).abs())
+            .fold(0., f64::max);
+        (end, error)
+    };
+    let (v, video_error) = stats(&video, 1. / 25.);
+    let (a, audio_error) = stats(&audio, 1024. / 48000.);
+    println!(
+        "Timer track {track} {} {} {:.0} {:.0} {:.0}",
+        video.len(),
+        audio.len(),
+        video_error * 1e6,
+        audio_error * 1e6,
+        (v - a) * 1e6
+    );
+    assert!(video.len() > 40 && audio.len() > 40);
+    assert!(video.iter().chain(&audio).all(|t| t.is_finite()));
+    assert!(video_error < 0.0011 && audio_error < 0.0011);
     assert!((v - a).abs() < 0.055, "video {v} audio {a}");
     let decoded = Command::new(bin("ffmpeg"))
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])

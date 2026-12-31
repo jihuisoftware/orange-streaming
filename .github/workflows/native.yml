@@ -145,6 +145,7 @@ jobs:
           foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'Detached timer .*"timer_expired_without_controller":true', 'Recording deadline evidence .*"connections_preserved":true', 'Idle recording deadline .*"published_after_expiry":true', 'Recording start evidence .*"connections_preserved":true', 'Room scheduled recording .*"parts_sealed":2', 'Room recording window .*"parts_sealed":2', 'Recording window evidence .*"sealed":true', 'Idle recording window .*"files":0', 'Idle scheduled recording .*"files":0', 'Scheduled relay evidence .*"idle_files":0', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
             if (!($report -match $marker)) { throw "Missing timer evidence: $marker" }
           }
+          node tools/test-support/end-timer.mjs $env:ORANGE_OUTPUT_TEST_HOME
       - name: Check full publishing links and destination-specific RTMPS trust
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -395,7 +396,7 @@ jobs:
           test "$#" -eq 1
           export ORANGE_TEST_MEDIA_WORKER="$1"
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
-          sh tools/test-support/timer-checks.sh receivers "$RUNNER_TEMP/orange-timer-receivers" "$host"
+          node tools/test-support/native-check.mjs timers sh tools/test-support/timer-checks.sh receivers "$RUNNER_TEMP/orange-timer-receivers" "$host"
 
   send:
     name: Export Windows fixtures
