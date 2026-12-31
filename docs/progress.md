@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Reviewed poll announcements (0.2.188 development preview)
+
+[Source 932d4f5f](https://github.com/jihuisoftware/orange-streaming/commit/932d4f5f6b146b1598b22e05a2873361dabc5ba6) · [Pet Street rehearsal](poll-followups.md) · [Windows measurements](evidence/windows-poll-followups-0.2.188.json)
+
+A saved poll choice can reference an information card by content. The desk retains the original link through runoff renumbering and checks the saved card before approval. Operators can separately publish the tally, take a scene or show an announcement. The embedded Pet Street examples include four introductions and two questions. Voice approval clears when the review closes.
+
+The Windows workspace passed 1,290 tests with 447 ignored. Five additional packaged tests passed, including the [studio speech check](https://github.com/jihuisoftware/orange-streaming/commit/9a48dde954bac3477853e4a4908f24f81811a09f). FFmpeg confirmed the approved card on the recording and both local receivers. The room test covered a tie, runoff, confirmation and expiry. The original scene-only collection passed the independent recording check. The local preview is at `target/portable-0.2.188-poll-cards`.
+
+Strict Clippy passed for Windows and both Apple targets. The tests used simulated comments and local outputs. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52920890166) was pending when checked. Real accounts, physical equipment and release qualification remain open.
+
 ## 2026-12-31 · Exact loop reuse on concurrent Mac outputs (0.2.188 development preview)
 
 [Source 6be93896](https://github.com/jihuisoftware/orange-streaming/commit/6be93896ba9000954d632430164d258dc36fdd08) · [Encoding guide](static-encoding.md) · [Measurements](evidence/windows-picture-reuse-0.2.188.json)

@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "932d4f5f6b146b1598b22e05a2873361dabc5ba6",
+  "voice_test_revision": "9a48dde954bac3477853e4a4908f24f81811a09f",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-poll-cards",
+  "sha256": {
+    "orange-avatar-worker.exe": "a5d7d39b6c2b7e54cccdaa2b66dddfd1250bbfc811a397e95b5d7e10d3467d06",
+    "orange-media-worker.exe": "3c9d23c7f6623f4c36597e2085a537afc60ebbd3e3ec7bbdca0e5416ce68e954",
+    "orange-streaming.exe": "85d5c56dc21a450fcbf3eba6fab30d7f48fb4bf202fb47cc4689334a7baa97c5",
+    "orange-team-server.exe": "e866aa2c33d777c9c6bc1a4d93c25d5290f7fcfe6ffa637e218239956bb9d188",
+    "portable.json": "c1ff462f83f8a8d0b42125e80497f07766183b9e6ac9131d79cd224e034b6cbc",
+    "studio.md": "f1a7a771143619eb862a523d5cf670b31cb38b65f20cc1516a71449c7ff1ff4e"
+  },
+  "verified_portable_files": 11,
+  "embedded_examples": [
+    "PetStreetAnswers.orange-cards",
+    "PetStreetAnswers.orange-polls"
+  ],
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1290,
+      "failed": 0,
+      "ignored": 447,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts",
+      "prepared_poll_collection_drives_two_reviewed_rounds",
+      "room_poll_followup_rehearses_a_runoff_then_confirms_the_original_card",
+      "room_runoff_recounts_both_chats_and_matches_both_canvases",
+      "poll_followup_studio_reads_only_the_separately_approved_winner"
+    ]
+  },
+  "method": [
+    "The Windows development preview and first four packaged checks used the source revision. The additional test revision contains the Windows studio speech check. Both examples were found byte-for-byte in the packaged desktop.",
+    "Two simulated chat sources supplied ballots, moderation and a late page. The operator separately approved totals and the winning announcement. FFmpeg decoded an ordinary MP4 and two local RTMP receivers. Pairs count bright text and accent pixels at two prompt samples, a result sample and the announcement midpoint. The test checked the exported diagnostics for disclosure of test text and identifiers.",
+    "The room exercise clicked through the shipped pair, a tie between choices 2 and 4 and a runoff won by the new choice 1. Upper-region bright and accent counts cover the blank review, the approved ticker and its expiry. Closing the vote kept the approved card on air.",
+    "The independent studio test loaded both examples before recording. It used the Windows speech service outside the sandbox. Windows in the data give the start sample, end sample and expected speech presence. FFmpeg decoded mono 16-bit PCM at 48000 Hz. Peak magnitudes cover the lead-in, the voice after explicit approval and silence after withdrawal.",
+    "A Node check compared the reordered scene-only collection with the original and decoded three positions. A separate room exercise checked the renumbered result from two simulated chats."
+  ],
+  "studio": {
+    "delay_window_seconds": 5,
+    "final": [
+      1,
+      3,
+      2,
+      0
+    ],
+    "followup_separately_approved": true,
+    "fps": 25,
+    "history": [
+      "#4 · 手动撤下 · 手动 · 向左滚动 · 23840 ms",
+      "#4 · 显示 · 手动 · 向左滚动 · 18720 ms",
+      "#3 · 已替换 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 18680 ms",
+      "#3 · 显示 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 17080 ms",
+      "#1 · 计时结束 · 观众投票 · 2 路 · 4 项 · 11920 ms",
+      "#1 · 显示 · 观众投票 · 2 路 · 4 项 · 1920 ms"
+    ],
+    "initial": [
+      1,
+      4,
+      1,
+      1
+    ],
+    "lost": 0,
+    "moderated": [
+      1,
+      3,
+      1,
+      0
+    ],
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 609,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          287,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          305,
+          267
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    },
+    "rehearsal_on_live_refused": true,
+    "remained_after_vote_closed": true,
+    "result_approval_required": true,
+    "retries": 0,
+    "starts_48k": [
+      92160,
+      819840,
+      898560
+    ],
+    "tall": {
+      "frames": 609,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          280,
+          57
+        ],
+        [
+          280,
+          60
+        ],
+        [
+          263,
+          294
+        ],
+        [
+          332,
+          101
+        ]
+      ]
+    },
+    "version": "0.2.188",
+    "wide": {
+      "frames": 609,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          287,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          305,
+          267
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    }
+  },
+  "room": {
+    "counts": [
+      [
+        0,
+        0
+      ],
+      [
+        305,
+        268
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "duration_ms": 8000,
+    "expired": true,
+    "first_round": [
+      0,
+      1,
+      0,
+      1
+    ],
+    "frames": 296,
+    "no_automatic_display": true,
+    "originals": [
+      2,
+      4
+    ],
+    "redacted": true,
+    "runoff": [
+      1,
+      0
+    ],
+    "start_48k": 144000,
+    "ticker": "left"
+  },
+  "voice": {
+    "destinations": 0,
+    "early_withdrawal": true,
+    "peaks": [
+      0,
+      24502,
+      0
+    ],
+    "programme_unchanged": true,
+    "voice_review_reopened": true,
+    "windows_48k": [
+      [
+        97920,
+        126720,
+        false
+      ],
+      [
+        141120,
+        246720,
+        true
+      ],
+      [
+        281280,
+        324480,
+        false
+      ]
+    ]
+  },
+  "collection_check": {
+    "frames": 134,
+    "samples": [
+      67200,
+      132480,
+      193920
+    ],
+    "regions": [
+      {
+        "at": 43,
+        "upper": 0,
+        "lower": 5001
+      },
+      {
+        "at": 77,
+        "upper": 0,
+        "lower": 4974
+      },
+      {
+        "at": 109,
+        "upper": 4924,
+        "lower": 0
+      }
+    ],
+    "unmarked": 0,
+    "reopened_order": [
+      1,
+      3,
+      2
+    ]
+  },
+  "runoff": {
+    "choices": 2,
+    "continuation": {
+      "kind": "runoff",
+      "originals": [
+        2,
+        4
+      ],
+      "round": 2
+    },
+    "counts": [
+      1,
+      2
+    ],
+    "inputs": 2
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52920890166",
+  "limits": [
+    "Isolated Windows tests with synthetic content and local receivers. No Pet Street app, public channel or external account was connected. Native Mac operation, devices, endurance and release acceptance remain open."
+  ]
+}
