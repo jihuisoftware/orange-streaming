@@ -1068,6 +1068,23 @@ fn motion_keys_drag_independently_rehearse_copy_undo_and_reopen() {
 }
 
 #[test]
+fn moonlight_shadows_are_editable_on_both_layouts_and_can_be_undone() {
+    let mut ui = Ui::new();
+    let original = ui.editor.saved_scenes();
+    ui.click("添加光影暖场");
+    ui.settle_media();
+    let saved = ui.store.scenes().unwrap();
+    assert_eq!(&saved.scenes[..original.len()], original.as_slice());
+    assert_eq!(saved.current().name, "月光电台 · 暖场");
+    let moon = &saved.current().layers[0];
+    assert!(moon.landscape.effects.shadow.is_some() && moon.portrait.effects.shadow.is_some());
+    assert_ne!(moon.landscape.bounds, moon.portrait.bounds);
+    assert_eq!(ui.editor.ready(), Some(saved.current()));
+    ui.click("撤销");
+    assert_eq!(ui.editor.saved_scenes(), original);
+}
+
+#[test]
 fn built_in_dawn_is_appended_as_an_independent_motion_scene() {
     let mut ui = Ui::new();
     let original = ui.editor.saved_scenes();
@@ -1144,6 +1161,7 @@ fn effects_are_scoped_to_the_canvas_and_support_copy_undo_and_reset() {
     ui.click("右转 90°");
     ui.click("黑白");
     ui.click("圆角白边");
+    ui.click("柔和阴影");
     ui.click("绿幕");
     let deck = ui.store.scenes().unwrap();
     let layer = deck.current().layers.last().unwrap();
@@ -1156,6 +1174,7 @@ fn effects_are_scoped_to_the_canvas_and_support_copy_undo_and_reset() {
             && fx.saturation == -100
     );
     assert_eq!(fx.rotation, orange_program::scene::effects::Rotation::Right);
+    assert_eq!(fx.shadow, Some(Default::default()));
     assert!(layer.portrait.effects.bypass());
     ui.click("复制效果到竖屏");
     assert_eq!(

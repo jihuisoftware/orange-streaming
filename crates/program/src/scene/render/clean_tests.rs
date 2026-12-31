@@ -27,6 +27,12 @@ fn clean_view_matches_an_independent_composition_without_touching_the_programme_
             h: 510,
         };
         l.opacity = 72;
+        l.effects.shadow = Some(super::super::effects::Shadow {
+            x: -137,
+            y: 193,
+            softness: 123,
+            ..Default::default()
+        });
         l.effects.radius = 28;
         l.effects.border = 47;
         *scene.layers[1].motion.slot(canvas) = Some(Box::new(Track {
@@ -52,6 +58,7 @@ fn clean_view_matches_an_independent_composition_without_touching_the_programme_
             h: 560,
         };
         top.opacity = 53;
+        top.effects.shadow = Some(Default::default());
         scene.layers[3].layout_mut(canvas).bounds = Rect {
             x: 920,
             y: 10,

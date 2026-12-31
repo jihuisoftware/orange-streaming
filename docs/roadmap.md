@@ -462,6 +462,8 @@ The Apple silicon development build can prepare the same NV12 input with [NEON r
 
 ### 1. 独立节目源与场景工作台
 
+The development build supports [per-layout shadows and glows](layer-shadows.md) on visual layers. Verify masked sources, transparent presenter edges, motion, live fades and clean recording on both canvases before use.
+
 根据[开源项目调研和现有代码对照](open-source-review.md)，先用测试源打通节目输入、时钟和输出，再接入真实设备。保留目前的 Rust 媒体进程。
 
 - 第一项交付是无角色的测试节目。来源决定播什么，图层决定出现在哪里，输出决定录制或推到哪里。支持只预览、只录制、只推流和边播边录四种组合。此阶段用测试写入器验证输出启停和隔离，真实录像在阶段 3 验收。

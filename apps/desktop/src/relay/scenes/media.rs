@@ -182,25 +182,44 @@ impl Media {
                         .map(Some)
                 });
             }
-            for (timer, title) in [(false, "添加动效示例"), (true, "添加倒计时暖场")] {
+            let dawn: &[u8] = include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/templates/OrangeDawn.orange-scene"
+            ));
+            let moon: &[u8] = include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../assets/templates/Moonlight.orange-scene"
+            ));
+            for (timer, title, hint, data) in [
+                (
+                    false,
+                    "添加动效示例",
+                    "橘色日出 · 静音暖场，分别设置横竖屏动效，无需摄像头。",
+                    dawn,
+                ),
+                (
+                    true,
+                    "添加倒计时暖场",
+                    "橘色日出与 60 秒画面倒计时。可改时长，默认不会切场或下播。",
+                    dawn,
+                ),
+                (
+                    false,
+                    "添加光影暖场",
+                    "月光电台 · 可编辑的发光月亮、浮云和标题。静音，不自动切场。",
+                    moon,
+                ),
+            ] {
                 if ui
                     .add_enabled(
                         !self.busy() && deck.scenes.len() < MAX_SCENES,
                         egui::Button::new(title),
                     )
-                    .on_hover_text(if timer {
-                        "橘色日出与 60 秒画面倒计时。可改时长，默认不会切场或下播。"
-                    } else {
-                        "橘色日出 · 静音暖场，分别设置横竖屏动效，无需摄像头。"
-                    })
+                    .on_hover_text(hint)
                     .clicked()
                 {
                     self.transfer_task(ui.ctx(), move |store| {
-                        let data = include_bytes!(concat!(
-                            env!("CARGO_MANIFEST_DIR"),
-                            "/../../assets/templates/OrangeDawn.orange-scene"
-                        ));
-                        let mut scene = store?.import_scene_from(&data[..])?;
+                        let mut scene = store?.import_scene_from(data)?;
                         if timer {
                             scene.name = "橘色日出 · 倒计时".into();
                             let layer = scene.layers.last_mut().ok_or("暖场示例缺少标题图层")?;

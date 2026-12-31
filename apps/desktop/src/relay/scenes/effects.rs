@@ -3,7 +3,7 @@ use orange_program::{
     canvas::Canvas,
     scene::{
         Layer,
-        effects::{Key, Rotation, Screen},
+        effects::{Key, Rotation, Screen, Shadow},
     },
 };
 
@@ -99,6 +99,52 @@ pub(super) fn panel(ui: &mut egui::Ui, scene: u32, layer: &mut Layer, canvas: Ca
                     fx.border_rgb = [255; 3];
                 }
             });
+            ui.horizontal_wrapped(|ui| {
+                let mut enabled = fx.shadow.is_some();
+                if ui.checkbox(&mut enabled, "图层投影").changed() {
+                    fx.shadow = enabled.then(Shadow::default);
+                }
+                if ui.small_button("柔和阴影").clicked() {
+                    fx.shadow = Some(Shadow::default());
+                }
+                if ui.small_button("暖色光晕").clicked() {
+                    fx.shadow = Some(Shadow {
+                        x: 0,
+                        y: 0,
+                        softness: 95,
+                        opacity: 85,
+                        rgb: [255, 182, 77],
+                    });
+                }
+            });
+            if let Some(shadow) = &mut fx.shadow {
+                ui.horizontal_wrapped(|ui| {
+                    ui.color_edit_button_srgb(&mut shadow.rgb);
+                    ui.add(
+                        egui::Slider::new(&mut shadow.opacity, 1..=100)
+                            .suffix("%")
+                            .text("投影浓度"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut shadow.softness, 0..=150)
+                            .suffix("‰")
+                            .text("柔化范围"),
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        egui::Slider::new(&mut shadow.x, -250..=250)
+                            .suffix("‰")
+                            .text("水平偏移"),
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut shadow.y, -250..=250)
+                            .suffix("‰")
+                            .text("垂直偏移"),
+                    );
+                });
+                ui.weak("投影跟随抠像后的轮廓。偏移和柔化按显示短边计算，正值向右、向下。");
+            }
             ui.weak("圆角半径与边框宽度按图层短边计算。修改只影响预览，切到直播后才会播出。");
         });
     if copy {

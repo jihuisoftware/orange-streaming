@@ -1,4 +1,5 @@
 mod blackout;
+mod shadow;
 mod slides;
 mod subtitles;
 mod text;
@@ -14,7 +15,7 @@ pub use text::PreparedText;
 
 enum Surface {
     Bars,
-    Colour([u8; 3]),
+    Colour([u8; 4]),
     Bitmap(Arc<RgbaImage>),
 }
 
@@ -37,6 +38,7 @@ struct Draw {
     effects: Effects,
     filter: Option<Box<Filter>>,
     mask: Vec<Edge>,
+    shadow: Option<Box<shadow::Mask>>,
     hide_missing: bool,
     live: Option<u32>,
     layout: Layout,
@@ -50,6 +52,55 @@ struct Draw {
     rows: Vec<usize>,
     opacity: u32,
     surface: Surface,
+}
+
+impl Surface {
+    fn solid([r, g, b]: [u8; 3]) -> Self {
+        Self::Colour([r, g, b, 255])
+    }
+}
+
+impl Draw {
+    fn source_line<'a>(&'a self, pixels: &'a [[u8; 4]], width: usize, dy: usize) -> &'a [[u8; 4]] {
+        let sy = self.rows[dy];
+        let offset = |stride| {
+            if self.effects.rotation.swaps() {
+                sy
+            } else {
+                sy * stride
+            }
+        };
+        match &self.surface {
+            Surface::Bars => &pixels[offset(width)..],
+            Surface::Colour(pixel) => std::slice::from_ref(pixel),
+            Surface::Bitmap(img) => {
+                &img.as_raw().as_chunks::<4>().0[offset(img.width() as usize)..]
+            }
+        }
+    }
+
+    /// Resolve exclusions before reading any channel. Shadows and foreground
+    /// pixels must agree about the silhouette at keyed and rounded edges.
+    #[inline]
+    fn styled(
+        &self,
+        src: &[[u8; 4]],
+        blocked: Option<(u128, &[u128])>,
+        dx: usize,
+        dy: usize,
+    ) -> [u8; 4] {
+        let mut pixel = if blocked.is_some_and(|(bits, cols)| cols[dx] & bits != 0) {
+            [0, 0, 0, 255]
+        } else {
+            let raw = src[self.columns[dx]];
+            self.filter.as_ref().map_or(raw, |filter| filter.apply(raw))
+        };
+        if let Some(edge) = self.mask.get(dy) {
+            let depth = dx.min(self.columns.len() - 1 - dx);
+            pixel = edge.apply(pixel, depth, self.effects.border_rgb);
+        }
+        pixel
+    }
 }
 
 const MISSING: [u8; 3] = [45, 52, 63];
@@ -128,6 +179,7 @@ pub struct Compositor {
     pattern: Vec<u8>,
     previous: Vec<u8>,
     cache: Vec<u8>,
+    shadow_work: shadow::Scratch,
 }
 
 impl Compositor {
@@ -170,9 +222,9 @@ impl Compositor {
             let mut slides = None;
             let surface = match &layer.input {
                 Input::Media { clip } if !clip.file.format.video() => continue,
-                Input::Media { .. } => Surface::Colour(MISSING),
-                Input::Capture { .. } | Input::Avatar { .. } => Surface::Colour(MISSING),
-                Input::Solid { rgb } => Surface::Colour(*rgb),
+                Input::Media { .. } => Surface::solid(MISSING),
+                Input::Capture { .. } | Input::Avatar { .. } => Surface::solid(MISSING),
+                Input::Solid { rgb } => Surface::solid(*rgb),
                 Input::Pattern => Surface::Bars,
                 Input::Timer { timer } => {
                     let (clock, bitmap) = timer::Face::prepare(
@@ -213,7 +265,7 @@ impl Compositor {
                 _ => None,
             };
             let motion = layer.motion.get(canvas).cloned().map(Box::new);
-            if motion.is_some() || slides.is_some() {
+            if motion.is_some() || slides.is_some() || layout.effects.shadow.is_some() {
                 // Animated bounds may reach scanlines outside the initial
                 // rectangle. Never copy a stale band across a moving edge.
                 bands.extend(0..height);
@@ -263,6 +315,7 @@ impl Compositor {
                 effects,
                 filter: Filter::prepare(effects),
                 mask,
+                shadow: effects.shadow.map(shadow::Mask::new),
                 hide_missing: matches!(layer.input, Input::Media { .. } | Input::Avatar { .. }),
                 live: dynamic.map(|_| layer.id),
                 layout,
@@ -292,6 +345,7 @@ impl Compositor {
             pattern: vec![0; width * BAR_ROWS * 4],
             previous: vec![0; width * BAR_ROWS * 4],
             cache: vec![0; width * height * 4],
+            shadow_work: Default::default(),
         };
         prepared.update(0, true);
         Ok(prepared)
@@ -404,6 +458,9 @@ impl Compositor {
                     continue;
                 }
             }
+            if layer.dirty {
+                layer.invalidate_shadow();
+            }
             let level = layer.fade.at(elapsed);
             if layer.motion.is_none()
                 && layer.live.is_none()
@@ -431,6 +488,7 @@ impl Compositor {
                 let (page, hidden) = player.select(clock, &mut layer.coverage);
                 if let Some(frame) = page {
                     layer.surface = Surface::Bitmap(frame);
+                    layer.invalidate_shadow();
                     // Each page may have a different aspect ratio, rotation
                     // mapping and exclusions inherited from its original.
                     resize = true;
@@ -456,7 +514,8 @@ impl Compositor {
                 };
                 if !same {
                     layer.surface =
-                        next.map_or(Surface::Colour(MISSING), |img| Surface::Bitmap(img.clone()));
+                        next.map_or(Surface::solid(MISSING), |img| Surface::Bitmap(img.clone()));
+                    layer.invalidate_shadow();
                     changed = true;
                 }
                 if next.is_some() {
@@ -517,6 +576,9 @@ impl Compositor {
         );
         let pixels = self.pattern.as_chunks::<4>().0;
         let previous = self.previous.as_chunks::<4>().0;
+        for layer in &mut self.layers {
+            layer.refresh_shadow(pixels, self.width, &mut self.shadow_work);
+        }
         // Static image and text layers are cached. During a sweep update only
         // the affected columns, including any transparent overlays above them.
         let mut changed = [None; BAR_ROWS];
@@ -540,15 +602,11 @@ impl Compositor {
             };
             if !initial {
                 for l in &self.layers {
-                    if y < l.top || y >= l.top + l.rows.len() {
-                        continue;
-                    }
-                    // Recompose all overlapping content where opacity, text
-                    // or a timer changed. Moving bounds invalidate all bands.
                     if l.dirty {
-                        lo = lo.min(l.left);
-                        hi = hi.max(l.left + l.columns.len());
-                    } else if matches!(l.surface, Surface::Bars)
+                        l.extend_span(y, self.width, &mut lo, &mut hi);
+                    } else if y >= l.top
+                        && y < l.top + l.rows.len()
+                        && matches!(l.surface, Surface::Bars)
                         && let Some((x0, x1)) = changed[l.rows[y - l.top]]
                     {
                         lo = lo.min(l.left + l.columns.partition_point(|&x| x < x0));
@@ -588,13 +646,8 @@ impl Compositor {
             let (y, end) = (band[0], band[1]);
             let mut area = self.width..0;
             for layer in &self.layers {
-                if layer.overlay
-                    && layer.opacity > 0
-                    && y >= layer.top
-                    && y < layer.top + layer.rows.len()
-                {
-                    area.start = area.start.min(layer.left);
-                    area.end = area.end.max(layer.left + layer.columns.len());
+                if layer.overlay && layer.opacity > 0 {
+                    layer.extend_span(y, self.width, &mut area.start, &mut area.end);
                 }
             }
             if area.is_empty() {
@@ -638,6 +691,9 @@ fn compose(
         {
             continue;
         }
+        if let Some(shadow) = &layer.shadow {
+            shadow.paint(row, y, area.clone(), layer.opacity);
+        }
         if y < layer.top || y >= layer.top + layer.rows.len() {
             continue;
         }
@@ -646,21 +702,7 @@ fn compose(
         if x0 >= x1 {
             continue;
         }
-        let sy = layer.rows[y - layer.top];
-        let offset = |stride| {
-            if layer.effects.rotation.swaps() {
-                sy
-            } else {
-                sy * stride
-            }
-        };
-        let src = match &layer.surface {
-            Surface::Bars => &pixels[offset(width)..],
-            Surface::Colour([r, g, b]) => &[[*r, *g, *b, 255]][..],
-            Surface::Bitmap(img) => {
-                &img.as_raw().as_chunks::<4>().0[offset(img.width() as usize)..]
-            }
-        };
+        let src = layer.source_line(pixels, width, y - layer.top);
         let first = x0 - layer.left;
         let columns = &layer.columns[first..];
         let dest = &mut row[x0..x1];
@@ -671,22 +713,8 @@ fn compose(
                 blend(dest, src[x], layer.opacity);
             }
         } else {
-            let edge = layer.mask.get(y - layer.top);
-            for (i, (dest, &x)) in dest.iter_mut().zip(columns).enumerate() {
-                let mut pixel = if blocked.is_some_and(|(bits, cols)| cols[first + i] & bits != 0) {
-                    // Never sample the excluded colour or alpha. The keyer
-                    // and colour corrections cannot reveal those pixels.
-                    [0, 0, 0, 255]
-                } else if let Some(filter) = &layer.filter {
-                    filter.apply(src[x])
-                } else {
-                    src[x]
-                };
-                if let Some(edge) = edge {
-                    let dx = first + i;
-                    let depth = dx.min(layer.columns.len() - 1 - dx);
-                    pixel = edge.apply(pixel, depth, layer.effects.border_rgb);
-                }
+            for (i, dest) in dest.iter_mut().enumerate() {
+                let pixel = layer.styled(src, blocked, first + i, y - layer.top);
                 blend(dest, pixel, layer.opacity);
             }
         }

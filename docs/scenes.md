@@ -496,6 +496,8 @@ Windows 使用硬件编码时，每个画幅最多交给编码线程一帧，两
 
 ## 0.2.15 图层效果与内置示例
 
+The development build adds [shadows and glows](layer-shadows.md) after keying, masking and framing. The shadow follows the display shape and is excluded with its owner from clean recordings.
+
 「图层效果」位于位置和裁剪下方。每个画幅独立保存一套参数，支持复制到另一画幅、重置、撤销和重做。锁定图层后不可改动。纯音频图层不显示画面设置。场景清单只在效果偏离默认值时写入 `effects`。旧场景没有该字段时保留原样。带有新效果的场景需在 0.2.15 或更新版本使用。
 
 1. 裁剪以原始素材为准，之后按所选方向转动 90° 或 180°，再水平镜像或上下翻转。保持比例时按旋转后尺寸适配图层。采集分辨率改变后重新计算映射。

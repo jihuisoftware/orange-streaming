@@ -41,6 +41,29 @@ impl Default for Key {
     }
 }
 
+/// Signed offsets and softness are in thousandths of the fitted short edge.
+/// The color never comes from a covered source pixel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Shadow {
+    pub x: i16,
+    pub y: i16,
+    pub softness: u8,
+    pub opacity: u8,
+    pub rgb: [u8; 3],
+}
+impl Default for Shadow {
+    fn default() -> Self {
+        Self {
+            x: 25,
+            y: 45,
+            softness: 55,
+            opacity: 55,
+            rgb: [0; 3],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Effects {
@@ -56,6 +79,8 @@ pub struct Effects {
     /// Inside stroke in thousandths of the shorter displayed edge.
     pub border: u8,
     pub border_rgb: [u8; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Shadow>,
 }
 impl Default for Effects {
     fn default() -> Self {
@@ -70,6 +95,7 @@ impl Default for Effects {
             radius: 0,
             border: 0,
             border_rgb: [255; 3],
+            shadow: None,
         }
     }
 }
@@ -80,6 +106,12 @@ impl Effects {
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.radius > 50
             || self.border > 100
+            || self.shadow.is_some_and(|s| {
+                !(-250..=250).contains(&s.x)
+                    || !(-250..=250).contains(&s.y)
+                    || s.softness > 150
+                    || !(1..=100).contains(&s.opacity)
+            })
             || [self.brightness, self.contrast, self.saturation]
                 .iter()
                 .any(|v| !(-100..=100).contains(v))

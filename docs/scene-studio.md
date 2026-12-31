@@ -109,6 +109,8 @@ Mac 的 VideoToolbox 编码器会请求[源像素缓冲池](https://developer.ap
 
 ## 打开编辑器
 
+For an inset, title or transparent presenter, open **图层效果** to [add a shadow or glow](layer-shadows.md). Check the opposite orientation and the clean recording before taking the scene.
+
 Windows 在工作台顶栏点击「独立场景制作」，或运行 `orange-streaming.exe --scene-studio`。macOS 开发版直接进入场景制作。两端共用编辑器、场景包、图片与媒体校验、文字合成、预览和角色渲染协议。这个窗口使用独立的历史目录，不读取既有房间的凭据和排期。只有在「录制与推流」中检查并确认设置后才开始输出。[独立输出与收尾](studio-output.md)
 
 独立窗口在 Windows 上优先使用 Direct3D 12，在 Mac 上配置 Metal。运行 `orange-streaming.exe --scene-studio --opengl` 可在 Windows 使用备用显示方式。部分系统无法通过窗口采集读取 OpenGL 画面。Windows 直播间总览和资料管理也跟随这项选择。直接运行时可用 `--opengl` 或 `--profile-manager --opengl`。此选择不改变推流或录像的编码方式。

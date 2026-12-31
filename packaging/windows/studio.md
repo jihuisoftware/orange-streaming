@@ -1020,6 +1020,10 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 
 ## 给图层添加画面效果
 
+Choose **添加光影暖场** to append the built-in **月光电台 · 暖场** scene. Edit the title and animated moon independently on each canvas. The example is silent. Adding it does not take it live.
+
+Use **柔和阴影** to add depth or **暖色光晕** to add a centered glow. Set the color, strength, horizontal and vertical offsets and softness for this orientation. The offsets and softness are thousandths of the fitted short edge. A positive offset moves right or down. Uncheck **图层投影** to remove it. Masked areas cast an opaque cover. The effect follows its owner during movement and fades and is excluded together with the layer from clean recordings. Use compatible builds on all receiving desks.
+
 1. 在「直播中控 → 场景制作」选择画幅和图层，展开「图层效果」。锁定的图层需先解锁，纯音频素材不显示画面控制。
 2. 绿幕或蓝幕拍摄的摄像头、图片和视频可选择相应的抠像方式。在图层下方放置替换背景，降低「保留门槛」可移除更多幕布，提高门槛可保护主体。「边缘柔化」控制透明度过渡，「去溢色」减弱主体边缘的绿色或蓝色。与幕布同色的衣服也可能被抠除，请先预览。
 3. 可水平镜像、上下翻转、每次转向 90°，调整亮度、对比度、饱和度，或应用「黑白」。裁剪作用在原始素材上，随后旋转，再执行镜像与翻转。圆角半径和边框宽度按图层短边计算。可用「圆角白边」快速制作画中画。

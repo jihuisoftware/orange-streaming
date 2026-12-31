@@ -4,6 +4,7 @@ use super::*;
 mod parallel;
 mod picture;
 mod replace;
+mod shadows;
 use crate::relay::scenes::PlacementDesk;
 use orange_program::scene::{Input, Rect, Scene, media::Clip};
 use std::path::Path;
