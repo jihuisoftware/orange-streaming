@@ -1,6 +1,6 @@
-//! Reuse only an entire self-contained second of a perfectly still picture.
-//! This runs on the encoder thread. The programme still dispatches every
-//! tick and owns all audio, emergency covers, delivery and loss accounting.
+//! Collect a bounded, independently decodable second on the codec thread.
+//! A completed cycle belongs to the programme lane until the first mismatch.
+mod history;
 use super::{Codec, Message, Profile, Result};
 use bytes::Bytes;
 
@@ -11,14 +11,28 @@ mod tests;
 
 const SECOND: u64 = crate::encode::RATE as u64;
 
+#[derive(Default)]
+pub(super) struct Cycle {
+    history: history::History,
+    group: Vec<Bytes>,
+}
+
+impl Cycle {
+    pub(super) fn repeat(&mut self, pixels: &[u8], at: u64, step: u64) -> Option<Message> {
+        let index = ((at % SECOND) / step) as usize;
+        self.history
+            .matches(index, pixels)
+            .then(|| Message::Video((at / 48) as u32, self.group[index].clone()))
+    }
+}
+
 pub(super) struct Encoder<C> {
     codec: C,
     step: u64,
     next: u64,
     max_bytes: usize,
     bytes: usize,
-    pixels: Vec<u8>,
-    group: Vec<Bytes>,
+    cycle: Cycle,
     reused: bool,
 }
 
@@ -31,15 +45,13 @@ impl<C> Encoder<C> {
             // Do not repeat an oversized keyframe burst on every second.
             max_bytes: profile.bitrate_kbps as usize * 125,
             bytes: 0,
-            pixels: Vec::new(),
-            group: Vec::with_capacity(profile.rate.fps() as usize),
+            cycle: Cycle::default(),
             reused: false,
         }
     }
 
     fn discard(&mut self) {
-        self.group.clear();
-        self.pixels.clear();
+        self.cycle = Cycle::default();
         self.bytes = 0;
     }
 
@@ -66,6 +78,13 @@ impl<C: Codec> Codec for Encoder<C> {
     fn hardware_active(&self) -> Option<bool> {
         self.codec.hardware_active()
     }
+    fn take_cycle(&mut self) -> Option<Box<Cycle>> {
+        if self.cycle.group.len() != (SECOND / self.step) as usize {
+            return None;
+        }
+        self.bytes = 0;
+        Some(Box::new(std::mem::take(&mut self.cycle)))
+    }
     fn reused(&self) -> bool {
         self.reused
     }
@@ -76,17 +95,18 @@ impl<C: Codec> Codec for Encoder<C> {
         }
         let discontinuity = at != self.next;
         self.next = at.checked_add(self.step).ok_or("picture clock overflow")?;
-        let index = ((at % SECOND) / self.step) as usize;
-        let ms = (at / 48) as u32;
-        // Equality includes every channel and pixel, including small overlays.
-        // Retain no keys across an explicit refresh or missing input tick.
-        if key || discontinuity || (!self.group.is_empty() && pixels != self.pixels) {
+        if key || discontinuity {
             self.discard();
         }
-        if self.group.len() == (SECOND / self.step) as usize {
-            self.reused = true;
-            return Ok(vec![Message::Video(ms, self.group[index].clone())]);
+        if self.cycle.group.len() == (SECOND / self.step) as usize {
+            if let Some(packet) = self.cycle.repeat(pixels, at, self.step) {
+                self.reused = true;
+                return Ok(vec![packet]);
+            }
+            self.discard();
         }
+        let index = ((at % SECOND) / self.step) as usize;
+        let ms = (at / 48) as u32;
 
         // During reuse the decoder followed the cached GOP and the native
         // codec did not advance. No prediction may cross back into live video.
@@ -94,18 +114,16 @@ impl<C: Codec> Codec for Encoder<C> {
         let packets = self
             .codec
             .compress(pixels, at, key || discontinuity || resuming)?;
-        if resuming && Self::picture(&packets, ms, true).is_none() {
-            return Err("missing IDR after static video".into());
+        if (resuming || discontinuity) && Self::picture(&packets, ms, true).is_none() {
+            return Err("missing IDR after video reuse or discontinuity".into());
         }
-        if index == self.group.len() && !pixels.is_empty() {
+        if index == self.cycle.group.len() && !pixels.is_empty() {
             if let Some(data) = Self::picture(&packets, ms, index == 0)
                 && data.len() <= self.max_bytes.saturating_sub(self.bytes)
+                && self.cycle.history.record(pixels)
             {
-                if index == 0 {
-                    self.pixels.extend_from_slice(pixels);
-                }
                 self.bytes += data.len();
-                self.group.push(data.clone());
+                self.cycle.group.push(data.clone());
             } else {
                 self.discard();
             }

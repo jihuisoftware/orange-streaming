@@ -78,7 +78,7 @@ test("receiver failure annotations attach only the matching numeric measurements
     const [audio, video] = d.annotations(1);
     assert.match(audio, /start 2112, end -1025 samples/);
     assert.match(video, /skipped 3, lagged 0, max encoder skips 3, late 1, peak encode 71234 us/);
-    assert.match(video, /still reuse 60\/410, hardware lanes 1, peak dispatch component 83 us/);
+    assert.match(video, /picture reuse 60\/410, hardware lanes 1, peak dispatch component 83 us/);
     assert.doesNotMatch(audio + video, /private|warning|%/);
 });
 
@@ -185,7 +185,7 @@ test("publish bounded reuse counts only after all receiver trials pass", () => {
     for (let i = 0; i < 5; i++) d.line("Receiver encoder work 30 17 300 -1 280");
     assert.equal(d.notices().length, 1);
     d.line("Receiver encoder work 25 42 301 2 12");
-    assert.match(d.notices()[1], /Still reuse 127\/1801 replies, hardware lanes per trial -1\/-1\/-1\/-1\/-1\/2/);
+    assert.match(d.notices()[1], /Picture reuse 127\/1801 frames, hardware lanes per trial -1\/-1\/-1\/-1\/-1\/2/);
 });
 
 
@@ -222,6 +222,19 @@ test("storage notices include only approved metrics", () => {
     assert.equal(notices.length, 2);
     assert.match(notices[0], /sync, 3\/4 parts sealed, 21 AV pairs/);
     assert.ok(notices.every(line => !line.includes("never publish")));
+});
+
+test("only report bounded and consistent loop counters for the corresponding checks", () => {
+    const d = new NativeDiagnostics("app");
+    const source = "apps/desktop/src/production/tests/deferred.rs";
+    const row = "Picture delivery 1 0 0 0 0 500 2100 ";
+    d.line(row + "45 123");
+    for (const bad of ["54 53","-1 9","5 9999999999","5 50::warning", "private 123"]) d.line(row + bad);
+    assert.deepEqual(d.notices(), ["::notice title=Mac app::reused 45/123 pictures"]);
+    d.line("thread 'hidden' panicked at " + source + ":40:9:");
+    assert.ok(d.annotations(101)[0].endsWith(", reused 45/123 pictures"));
+    d.line(row + "-1 -1");
+    assert.deepEqual(d.notices(), []);
 });
 
 test("snapshot timing follows only the affected check and rejects untrusted data", () => {

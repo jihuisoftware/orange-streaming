@@ -426,7 +426,7 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Encoder timing and frame preparation](parallel-encoding.md#native-frame-preparation) separate dispatch and codec time by output. Windows x64 uses an optional vectorised NV12 conversion with a portable fallback. The programme still rejects late pictures, even after a cover or a scene change.
 
-For [concurrent Mac video encoding](static-encoding.md), compare still slides, changing overlays and immediate covers on both architectures. Verify the first changed frame, refresh keyframes, timestamps and both playlist receivers, including a moving programme with no opportunity for reuse.
+For [concurrent Mac video encoding](static-encoding.md), compare still slides, one-second loops, changing overlays and immediate covers on both architectures. Decode the sweep, flash and cut at 25 and 30 fps. Retain the shared 55 ms limit and zero-skip checks for deferred publishing and disk pressure. Verify the first changed frame, refresh keyframes, timestamps and both playlist receivers, including a moving programme with no opportunity for reuse.
 
 The Apple silicon development build can prepare the same NV12 input with [NEON row conversion](parallel-encoding.md#native-frame-preparation). Native encoding and receiver checks remain required for both orientations. The 55 ms dispatch deadline and zero-skip checks remain unchanged.
 

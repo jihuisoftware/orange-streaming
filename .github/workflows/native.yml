@@ -372,13 +372,14 @@ jobs:
           set -- "$PWD"/target/installer/mac-*/output/review
           test "$#" -eq 1
           node tools/test-support/recording-review.mjs "$1"
-      - name: Decode static AVC groups and the first changed frame
+      - name: Decode still and moving AVC groups and the first changed frame
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |
           set -o pipefail
           host=$(rustc -vV | awk '/^host:/ { print $2 }')
-          cargo test --release --locked --target "$host" -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture native::parallel::still::decode::static_work_decodes_both_rates_and_a_fresh_cover | tee "$RUNNER_TEMP/still-avc.log"
+          cargo test --release --locked --target "$host" -p orange-media-worker --bin orange-media-worker -- --ignored --test-threads=1 --nocapture native::parallel::still::decode::static_work_decodes_ | tee "$RUNNER_TEMP/still-avc.log"
           test "$(grep -c 'Still AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
+          test "$(grep -c 'Loop AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

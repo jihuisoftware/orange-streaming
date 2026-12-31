@@ -101,6 +101,7 @@ export class NativeDiagnostics {
     #full = false;
     #reports = [];
     #trials = [];
+    #cycle;
     #encoderWork = [];
     #observations = new Map();
     #arch;
@@ -144,13 +145,14 @@ export class NativeDiagnostics {
         // Plain integer counters only. Bind each measurement to its own
         // job and source so an unrelated diagnostic cannot inherit it.
         if (this.#job.endsWith("storage") || this.#job === "app") {
-            const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})$/);
-            if (picture) {
+            const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})(?: (\d{1,9}) (\d{1,9})| -1 -1)?$/);
+            if (picture && !(+picture[2] > +picture[3])) {
+                this.#cycle = +picture[3] > 0 ? `reused ${picture[2]}/${picture[3]} pictures` : undefined;
                 const [parts, skips, lag, missed, late, dispatch, encode] = picture[1].split(" ");
                 const file = this.#job === "app" ? "apps/desktop/src/production/tests/deferred.rs"
                     : "apps/media-worker/tests/interop/storage_volume.rs";
                 this.#observations.set(file,
-                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us`);
+                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us` + (this.#cycle ? `, ${this.#cycle}` : ""));
             }
         }
         // Publish only bounded numeric observations from receiver fixtures.
@@ -173,7 +175,7 @@ export class NativeDiagnostics {
             if (gap) {
                 const last = this.#encoderWork.at(-1);
                 const detail = last?.fps === +gap[1]
-                    ? `, still reuse ${last.reused}/${last.replies}, hardware lanes ${last.hardware}, peak dispatch component ${last.dispatch} us`
+                    ? `, picture reuse ${last.reused}/${last.replies}, hardware lanes ${last.hardware}, peak dispatch component ${last.dispatch} us`
                     : "";
                 this.#observations.set("timing.rs",
                     `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us` + detail);
@@ -225,16 +227,18 @@ export class NativeDiagnostics {
             if (this.#encoderWork.length === 6) {
                 const total = key => this.#encoderWork.reduce((sum, t) => sum + t[key], 0);
                 const hardware = this.#encoderWork.map(t => t.hardware).join("/");
-                notices.push(prefix + `Still reuse ${total("reused")}/${total("replies")} replies, hardware lanes per trial ${hardware} (-1 unknown)`);
+                notices.push(prefix + `Picture reuse ${total("reused")}/${total("replies")} frames, hardware lanes per trial ${hardware} (-1 unknown)`);
             }
             return notices;
         }
-        return this.#reports.map(r => {
+        const notices = this.#reports.map(r => {
             const files = [r.wide, r.tall, r.resumed];
             const peak = Math.max(...files.map(m => m.abs_p95_ms));
             const pairs = files.reduce((n, m) => n + m.pairs, 0);
             return prefix + `${r.fault}, ${r.complete_parts}/${r.parts} parts sealed, ${pairs} AV pairs, worst P95 ${peak.toFixed(2)} ms, zero retries`;
         });
+        if (this.#cycle) notices.push(prefix + this.#cycle);
+        return notices;
     }
 
     annotations(code) {

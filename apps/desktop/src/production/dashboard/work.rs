@@ -58,7 +58,7 @@ fn static_work(health: &Value) -> Option<String> {
         None => return None,
     };
     Some(format!(
-        "{mode} · 静止画面复用 {reused} 帧 · 共返回 {replies} 帧"
+        "{mode} · 重复画面复用 {reused} 帧 · 共完成 {replies} 帧"
     ))
 }
 
@@ -117,7 +117,7 @@ fn static_work_separates_runtime_acceleration_from_reuse() {
     assert!(
         static_work(&lane)
             .unwrap()
-            .contains("硬件编码 · 静止画面复用 25 帧")
+            .contains("硬件编码 · 重复画面复用 25 帧")
     );
     lane["timing"]["hardware"] = false.into();
     assert!(static_work(&lane).unwrap().contains("软件编码"));

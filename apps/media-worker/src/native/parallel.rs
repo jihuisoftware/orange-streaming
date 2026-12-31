@@ -71,11 +71,17 @@ enum Reply {
         at: u64,
         pixels: Vec<u8>,
         packets: Result<Vec<Message>>,
+        #[cfg(any(target_os = "macos", test))]
+        cycle: Option<Box<still::Cycle>>,
         cost: Cost,
     },
     Reopened(Message),
 }
 trait Codec {
+    #[cfg(any(target_os = "macos", test))]
+    fn take_cycle(&mut self) -> Option<Box<still::Cycle>> {
+        None
+    }
     fn reused(&self) -> bool {
         false
     }
@@ -156,6 +162,8 @@ fn run<C: Codec>(
             let failed = packets.is_err();
             if results
                 .send(Reply::Frame {
+                    #[cfg(any(target_os = "macos", test))]
+                    cycle: codec.take_cycle(),
                     at: request.at,
                     cost,
                     pixels: request.pixels,
@@ -197,6 +205,10 @@ pub(super) struct Lane {
     next: u64,
     step: u64,
     refresh: bool,
+    #[cfg(any(target_os = "macos", test))]
+    cycle: Option<Box<still::Cycle>>,
+    #[cfg(any(target_os = "macos", test))]
+    local: Option<(Message, Cost)>,
     pub(super) header: Message,
     pub(super) timing: Timing,
     #[cfg(all(test, windows))]
@@ -236,6 +248,10 @@ impl Lane {
             replies,
             state: State::Idle,
             timing: Timing::default(),
+            #[cfg(any(target_os = "macos", test))]
+            cycle: None,
+            #[cfg(any(target_os = "macos", test))]
+            local: None,
             next: 0,
             step,
             refresh: false,
@@ -282,11 +298,33 @@ impl Lane {
             return Err(Miss::Order);
         }
         let len = pixels.len();
+        let key = std::mem::take(&mut self.refresh) || at != self.next;
+        // No second thread or channel on an exact hit. The worker remains
+        // idle at the end of the original group. A later submission skips
+        // codec time and therefore has to produce a fresh IDR.
+        #[cfg(any(target_os = "macos", test))]
+        if let Some(cycle) = &mut self.cycle {
+            let started = Instant::now();
+            if !key && let Some(packet) = cycle.repeat(pixels, at, self.step) {
+                let cost = Cost {
+                    sample_48k: at,
+                    dispatch_us: 0,
+                    encode_us: started.elapsed().as_micros() as u64,
+                    reused: true,
+                    hardware: self.timing.hardware,
+                };
+                self.local = Some((packet, cost));
+                self.next = at + self.step;
+                self.state = State::Waiting(at, len);
+                return Ok(());
+            }
+            self.cycle = None;
+        }
         let request = Request {
             submitted: Instant::now(),
             at,
             pixels: std::mem::take(pixels),
-            key: std::mem::take(&mut self.refresh) || at != self.next,
+            key,
             #[cfg(all(test, windows))]
             fault: std::mem::take(&mut self.fault),
         };
@@ -315,16 +353,28 @@ impl Lane {
         if sample != at {
             return Err(Miss::Order);
         }
+        #[cfg(any(target_os = "macos", test))]
+        if let Some((packet, cost)) = self.local.take() {
+            self.state = State::Idle;
+            self.timing.observe(cost, false);
+            return Ok(vec![packet]);
+        }
         let reply = self
             .replies
             .recv_timeout(until.saturating_duration_since(Instant::now()));
         match reply {
             Ok(Reply::Frame {
                 at: returned,
+                #[cfg(any(target_os = "macos", test))]
+                cycle,
                 pixels: buffer,
                 packets,
                 cost,
             }) if returned == at => {
+                #[cfg(any(target_os = "macos", test))]
+                {
+                    self.cycle = cycle;
+                }
                 self.timing.observe(cost, false);
                 *pixels = buffer;
                 self.state = State::Idle;

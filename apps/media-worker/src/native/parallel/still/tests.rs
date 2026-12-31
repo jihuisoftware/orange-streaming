@@ -67,7 +67,7 @@ fn static_work_uses_a_complete_group_and_returns_to_live_on_any_pixel_change() {
             codec.codec.calls.last().unwrap(),
             &((3 * n + 4) * codec.step, true)
         );
-        assert!(!codec.reused() && codec.group.is_empty());
+        assert!(!codec.reused() && codec.cycle.group.is_empty());
         assert_eq!(packet(&mut codec, &pixels, 3 * n + 5, false)[0], 0x27);
     }
 }
@@ -151,6 +151,58 @@ fn static_work_stays_per_lane_and_counts_only_timely_replies() {
         (timing.replies, timing.late, timing.reused, timing.hardware),
         (1, 1, 0, Some(true))
     );
+}
+
+#[test]
+fn static_work_local_cycle_obeys_order_refresh_and_discontinuities() {
+    use super::super::{Lane, Miss};
+    use std::time::{Duration, Instant};
+    let step = 1920;
+    for (next, force) in [(31, true), (34, false), (31, false)] {
+        let mut lane = Lane::start(step, || {
+            Ok(Encoder::new(
+                Probe::default(),
+                &Profile {
+                    rate: Rate::Fps25,
+                    ..Default::default()
+                },
+            ))
+        })
+        .unwrap();
+        let mut pixels = vec![0; 4096];
+        for i in 0..31 {
+            let at = step * i;
+            pixels[0] = (i % 25) as u8;
+            lane.begin(at, &mut pixels).unwrap();
+            if i >= 25 {
+                assert_eq!(pixels.len(), 4096);
+                assert!(lane.local.is_some());
+                assert_eq!(lane.begin(at, &mut pixels), Err(Miss::Order));
+                assert!(matches!(
+                    lane.finish(at + step, &mut pixels, Instant::now()),
+                    Err(Miss::Order)
+                ));
+            }
+            let packets = lane
+                .finish(at, &mut pixels, Instant::now() + Duration::from_secs(2))
+                .unwrap();
+            assert!(matches!(&packets[0],Message::Video(_,b) if b[5]==pixels[0]));
+        }
+        pixels[0] = (next % 25) as u8;
+        if force {
+            lane.request_keyframe();
+        } else if next == 31 {
+            pixels[4095] = 1;
+        }
+        let at = step * next;
+        lane.begin(at, &mut pixels).unwrap();
+        assert!(lane.local.is_none() && pixels.is_empty());
+        let packets = lane
+            .finish(at, &mut pixels, Instant::now() + Duration::from_secs(2))
+            .unwrap();
+        assert!(matches!(&packets[0],Message::Video(_,b) if b[0]==0x17 && b[6]==26));
+        assert_eq!(lane.timing.reused, 6);
+    }
 }
 
 #[test]

@@ -6,7 +6,7 @@ Try the [dual-output check](dual-trial.md) before a show to exercise both encode
 
 ## Apple encoder timing
 
-Concurrent Mac encoders can [reuse a complete second of static video](static-encoding.md) after verifying every input byte. The live timing panel reports successful reuse and the hardware selection returned by VideoToolbox when available.
+Concurrent Mac encoders can [reuse a complete second of still or repeating video](static-encoding.md) after verifying every input byte. The live timing panel reports successful reuse and the hardware selection returned by VideoToolbox when available.
 
 Dedicated Mac video encoder threads request the same user-initiated scheduling class as the capture audio threads. The request leaves higher inherited classes intact. It does not modify Tokio pool threads, change dispatch deadlines, extend a queue or allow late frames through. Watch both dispatch and encoding costs when testing recording failures. The full-volume check still requires zero skipped frames on both publishing connections.
 
@@ -36,7 +36,7 @@ The stages are wall-clock intervals on the programme thread. A slow frame does n
 
 ## Delivery and privacy
 
-Each concurrent encoder opens and releases its own native objects. At most one frame per encoder is outstanding. The worker transfers ownership of the RGBA buffer and gets it back together with the encoded packets. Only the programme thread can send them. A new tick cannot overtake the current one. Keyframe requests travel with the intended frame. A shared-canvas clean recording has its own pixels, encoder headers and local feed. Public output is delivered before collecting that private result. A failed private branch is disconnected without falling back to the public pixels.
+Each concurrent encoder opens and releases its own native objects. At most one frame per encoder is outstanding. For each native request the worker transfers ownership of the RGBA buffer and gets it back together with the encoded packets. A verified local match keeps the buffer on the programme thread. Only the programme thread can send them. A new tick cannot overtake the current one. Keyframe requests travel with the intended frame. A shared-canvas clean recording has its own pixels, encoder headers and local feed. Public output is delivered before collecting that private result. A failed private branch is disconnected without falling back to the public pixels.
 
 Concurrent encoders share a 55 ms wait budget for each tick. See [recovery when an encoder stalls](recording-encoder-recovery.md) for late frame handling, keyframe requirements and recording boundaries. External RTMP passthrough does not use this path.
 
@@ -46,7 +46,7 @@ Windows converts packed RGBA into limited-range BT.601 NV12. Each pair of rows s
 
 On Apple silicon with NEON and Intel Macs with AVX2, the worker first requests a video-range [420v source](https://developer.apple.com/documentation/corevideo/kcvpixelformattype_420ypcbcr8biplanarvideorange). It sets the [compression matrix](https://developer.apple.com/documentation/videotoolbox/kvtcompressionpropertykey_ycbcrmatrix) and the source attachment to BT.601. The [Core Video writer](../apps/media-worker/src/encode/apple/pixels.rs) checks both planes before writing directly into the locked lease. It validates dimensions, addresses, stride, capacity and overlap. If setup or the first test picture fails, the worker retries with the original opaque BGRA input before publishing any header. Other configurations continue to use BGRA. A new session must pass its own header check. Windows and Mac retain the same programme timestamps and the shared 55 ms deadline.
 
-The deferred publishing and disk-pressure fixtures report recording parts, maximum destination skips and queue lag, encoder skips, late replies and the dispatch and encoding times for one peak frame. Missing measurements are marked with −1. The checks still require one uninterrupted local recording when changing routes, and no skipped frames when storage fails. A test on the Windows converter cannot establish Mac throughput or the input format selected by a particular VideoToolbox implementation.
+The deferred publishing and disk-pressure fixtures report reuse counts, recording parts, maximum destination skips and queue lag, encoder skips, late replies and the dispatch and encoding times for one peak frame. Missing measurements are marked with −1. The checks still require one uninterrupted local recording when changing routes, and no skipped frames when storage fails. A test on the Windows converter cannot establish Mac throughput or the input format selected by a particular VideoToolbox implementation.
 
 For concurrent encoders the panel also shows the slowest completed request per picture and the last discarded late reply. See [the recovery guide](recording-encoder-recovery.md#scope-and-timing) for interpretation. Keep the 55 ms shared wait limit separate from the measured processing time.
 

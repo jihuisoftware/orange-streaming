@@ -27,14 +27,27 @@ pub(super) fn report(snapshot: &Value) {
         .max_by_key(cost)
         .map(|lane| &lane["timing"]["peak"]);
     let metric = |number: Option<u64>| number.and_then(|n| i64::try_from(n).ok()).unwrap_or(-1);
+    let total = |field: &str| {
+        lanes.clone().next()?;
+        lanes.clone().try_fold(0u64, |sum, lane| {
+            sum.checked_add(lane["timing"][field].as_u64()?)
+        })
+    };
     eprintln!(
-        "Picture delivery {} {} {} {} {} {} {}",
+        "Picture delivery {} {} {} {} {} {} {} {} {}",
         metric(snapshot["recording"]["parts"].as_u64()),
         metric(max("skipped_frames")),
         metric(max("lagged_packets")),
         metric(lanes.clone().filter_map(|v| v["skipped"].as_u64()).max()),
-        metric(lanes.filter_map(|v| v["timing"]["late"].as_u64()).max()),
+        metric(
+            lanes
+                .clone()
+                .filter_map(|v| v["timing"]["late"].as_u64())
+                .max()
+        ),
         metric(peak.and_then(|v| v["dispatch_us"].as_u64())),
-        metric(peak.and_then(|v| v["encode_us"].as_u64()))
+        metric(peak.and_then(|v| v["encode_us"].as_u64())),
+        metric(total("reused")),
+        metric(total("replies"))
     );
 }
