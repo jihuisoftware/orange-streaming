@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Layer shadows and Moonlight (0.2.188 development preview)
+
+[Source 2e60baa](https://github.com/jihuisoftware/orange-streaming/commit/2e60baacb848ee38af1ac8193d82eb0a35a34d23) · [Guide and previews](layer-shadows.md) · [Moonlight scene](../assets/templates/Moonlight.orange-scene) · [Measurements](evidence/windows-layer-shadows-0.2.188.json)
+
+- The studio and local Windows rooms can set shadow color, opacity, softness and position per layout. Shadows follow keying, masks, borders, motion and fades. The built-in Moonlight waiting scene contains twelve editable layers. Scenes with the effect need a compatible reader.
+- Verified the unsigned preview in `target/portable-0.2.188-shadows`, including the embedded template. At 25 and 30 fps, the two local RTMP receivers and clean recorder decoded 921 frames in total. Neither receiver skipped frames or retried. The clean recording excluded the overlay and its entire shadow. Separate checks covered source masking during transitions, green-screen video and three presenter assets.
+- For 100 pairs of synthetic 720p compositions with a changing presenter, P95 was 3.818 ms per pair. This measures composition alone. The packaged desktop synthetic test averaged 25.03 fps with nine matched audio/video markers.
+- The Windows workspace passed 1,236 tests with 420 ignored by default. Strict Clippy passed on Windows and for affected crates targeting both Mac architectures. [The current native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52889770941) was pending at review.
+- On [the earlier Apple silicon job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866/job/163719438865), VideoToolbox selected a 420v pool. The storage trial sealed three parts with 39 matched audio/video pairs and zero retries. Nine playlist receiver cases passed with a peak scheduled delay of 25 ms. These measurements belong to revision a6e7532.
+
 ## 2026-12-31 · Portable audience poll collections (0.2.188 development preview)
 
 [Source a6e7532](https://github.com/jihuisoftware/orange-streaming/commit/a6e7532283c6870c59c730675a379d20dee9ab66) · [Operator guide](poll-collections.md) · [Pet Street questions](../assets/templates/PetStreet.orange-polls) · [Verification](evidence/windows-poll-collections-0.2.188.json)

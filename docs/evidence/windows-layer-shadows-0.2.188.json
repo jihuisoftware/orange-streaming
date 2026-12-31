@@ -1,0 +1,498 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "2e60baacb848ee38af1ac8193d82eb0a35a34d23",
+  "build": "Unsigned portable development preview. The original beta installer predates the optional shadow field.",
+  "portable": "target/portable-0.2.188-shadows",
+  "sha256": {
+    "orange-streaming.exe": "83b10f7c4ac91e7ddc7198e77757991ec516d6e622ce281b4b60af7638199921",
+    "orange-media-worker.exe": "9341e982b88a15797f0bcc36fcaddf17162df16f16563d2049739d6510e7ac9b",
+    "orange-avatar-worker.exe": "bfaf861a542f48c46688a4cdb0174f55d2d30ea039c995a6da9cfcb0c48eeebf",
+    "orange-team-server.exe": "c5b96a1b5879c2e465a4a888db35c5d4bdc9586a66158bea2abd68d8983a7088",
+    "portable.json": "d09020f6aec95c4d47eeb945fc961aaf027a7efaa722f4a4aeb1e5fd44c5fdcd",
+    "studio.md": "974ef71bcbab1e0e330caa57097db20455a516e2312539e22b2843f9801e5d20"
+  },
+  "verified_portable_files": 11,
+  "example_sha256": {
+    "assets/templates/Moonlight.orange-scene": "3543277a196500e3f65aab890156b9e78f10b29f8678c4d502d292c67a590b3a",
+    "docs/evidence/moonlight-landscape.png": "0bf21101bd3f3ebacc8df66b80eabadb86f533a9ae2400aaac0a5f913c85eae4",
+    "docs/evidence/moonlight-portrait.png": "2002589b267f3971d39a52105613a06fa82e9115996371296f70dea8295e0080"
+  },
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1236,
+      "failed": 0,
+      "ignored": 420,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "orange-program, orange-streaming and orange-media-worker for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "changing_presenter_shadow_cost",
+      "keyed_shadow_follows_layer_fade_and_stays_out_of_clean_recording",
+      "shared_exclusions_survive_crop_rotation_and_a_live_dissolve",
+      "keyed_clip_roundtrips_into_both_outputs_and_local_recording",
+      "linked_placement_moves_and_crossfades_presenter_views"
+    ]
+  },
+  "method": [
+    "The isolated Windows build used the staged source tree. The desktop executable contained the exact standalone Moonlight scene bytes. The two example PNGs show landscape and portrait renders at 2.8 seconds. Tests imported and rewound the template, compared it with all shadows disabled, and exercised the built-in editor action, undo and per-layout effect copying.",
+    "The packaged desktop ran --check-programme with synthetic media and isolated settings. A separate test harness and packaged worker used a keyed test image with transparent pixels, opposite offsets and a repeating layer fade. FFmpeg checked the decoded landscape and portrait RTMP streams and clean recording at both 25 and 30 fps. The clean check compared every pixel with the solid background after scaling. Channel and timing errors refer to the synthetic fixture.",
+    "The CPU test timed two 720p compositions per sample after five warm-up samples. A half-width, half-height layout used changing transparent presenter frames. This excludes encoding, capture, other applications and transport."
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10026,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "timing": {
+    "max_us": 4389,
+    "over_40ms": 0,
+    "p50_us": 2604,
+    "p95_us": 3818,
+    "pairs": 100
+  },
+  "outputs": [
+    {
+      "fps": 25,
+      "outputs": [
+        {
+          "audio_packets": 263,
+          "clean": false,
+          "faded": 10,
+          "frames": 140,
+          "full": 8,
+          "max_channel_error": 2,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "partial": 122,
+          "portrait": false,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 263,
+          "clean": false,
+          "faded": 10,
+          "frames": 140,
+          "full": 8,
+          "max_channel_error": 2,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "partial": 122,
+          "portrait": true,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 263,
+          "clean": true,
+          "faded": 0,
+          "frames": 140,
+          "full": 0,
+          "max_channel_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "partial": 0,
+          "portrait": false,
+          "shadow_range": null
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    },
+    {
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_packets": 261,
+          "clean": false,
+          "faded": 10,
+          "frames": 167,
+          "full": 8,
+          "max_channel_error": 2.333333333333343,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "partial": 149,
+          "portrait": false,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 261,
+          "clean": false,
+          "faded": 10,
+          "frames": 167,
+          "full": 8,
+          "max_channel_error": 2.333333333333343,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "partial": 149,
+          "portrait": true,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 261,
+          "clean": true,
+          "faded": 0,
+          "frames": 167,
+          "full": 0,
+          "max_channel_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "partial": 0,
+          "portrait": false,
+          "shadow_range": null
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    }
+  ],
+  "masks": [
+    {
+      "fps": 25,
+      "invalid_take_rejected": true,
+      "original_marker_present": true,
+      "outputs": [
+        {
+          "frames": 98,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 48,
+          "public_white_frames": 47,
+          "verified_black_before_after": [
+            47,
+            44
+          ]
+        },
+        {
+          "frames": 98,
+          "max_red_pixels": 0,
+          "portrait": true,
+          "public_cyan_frames": 48,
+          "public_white_frames": 47,
+          "verified_black_before_after": [
+            47,
+            44
+          ]
+        },
+        {
+          "frames": 98,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 48,
+          "public_white_frames": 47,
+          "verified_black_before_after": [
+            47,
+            44
+          ]
+        }
+      ],
+      "preflight_warning": true,
+      "round_trip": true,
+      "same_connections": true
+    },
+    {
+      "fps": 30,
+      "invalid_take_rejected": true,
+      "original_marker_present": true,
+      "outputs": [
+        {
+          "frames": 118,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 58,
+          "public_white_frames": 55,
+          "verified_black_before_after": [
+            57,
+            54
+          ]
+        },
+        {
+          "frames": 118,
+          "max_red_pixels": 0,
+          "portrait": true,
+          "public_cyan_frames": 58,
+          "public_white_frames": 55,
+          "verified_black_before_after": [
+            57,
+            54
+          ]
+        },
+        {
+          "frames": 118,
+          "max_red_pixels": 0,
+          "portrait": false,
+          "public_cyan_frames": 58,
+          "public_white_frames": 55,
+          "verified_black_before_after": [
+            57,
+            54
+          ]
+        }
+      ],
+      "preflight_warning": true,
+      "round_trip": true,
+      "same_connections": true
+    }
+  ],
+  "keyed_video": {
+    "fps": 29.98372783090617,
+    "landscape": {
+      "duration": 5.099333333333333,
+      "frames": 153,
+      "large_foreground_changes": 11
+    },
+    "loops": 1,
+    "portrait": {
+      "duration": 5.099333333333333,
+      "frames": 153,
+      "large_foreground_changes": 6
+    },
+    "recording": {
+      "duration": 5.100000333333333,
+      "frames": 153,
+      "large_foreground_changes": 11
+    }
+  },
+  "presenters": [
+    {
+      "asset": "orange-duck",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 62,
+        "portrait": true,
+        "visible_min_pixels": 443,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 0,
+        "frames": 62,
+        "portrait": false,
+        "visible_min_pixels": 716,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    },
+    {
+      "asset": "studio-fox",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          11
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": true,
+        "visible_min_pixels": 367,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          11
+        ],
+        "credit_frames": 0,
+        "frames": 63,
+        "portrait": false,
+        "visible_min_pixels": 570,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    },
+    {
+      "asset": "seed-san",
+      "host_clock_advanced": true,
+      "public": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 42,
+        "frames": 62,
+        "portrait": true,
+        "visible_min_pixels": 761,
+        "wrong_half_max_pixels": 0
+      },
+      "recording": {
+        "checked": [
+          12,
+          10,
+          10,
+          10
+        ],
+        "credit_frames": 42,
+        "frames": 62,
+        "portrait": false,
+        "visible_min_pixels": 1178,
+        "wrong_half_max_pixels": 0
+      },
+      "same_connection": true,
+      "same_renderer": true,
+      "samples_48k": [
+        32640,
+        61440,
+        90240
+      ]
+    }
+  ],
+  "native_workflow_at_review": {
+    "id": 52889770941,
+    "run_number": 208,
+    "head_sha": "2e60baacb848ee38af1ac8193d82eb0a35a34d23",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52889770941"
+  },
+  "earlier_apple_check": {
+    "source": {
+      "id": 52880610866,
+      "run_number": 207,
+      "head_sha": "a6e7532283c6870c59c730675a379d20dee9ab66",
+      "status": "in_progress",
+      "conclusion": null,
+      "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866"
+    },
+    "job": {
+      "job": "Native Mac app (macos-26)",
+      "id": 163719438865,
+      "status": "completed",
+      "result": "success",
+      "steps": [
+        {
+          "name": "Edit Windows scene and legacy room",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build ad-hoc app and test native media without input devices",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify recording isolation on a full 96 MiB disposable image",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Locate tools for the independent receiver checks",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Cross-check the native recording against encoded packets",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify playlist timing and final packets on two receivers",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify recording and session timers with receivers",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "annotations": [
+      {
+        "title": "Playlist receivers",
+        "message": "Nine cases at 25 and 30 fps, peak scheduled delay 25 ms",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "Mac recording isolation",
+        "message": "reserve, 3/3 parts sealed, 39 AV pairs, worst P95 0.00 ms, zero retries",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "Recording alignment",
+        "message": "Flash and tone offset 0.000 ms",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "VideoToolbox input",
+        "message": "420v source, pool true",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "Raw AAC delay",
+        "message": "48 kHz mono, reported Some(2112), measured Some(2112), residual Some(0) samples",
+        "annotation_level": "notice"
+      }
+    ]
+  },
+  "limits": [
+    "Native macOS execution of this revision is pending. Earlier hosted checks apply only to their own revision. Emulator and cross-target builds cannot prove real-time system behavior.",
+    "No physical devices, public channels, production signing, long runs, installation or upgrade were exercised by these local checks."
+  ]
+}
