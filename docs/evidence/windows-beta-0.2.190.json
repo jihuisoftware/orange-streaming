@@ -1,0 +1,449 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.190",
+  "revision": "bd3a4b5c0b33987812e60ed7502395c5a7ec5672",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile from locked sources without local changes",
+  "portable": "target/portable-0.2.190",
+  "sha256": {
+    "orange-avatar-worker.exe": "82fa9d8bd6fa527f505942e8fcf5d42eaf30cc8044c179cc524e61d34080f1c6",
+    "orange-media-worker.exe": "8bea5e7977c5678362c1c7ba0aeb5d0391d07671ae9718b854ebea6afdde017b",
+    "orange-streaming.exe": "a417ece9110e4f7c9a1b5c915e2779189b14261137a76751cb29ed7b9267047e",
+    "orange-team-server.exe": "349068b0648344b7dc809317c684dc9ee4fd0cd8a718f037866c965d43d2c4b7",
+    "portable.json": "179194faf6c093607554a329607471af1bdcc2649347c7d84b285ada79bb6e8c",
+    "studio.md": "ac0629ef3c0092bf0d607fcfe082e7c5c4353a77d96b4234bef66e16917004fd"
+  },
+  "receipt": {
+    "architecture": "windows-x64",
+    "archives": {
+      "OrangeStreaming-0.2.190-x64.msi": {
+        "bytes": 57880576,
+        "sha256": "b7d73605fb717982c0ca52a5e0e69222ebc563b8ec946584ac3c697a716401d9"
+      },
+      "OrangeStreaming-Node-0.2.190-x64.zip": {
+        "bytes": 36401757,
+        "sha256": "44805301b807a8863453fedbae6f8f8f09c0002ecd414f99f63a78911980ceaf"
+      }
+    },
+    "database_schema": 27,
+    "format": "orange-windows-beta/1",
+    "portable_manifest_sha256": "179194faf6c093607554a329607471af1bdcc2649347c7d84b285ada79bb6e8c",
+    "version": "0.2.190"
+  },
+  "verified_portable_files": 11,
+  "verified_node_files": 9,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1391,
+      "failed": 0,
+      "ignored": 474,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 29,
+    "msi_previous": "0.2.189",
+    "embedded_guard_bytes": 140800,
+    "installer_checks": [
+      "verify_packaged_release_without_installing",
+      "verify_staged_upgrade_without_installing"
+    ],
+    "codec_fixtures": 6,
+    "packaged_playlist_tests": 4
+  },
+  "programme": {
+    "mean_fps": 25.034047227743432,
+    "fps_samples": [
+      25.05026673234975,
+      25.32314278122908,
+      24.73750538288117,
+      25.190915651997575,
+      24.750443750706005,
+      25.301791989686212,
+      24.88105115872548,
+      24.80161682732162,
+      25.269690774793983
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10086,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 231,
+      "over_budget": 0,
+      "peak_us": 11708,
+      "inputs_us": 80337,
+      "composition_us": 139483,
+      "publish_us": 575995
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2215,
+      "composition_us": 1586,
+      "publish_us": 7906
+    }
+  },
+  "prior_intel": {
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687/job/164043236782",
+    "version": "0.2.189",
+    "fps": 25,
+    "output_index": 1,
+    "skipped": 1,
+    "lagged": 0,
+    "late": 1,
+    "peak_encode_us": 76251,
+    "submit_us": 74031
+  },
+  "codec_harness": {
+    "Short visit": [
+      {
+        "first_cut": 30,
+        "fps": 25,
+        "frames": 130,
+        "native": 50,
+        "reused": 80,
+        "visits": 4
+      },
+      {
+        "first_cut": 35,
+        "fps": 30,
+        "frames": 155,
+        "native": 60,
+        "reused": 95,
+        "visits": 4
+      }
+    ],
+    "Layout AVC": [
+      {
+        "clean": {
+          "elapsed_us": 63272,
+          "frames": 25,
+          "ready": true,
+          "renders": 1
+        },
+        "clean_reused": 30,
+        "eligible": 2,
+        "first_sample": 0,
+        "fps": 25,
+        "frames_per_lane": 30,
+        "lanes": 3,
+        "live_reused": 0,
+        "matched_cold": true,
+        "opening": {
+          "elapsed_us": 63272,
+          "frames": 25,
+          "ready": true,
+          "renders": 1
+        },
+        "portrait_reused": 30
+      },
+      {
+        "clean": {
+          "elapsed_us": 72682,
+          "frames": 30,
+          "ready": true,
+          "renders": 1
+        },
+        "clean_reused": 35,
+        "eligible": 2,
+        "first_sample": 0,
+        "fps": 30,
+        "frames_per_lane": 35,
+        "lanes": 3,
+        "live_reused": 0,
+        "matched_cold": true,
+        "opening": {
+          "elapsed_us": 72682,
+          "frames": 30,
+          "ready": true,
+          "renders": 1
+        },
+        "portrait_reused": 35
+      }
+    ],
+    "Opening AVC": [
+      {
+        "cover_frame": 30,
+        "decoded_per_output": 50,
+        "first_sample": 0,
+        "fps": 25,
+        "fresh_idr": true,
+        "independent_clean": true,
+        "outputs": 2,
+        "preparation": {
+          "elapsed_us": 87201,
+          "frames": 25,
+          "ready": true,
+          "renders": 25
+        },
+        "reused_per_output": 30,
+        "zero_wait_hits": true
+      },
+      {
+        "cover_frame": 35,
+        "decoded_per_output": 60,
+        "first_sample": 0,
+        "fps": 30,
+        "fresh_idr": true,
+        "independent_clean": true,
+        "outputs": 2,
+        "preparation": {
+          "elapsed_us": 111846,
+          "frames": 30,
+          "ready": true,
+          "renders": 30
+        },
+        "reused_per_output": 35,
+        "zero_wait_hits": true
+      }
+    ],
+    "Loop AVC": [
+      {
+        "first_blue": 82,
+        "fps": 25,
+        "frames": 150,
+        "hardware": null,
+        "join": 108,
+        "reentries": 2,
+        "restore": 100,
+        "reused": 90,
+        "sweep_error_px_at_320": 1
+      },
+      {
+        "first_blue": 97,
+        "fps": 30,
+        "frames": 180,
+        "hardware": null,
+        "join": 128,
+        "reentries": 2,
+        "restore": 120,
+        "reused": 105,
+        "sweep_error_px_at_320": 1
+      }
+    ],
+    "Return AVC": [
+      {
+        "cuts": [
+          55,
+          105,
+          157,
+          179,
+          200
+        ],
+        "fps": 25,
+        "frames": 225,
+        "hardware": null,
+        "join": 131,
+        "late_subscriber_frames": 94,
+        "reentries": 5,
+        "refresh": 208,
+        "reused": 158
+      },
+      {
+        "cuts": [
+          65,
+          125,
+          187,
+          214,
+          240
+        ],
+        "fps": 30,
+        "frames": 270,
+        "hardware": null,
+        "join": 156,
+        "late_subscriber_frames": 114,
+        "reentries": 5,
+        "refresh": 248,
+        "reused": 188
+      }
+    ],
+    "Still AVC": [
+      {
+        "first_blue": 55,
+        "fps": 25,
+        "frames": 125,
+        "hardware": null,
+        "refresh": 107,
+        "reused": 37
+      },
+      {
+        "first_blue": 65,
+        "fps": 30,
+        "frames": 150,
+        "hardware": null,
+        "refresh": 127,
+        "reused": 42
+      }
+    ]
+  },
+  "windows_playlist_receivers": [
+    {
+      "case": "Playlist end",
+      "fps": 25,
+      "background": true,
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "frames": [
+        164,
+        164,
+        164
+      ]
+    },
+    {
+      "case": "Playlist end",
+      "fps": 30,
+      "background": true,
+      "recording_only_audio": false,
+      "recording_sealed": true,
+      "frames": [
+        196,
+        196,
+        196
+      ]
+    },
+    {
+      "case": "Playlist end",
+      "fps": 30,
+      "background": true,
+      "recording_only_audio": true,
+      "recording_sealed": true,
+      "frames": [
+        196,
+        196,
+        196
+      ]
+    },
+    {
+      "case": "Operator hold",
+      "fps": 25,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 21,
+      "frames": [
+        409,
+        409,
+        409
+      ],
+      "aac_packets": [
+        767,
+        767,
+        767
+      ]
+    },
+    {
+      "case": "Operator hold",
+      "fps": 30,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 1,
+      "frames": [
+        469,
+        469,
+        469
+      ],
+      "aac_packets": [
+        733,
+        733,
+        733
+      ]
+    },
+    {
+      "case": "Retimed list",
+      "fps": 25,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 20,
+      "frames": [
+        448,
+        448,
+        448
+      ],
+      "aac_packets": [
+        840,
+        840,
+        840
+      ]
+    },
+    {
+      "case": "Retimed list",
+      "fps": 30,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 11,
+      "frames": [
+        548,
+        548,
+        548
+      ],
+      "aac_packets": [
+        857,
+        857,
+        857
+      ]
+    },
+    {
+      "case": "Timed list",
+      "fps": 25,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 0,
+      "frames": [
+        326,
+        326,
+        326
+      ],
+      "aac_packets": [
+        612,
+        612,
+        612
+      ]
+    },
+    {
+      "case": "Timed list",
+      "fps": 30,
+      "background": true,
+      "same_connections": true,
+      "trigger_delay_ms": 11,
+      "frames": [
+        393,
+        393,
+        393
+      ],
+      "aac_packets": [
+        615,
+        615,
+        615
+      ]
+    }
+  ],
+  "method": [
+    "Build with package-beta and verify-beta. Follow docs/windows-beta.md for the MSI inspections. Check the packaged desktop with --check-programme and tools/test-support/native-trial-report.mjs.",
+    "Run the six native::parallel::still::decode:: ignored tests serially with FFmpeg 9.0.2. The Windows AVC harness exercises the Mac reuse policy with a Windows encoder. It measures identical pictures and valid decoding, not VideoToolbox throughput.",
+    "Run the four receiver cases listed in tools/test-support/playlist-checks.sh using the Windows desktop workspace test binary, packaged media worker and native-check.mjs receivers. The Windows production pipeline does not use the Mac cache. Each case compares two loopback receivers and one local recording."
+  ],
+  "open": [
+    "Verify the new policy on the Intel and Apple Silicon native jobs. The first encode of each new slide can still exceed the unchanged 55 ms limit.",
+    "Clean machine install, upgrade, rollback, signing and distribution",
+    "Physical devices, real platforms, sustained broadcasts and isolated physical nodes"
+  ],
+  "native_workflow_at_check": {
+    "id": 52994716713,
+    "run_number": 250,
+    "head_sha": "bd3a4b5c0b33987812e60ed7502395c5a7ec5672",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52994716713"
+  }
+}

@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Windows 0.2.190 beta and short static visits
+
+[Source bd3a4b5c](https://github.com/jihuisoftware/orange-streaming/commit/bd3a4b5c0b33987812e60ed7502395c5a7ec5672) · [Windows packages](windows-beta.md) · [Encoding policy](static-encoding.md#one-second-slides-between-clock-boundaries) · [Measurements and hashes](evidence/windows-beta-0.2.190.json)
+
+The unsigned portable folder, desktop MSI and node ZIP passed verification. Two checks inspected the installer contents and upgrade identifiers against 0.2.189 without installing. Team schema 27 is unchanged. The desktop recorded 10.069 seconds at 25.03 fps in the synthetic 720p trial. All nine Windows playlist scenarios passed with two local receivers and a recording. The largest scheduled delay was 21 ms.
+
+An [earlier Intel Mac job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687/job/164043236782) skipped one frame during a playlist trial. Peak encoder time was 76,251 µs, including 74,031 µs in submission. The Mac path can now learn a full second of identical pixels across a clock boundary using two independent IDRs. A first visit can still run late. The shared wait limit remains 55 ms.
+
+Six decoder tests passed at 25 and 30 fps. With four off-boundary slide visits, the Windows codec harness reused 80 of 130 pictures and 95 of 155 respectively. This verifies packet order and pixels. Windows production encoding is unchanged. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52994716713) was pending. Both Mac architectures still need native timing checks.
+
+The Windows workspace passed 1,391 tests with 474 ignored. All 29 diagnostic tests passed. Strict Clippy passed on Windows and both Apple targets. Live platform, physical hardware, endurance and signed installation checks remain open.
+
+
 ## 2026-12-31 · Timed microphone recovery (0.2.190 development preview)
 
 [Source edd4ad0b](https://github.com/jihuisoftware/orange-streaming/commit/edd4ad0b5a1f241ab0dcc1083ed7f9d6c3421644) · [Operator guide](timed-microphone.md#recovering-from-an-audio-interruption) · [Measurements](evidence/windows-mic-recovery-0.2.190.json)
