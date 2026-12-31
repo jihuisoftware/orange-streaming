@@ -139,10 +139,10 @@ jobs:
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-timers')).FullName
-          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --test-threads=1 --nocapture production::tests::timed:: relay::recording::start_tests::scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --test-threads=1 --nocapture production::tests::timed:: relay::recording::start_tests:: relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording
           $report
           if ($LASTEXITCODE -ne 0) { throw 'End timer regression' }
-          foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'Detached timer .*"timer_expired_without_controller":true', 'Recording deadline evidence .*"connections_preserved":true', 'Idle recording deadline .*"published_after_expiry":true', 'Recording start evidence .*"connections_preserved":true', 'Room scheduled recording .*"parts_sealed":2', 'Idle scheduled recording .*"files":0', 'Scheduled relay evidence .*"idle_files":0', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
+          foreach ($marker in 'Cancelled timer .*"operator_stop"', 'Idle timer .*"timer_stop"', 'External timer .*"timer_stop"', 'Paused timer .*"deferred_connections":0', 'Detached timer .*"timer_expired_without_controller":true', 'Recording deadline evidence .*"connections_preserved":true', 'Idle recording deadline .*"published_after_expiry":true', 'Recording start evidence .*"connections_preserved":true', 'Room scheduled recording .*"parts_sealed":2', 'Room recording window .*"parts_sealed":2', 'Recording window evidence .*"sealed":true', 'Idle recording window .*"files":0', 'Idle scheduled recording .*"files":0', 'Scheduled relay evidence .*"idle_files":0', 'desktop_standby_reattaches_and_waits_for_final_recording .*ok') {
             if (!($report -match $marker)) { throw "Missing timer evidence: $marker" }
           }
       - name: Check full publishing links and destination-specific RTMPS trust

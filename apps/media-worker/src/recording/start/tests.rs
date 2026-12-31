@@ -70,6 +70,55 @@ async fn scheduled_recording_wakeup_rechecks_replacement_and_run() {
 }
 
 #[test]
+fn recording_window_missed_start_cannot_be_replayed_by_a_timer_wakeup() {
+    use orange_program::{end_timer::start::Window, scene::automation::Trigger};
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    let Edit::Arm {
+        recording,
+        canonical,
+        ..
+    } = plan(dir.path(), 0, 0, 5)
+    else {
+        unreachable!()
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let at = |offset| Trigger::AtTime {
+        unix_seconds: now + offset,
+        offset_minutes: 0,
+    };
+    let window = Window {
+        start: at(10),
+        end: at(60),
+    };
+    let command = Edit::Window {
+        expected: 0,
+        after_run: 0,
+        window,
+        recording,
+        canonical,
+    };
+    recorder.edit_start(command.clone()).unwrap();
+    {
+        let mut state = recorder.scheduled_start.lock().unwrap();
+        let When::Window(c) = &mut state.plan.as_mut().unwrap().when else {
+            unreachable!()
+        };
+        c.expire_start();
+    }
+    recorder.start_due();
+    recorder.start_due();
+    let (start, windows) = recorder.start_snapshot();
+    assert_eq!(windows.skipped, Some(Skip::Missed));
+    assert!(start.remaining_ms.is_none() && windows.pending.is_none());
+    assert!(recorder.edit_start(command).is_err());
+    assert!(recorder.status().is_null() && std::fs::read_dir(dir.path()).unwrap().next().is_none());
+}
+
+#[test]
 fn scheduled_recording_mismatched_directory_fails_closed_on_writer() {
     let dir = tempfile::tempdir().unwrap();
     let other = tempfile::tempdir().unwrap();
@@ -86,7 +135,7 @@ fn scheduled_recording_mismatched_directory_fails_closed_on_writer() {
         .plan
         .as_mut()
         .unwrap()
-        .when = Instant::now();
+        .when = When::After(Instant::now());
     recorder.start_due();
     for _ in 0..200 {
         if recorder.status()["state"] == "failed" {

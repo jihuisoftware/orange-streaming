@@ -1,9 +1,9 @@
-//! One monotonic start deadline per session. Arming does not create a job,
+//! One countdown or approved local time window per session. Arming does not create a job,
 //! buffer pre-roll or touch storage. The writer does the final disk checks.
-use super::{Fault, Issue, Recorder, Recording};
+use super::{Fault, Issue, Recorder, Recording, window::Clocks};
 use orange_program::end_timer::{
     MAX_SECONDS,
-    start::{Action, Edit, Event, Status},
+    start::{Action, Edit, Event, Skip, Status, Windows},
 };
 use std::{
     path::{Path, PathBuf},
@@ -17,16 +17,37 @@ mod tests;
 const CHANGED: &str = "recording start changed";
 
 struct Plan {
-    when: Instant,
+    when: When,
     after_run: u64,
     recording: Recording,
     canonical: PathBuf,
+}
+
+enum When {
+    After(Instant),
+    Window(Clocks),
+}
+
+impl When {
+    fn wake(&self) -> Instant {
+        match self {
+            Self::After(t) => *t,
+            Self::Window(c) => c.wake(),
+        }
+    }
+    fn remaining_ms(&self) -> u64 {
+        match self {
+            Self::After(t) => t.saturating_duration_since(Instant::now()).as_millis() as u64,
+            Self::Window(c) => c.remaining_ms(),
+        }
+    }
 }
 
 #[derive(Default)]
 pub(super) struct State {
     revision: u64,
     plan: Option<Plan>,
+    pub(super) skipped: Option<Skip>,
     pub(super) declined: bool,
 }
 impl State {
@@ -55,24 +76,38 @@ impl Recorder {
         }
     }
 
+    #[cfg(test)]
     pub fn start_status(&self) -> Status {
+        self.start_snapshot().0
+    }
+
+    pub fn start_snapshot(&self) -> (Status, Windows) {
         let state = self.scheduled_start.lock().unwrap();
-        Status {
+        let status = Status {
             revision: state.revision,
-            remaining_ms: state
-                .plan
-                .as_ref()
-                .map(|p| p.when.saturating_duration_since(Instant::now()).as_millis() as u64),
+            remaining_ms: state.plan.as_ref().map(|p| p.when.remaining_ms()),
             target: state.plan.as_ref().map(|p| (&p.recording).into()),
             declined: state.declined,
-        }
+        };
+        let pending = state.plan.as_ref().and_then(|p| match &p.when {
+            When::Window(clocks) => Some(clocks.stop.window),
+            When::After(_) => None,
+        });
+        (
+            status,
+            Windows {
+                revision: state.revision,
+                pending,
+                skipped: state.skipped,
+            },
+        )
     }
 
     // All changes and immediate starts take the schedule lock before job.
     pub fn edit_start(&self, edit: Edit) -> Result<u64, &'static str> {
         let mut state = self.scheduled_start.lock().unwrap();
         let revision = state.revision.checked_add(1).ok_or(CHANGED)?;
-        let action = match edit {
+        let (expected, plan, action) = match edit {
             Edit::Arm {
                 expected,
                 after_run,
@@ -80,43 +115,65 @@ impl Recorder {
                 recording,
                 canonical,
             } => {
-                if expected != state.revision
-                    || state.armed()
-                    || !(1..=MAX_SECONDS).contains(&seconds)
-                    || !canonical.is_absolute()
-                    || canonical.as_os_str().len() > 4096
-                {
+                if !(1..=MAX_SECONDS).contains(&seconds) {
                     return Err(CHANGED);
                 }
-                let job = self.job.lock().unwrap();
-                Self::check(job.as_ref(), Some(after_run))?;
-                if job.as_ref().is_some_and(|j| !j.thread.is_finished())
-                    || self
-                        .retiring
-                        .lock()
-                        .unwrap()
-                        .as_ref()
-                        .is_some_and(|j| !j.thread.is_finished())
-                    || self.clean_failed.load(Ordering::Acquire)
-                {
-                    return Err("recording busy");
-                }
-                state.plan = Some(Plan {
-                    when: Instant::now() + Duration::from_secs(seconds.into()),
-                    after_run,
-                    recording,
-                    canonical,
-                });
-                Action::Armed { seconds }
+                let when = When::After(Instant::now() + Duration::from_secs(seconds.into()));
+                (
+                    expected,
+                    Some(Plan {
+                        when,
+                        after_run,
+                        recording,
+                        canonical,
+                    }),
+                    Action::Armed { seconds },
+                )
             }
-            Edit::Cancel { expected } => {
-                if expected != state.revision || !state.armed() {
-                    return Err(CHANGED);
-                }
-                state.plan = None;
-                Action::Cancelled
+            Edit::Window {
+                expected,
+                after_run,
+                window,
+                recording,
+                canonical,
+            } => {
+                let when = When::Window(Clocks::arm(window, revision)?);
+                (
+                    expected,
+                    Some(Plan {
+                        when,
+                        after_run,
+                        recording,
+                        canonical,
+                    }),
+                    Action::WindowArmed { window },
+                )
             }
+            Edit::Cancel { expected } => (expected, None, Action::Cancelled),
         };
+        if expected != state.revision || plan.is_some() == state.armed() {
+            return Err(CHANGED);
+        }
+        if let Some(p) = &plan {
+            if !p.canonical.is_absolute() || p.canonical.as_os_str().len() > 4096 {
+                return Err(CHANGED);
+            }
+            let job = self.job.lock().unwrap();
+            Self::check(job.as_ref(), Some(p.after_run))?;
+            if job.as_ref().is_some_and(|j| !j.thread.is_finished())
+                || self
+                    .retiring
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(|j| !j.thread.is_finished())
+                || self.clean_failed.load(Ordering::Acquire)
+            {
+                return Err("recording busy");
+            }
+        }
+        state.plan = plan;
+        state.skipped = None;
         state.revision = revision;
         state.declined = false;
         self.report_start(revision, action);
@@ -142,7 +199,7 @@ impl Recorder {
                 .unwrap()
                 .plan
                 .as_ref()
-                .map(|p| p.when);
+                .map(|p| p.when.wake());
             match until {
                 None => self.start_changed.notified().await,
                 Some(end) if Instant::now() >= end => return,
@@ -156,20 +213,47 @@ impl Recorder {
 
     pub fn start_due(&self) {
         let mut state = self.scheduled_start.lock().unwrap();
-        if state.plan.as_ref().is_none_or(|p| Instant::now() < p.when) {
+        let Some(plan) = state.plan.as_ref() else {
             return;
-        }
+        };
+        let action = match &plan.when {
+            When::After(t) if Instant::now() < *t => return,
+            When::After(_) => Action::Triggered,
+            When::Window(c) => match c.start() {
+                Ok(None) => return,
+                Ok(Some(observed_ms)) => Action::WindowStarted {
+                    window: c.stop.window,
+                    observed_ms,
+                },
+                Err(reason) => {
+                    state.plan = None;
+                    state.skipped = Some(reason);
+                    self.report_start(state.revision, Action::WindowSkipped { reason });
+                    return;
+                }
+            },
+        };
         let plan = state.plan.take().unwrap();
+        let cutoff = match plan.when {
+            When::After(_) => None,
+            When::Window(c) => Some(c.stop),
+        };
         state.declined = self
-            .start_inner(plan.recording, Some(plan.after_run), Some(plan.canonical))
+            .start_inner(
+                plan.recording,
+                Some(plan.after_run),
+                Some(plan.canonical),
+                cutoff,
+            )
             .is_err();
         self.report_start(
             state.revision,
             if state.declined {
                 Action::Declined
             } else {
-                Action::Triggered
+                action
             },
         );
+        self.timer_changed.notify_one();
     }
 }

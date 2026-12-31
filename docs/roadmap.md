@@ -502,6 +502,8 @@ The development build supports [session-wide visual capture controls](capture-cu
 
 **0.2.16 实测范围**　对同一测试窗口设置不同图层延迟，独立回放测得 25 fps 相差 10 帧，30 fps 相差 12 帧，均对应 400 ms。同步检测已复核测试信号录像里的已知偏差。该检测不覆盖真实设备时差、整场漂移或平台播放。[复验记录](progress.md)
 
+Verify [fixed recording windows](recording-windows.md) with the desk detached, a paused recorder and an external relay whose publisher arrives after the end. Check the local file and both publishing connections independently.
+
 The [recording start countdown](recording-start.md) can run without an attached controller. Verify cancellation, stale requests, a changed directory, waiting for an upstream keyframe and uninterrupted local receivers.
 
 ### 3. 推流、录制与现场控制

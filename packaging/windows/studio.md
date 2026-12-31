@@ -202,6 +202,12 @@ When streaming with no active recording, choose **选择目录并设置录像…
 
 The countdown runs in the background. **取消定时开录** cancels a pending start. Ending the show also cancels it. At expiry the recorder checks the directory and waits for a keyframe. An external relay may still be waiting for its upstream. Check the recorded duration and available space. Set a stop timer separately after the recorder starts.
 
+### Record between two local times
+
+With a live session and no active recorder, enable **定时开录** and choose **指定录制时段**. Select both dates and times within the next 24 hours. For a recording across midnight, select tomorrow explicitly for the end. Review the directory, picture and deletion policy. Choose **检查定时开录设置** and **确认录制时段**. Confirm the two times shown before closing the desk.
+
+Before the start, **取消定时开录** cancels both times. During the run, you can stop early. Pausing or waiting for a keyframe cannot extend the end. If the input arrives too late there may be no recording. Check the file in session history. Neither endpoint switches the publishing routes.
+
 ### 定时停录
 
 1. 本场已配置推流目标且录制已启动时，在独立工作台或 Windows 房间中展开「定时停录」。输入时、分、秒，或选择预设时长。点「设置停录倒计时」，核对后点「确认定时停录」。

@@ -2,7 +2,7 @@
 //! controller loss. Both RTMP receivers remain connected throughout.
 use super::*;
 
-fn events(session: &str) -> Vec<Value> {
+pub(super) fn events(session: &str) -> Vec<Value> {
     let mut raw = Vec::new();
     orange_sessions::export(&root(), 1, session, &mut raw).unwrap();
     let text = String::from_utf8(raw).unwrap();

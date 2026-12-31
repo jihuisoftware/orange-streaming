@@ -562,7 +562,9 @@ fn snapshot(
         .recorder
         .control_status(room.end_timer.is_some() && !room.config.destinations.is_empty());
     if room.end_timer.is_some() && !room.config.destinations.is_empty() {
-        s["recording_start"] = serde_json::json!(room.recorder.start_status());
+        let (start, windows) = room.recorder.start_snapshot();
+        s["recording_start"] = serde_json::json!(start);
+        s["recording_windows"] = serde_json::json!(windows);
     }
     s["recording_canvas"] =
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
@@ -1067,7 +1069,8 @@ fn control(
                 {
                     return Err("recording start unavailable");
                 }
-                if let orange_program::end_timer::start::Edit::Arm { recording, .. } = &edit {
+                use orange_program::end_timer::start::Edit;
+                if let Edit::Arm { recording, .. } | Edit::Window { recording, .. } = &edit {
                     recording.validate(room.config.generated())?;
                     if recording.canvas.is_some_and(|c| !room.config.has_canvas(c))
                         || !room.config.accepts_recording(recording)

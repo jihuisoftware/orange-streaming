@@ -36,6 +36,14 @@ impl Job {
     }
 
     pub(super) fn stop_if_due(&mut self) -> bool {
+        if let Some(reason) = self.cutoff.as_ref().and_then(|c| c.due())
+            && self.active_for_timer()
+        {
+            self.close_window(reason);
+            self.timer_elapsed = reason == orange_program::end_timer::start::Close::Deadline;
+            self.stop_recording();
+            return true;
+        }
         if self
             .stop_timer
             .deadline()
@@ -57,7 +65,7 @@ impl Recorder {
         Self::check(guard.as_ref(), Some(edit.run))?;
         let job = guard
             .as_mut()
-            .filter(|j| j.active_for_timer())
+            .filter(|j| j.active_for_timer() && j.cutoff.is_none())
             .ok_or(CHANGED)?;
         job.stop_timer
             .edit(edit.timer, Instant::now())
@@ -82,7 +90,11 @@ impl Recorder {
                         if job.stop_if_due() {
                             return;
                         }
-                        job.stop_timer.deadline().filter(|_| job.active_for_timer())
+                        job.cutoff
+                            .as_ref()
+                            .map(|c| c.wake())
+                            .or_else(|| job.stop_timer.deadline())
+                            .filter(|_| job.active_for_timer())
                     }
                     None => None,
                 }

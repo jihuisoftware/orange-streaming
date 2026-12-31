@@ -2,6 +2,7 @@
 //! when no desktop exists to send a shutdown command.
 mod recording;
 mod start;
+mod window;
 use super::background::{self, root};
 use super::*;
 use orange_program::end_timer::{Change, Edit, Status};

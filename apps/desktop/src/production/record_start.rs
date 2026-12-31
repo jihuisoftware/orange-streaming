@@ -4,7 +4,7 @@ use eframe::egui;
 use orange_program::{
     end_timer::{
         MAX_SECONDS, duration,
-        start::{Edit, Status},
+        start::{Edit, Status, Window, Windows},
     },
     recording::Recording,
 };
@@ -15,6 +15,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod window;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Timing {
+    Delay(u32),
+    Window(Window),
+}
 #[cfg(test)]
 mod tests;
 
@@ -46,8 +53,19 @@ pub(crate) fn countdown(ui: &mut egui::Ui, state: Status, age: Duration) {
     }
 }
 
-pub(crate) fn pending(ui: &mut egui::Ui, state: Option<Status>, enabled: bool) -> Option<Edit> {
+pub(crate) fn pending(
+    ui: &mut egui::Ui,
+    state: Option<Status>,
+    windows: Option<Windows>,
+    recording: &Value,
+    enabled: bool,
+) -> Option<Edit> {
     let state = state?;
+    window::display(
+        ui,
+        windows.filter(|v| v.revision == state.revision),
+        recording,
+    );
     if state.declined {
         ui.colored_label(
             ui.visuals().error_fg_color,
@@ -68,7 +86,7 @@ struct Choice {
     session: String,
     run: u64,
     revision: u64,
-    seconds: u32,
+    timing: Timing,
     recording: Recording,
 }
 
@@ -93,6 +111,7 @@ struct Checked {
 pub(crate) struct Panel {
     pub enabled: bool,
     seconds: u32,
+    window: window::Panel,
     checking: Option<mpsc::Receiver<Checked>>,
     checked: Option<Checked>,
     error: Option<&'static str>,
@@ -102,6 +121,7 @@ impl Default for Panel {
         Self {
             enabled: false,
             seconds: 60,
+            window: Default::default(),
             checking: None,
             checked: None,
             error: None,
@@ -148,12 +168,25 @@ impl Panel {
         if &check.choice != choice || check.finished.elapsed() >= Duration::from_secs(30) {
             return None;
         }
-        Some(Edit::Arm {
-            expected: choice.revision,
-            after_run: choice.run,
-            seconds: choice.seconds,
-            recording: choice.recording.clone(),
-            canonical: check.result.as_ref().ok()?.clone(),
+        let expected = choice.revision;
+        let after_run = choice.run;
+        let recording = choice.recording.clone();
+        let canonical = check.result.as_ref().ok()?.clone();
+        Some(match choice.timing {
+            Timing::Delay(seconds) => Edit::Arm {
+                expected,
+                after_run,
+                seconds,
+                recording,
+                canonical,
+            },
+            Timing::Window(window) => Edit::Window {
+                expected,
+                after_run,
+                window,
+                recording,
+                canonical,
+            },
         })
     }
 
@@ -162,7 +195,7 @@ impl Panel {
         ui: &mut egui::Ui,
         session: &str,
         run: u64,
-        status: Option<Status>,
+        (status, windows): (Option<Status>, Option<Windows>),
         recording: Option<&Recording>,
         enabled: bool,
     ) -> Option<Edit> {
@@ -176,26 +209,32 @@ impl Panel {
             self.checked = None;
             return None;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.label("确认后等待");
-            ui.add(
-                egui::DragValue::new(&mut self.seconds)
-                    .range(1..=MAX_SECONDS)
-                    .suffix(" 秒"),
-            );
-            for (label, seconds) in [("10 秒", 10), ("5 分钟", 300), ("30 分钟", 1800)] {
-                if ui.button(label).clicked() {
-                    self.seconds = seconds;
+        let available = windows.is_some_and(|w| w.revision == state.revision);
+        let timing = if self.window.select(ui, available) {
+            self.window.show(ui, available).map(Timing::Window)
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("确认后等待");
+                ui.add(
+                    egui::DragValue::new(&mut self.seconds)
+                        .range(1..=MAX_SECONDS)
+                        .suffix(" 秒"),
+                );
+                for (label, seconds) in [("10 秒", 10), ("5 分钟", 300), ("30 分钟", 1800)] {
+                    if ui.button(label).clicked() {
+                        self.seconds = seconds;
+                    }
                 }
-            }
-        });
-        ui.weak("倒计时由媒体进程执行，转入后台仍会开录。到时从下一关键帧开始，外部接流可能需等待。结束本场会撤销安排。");
+            });
+            ui.weak("倒计时由媒体进程执行，转入后台仍会开录。到时从下一关键帧开始，外部接流可能需等待。结束本场会撤销安排。");
+            Some(Timing::Delay(self.seconds))
+        };
         self.poll();
-        let choice = recording.map(|r| Choice {
+        let choice = recording.zip(timing).map(|(r, timing)| Choice {
             session: session.into(),
             run,
             revision: state.revision,
-            seconds: self.seconds,
+            timing,
             recording: r.clone(),
         });
         if self.checked.as_ref().is_some_and(|c| {
@@ -217,11 +256,20 @@ impl Panel {
         let choice = choice?;
         if let Some(edit) = self.confirmed(&choice) {
             ui.strong(format!(
-                "目录试写通过 · {} 后开录 · 预留 {} MiB",
-                duration(choice.seconds),
+                "目录试写通过 · {} · 预留 {} MiB",
+                match choice.timing {
+                    Timing::Delay(seconds) => format!("{} 后开录", duration(seconds)),
+                    Timing::Window(w) => window::label(w),
+                },
                 choice.recording.reserve_mib
             ));
-            let label = if choice.recording.keep_recent.is_some() {
+            let label = if matches!(choice.timing, Timing::Window(_)) {
+                if choice.recording.keep_recent.is_some() {
+                    "确认录制时段并自动删除超额分段"
+                } else {
+                    "确认录制时段"
+                }
+            } else if choice.recording.keep_recent.is_some() {
                 "确认定时开录并自动删除超额分段"
             } else {
                 "确认定时开录"
@@ -239,6 +287,10 @@ impl Panel {
         None
     }
 
+    #[cfg(test)]
+    pub(crate) fn period(&mut self, start: chrono::NaiveDateTime, end: chrono::NaiveDateTime) {
+        self.window.set(start, end);
+    }
     #[cfg(test)]
     pub(crate) fn delay(&mut self, seconds: u32) {
         self.seconds = seconds;

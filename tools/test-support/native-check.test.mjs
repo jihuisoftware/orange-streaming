@@ -49,6 +49,20 @@ test("deduplicate failures, limit reports and retain a deferred build gate", () 
     assert.ok(notes[7].includes("line=8,"));
 });
 
+test("recording segment diagnostics are bounded and specific to the playlist audit", () => {
+    const d = new NativeDiagnostics("receivers");
+    const path = "apps/desktop/src/production/tests/rotation";
+    d.line("Receiver recording audit 3 2 4 1 7 0 2");
+    d.line("Receiver recording audit 1 4 9 9 9 9 9");
+    d.line("Receiver recording audit 1 1 9 9 9 9 9 private");
+    d.line("thread 'private' panicked at " + path + ".rs:38:5:");
+    d.line("thread 'private' panicked at " + path + "/timing.rs:30:9:");
+    const [audit, other] = d.annotations(1);
+    assert.match(audit, /recording parts 2\/3 sealed, encoder events 4, recording faults 1, skipped 7, lagged 0, lost events 2/);
+    assert.doesNotMatch(other, /recording parts/);
+    assert.doesNotMatch(audit, /private/);
+});
+
 test("receiver failure annotations attach only the matching numeric measurements", () => {
     const d = new NativeDiagnostics("receivers");
     const root = "apps/desktop/src/production/tests/rotation";

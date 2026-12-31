@@ -2,6 +2,8 @@
 
 Use **定时开录** to skip a warm-up or record a later segment of a live programme. The media worker keeps one approved start for the current session. This works with a local programme or an external RTMP relay with at least one configured publishing destination. A route can be disconnected or disabled. The countdown does not enable any destination.
 
+To approve a fixed start and finish together, use a [recording window](recording-windows.md). For a relative delay, leave **倒计时** selected.
+
 ## Review and arm
 
 1. Start the show in streaming mode, or wait for the previous recording to close. In the independent studio choose **选择目录并设置录像…**. In a Windows room expand **设置并开始本地录制**. Use a matching desktop and media worker.

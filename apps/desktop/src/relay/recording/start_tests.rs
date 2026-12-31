@@ -10,7 +10,19 @@ use crate::{
 #[test]
 #[ignore = "isolated Windows recording profile, worker and two loopback receivers"]
 fn scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting() {
-    let dir = path("ORANGE_OUTPUT_TEST_HOME").join("private-scheduled-room");
+    exercise(false)
+}
+#[test]
+#[ignore = "isolated Windows room, packaged worker and two receivers"]
+fn recording_window_keeps_its_deadline_while_paused() {
+    exercise(true)
+}
+fn exercise(window: bool) {
+    let dir = path("ORANGE_OUTPUT_TEST_HOME").join(if window {
+        "private-room-window"
+    } else {
+        "private-scheduled-room"
+    });
     std::fs::create_dir(&dir).unwrap();
     let m = manager();
     let mut scene = Scene::new(1, "Room test".into());
@@ -61,12 +73,55 @@ fn scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting() {
     let cancel = press(&mut panel, &armed, "取消定时开录").unwrap();
     run.send(cancel).unwrap();
     let clear = run.wait(|s| s.recording_start.is_some_and(|v| v.revision == 2));
-    run.send(arm(&mut panel, &clear, 2)).unwrap();
+    if window {
+        press(&mut panel, &clear, "定时开录");
+        press(&mut panel, &clear, "指定录制时段");
+        let at = chrono::Local::now() + chrono::Duration::seconds(4);
+        panel.schedule.period(
+            at.naive_local(),
+            (at + chrono::Duration::seconds(5)).naive_local(),
+        );
+        press(&mut panel, &clear, "检查定时开录设置");
+        panel.schedule.wait();
+        run.send(press(&mut panel, &clear, "确认录制时段").unwrap())
+            .unwrap();
+    } else {
+        run.send(arm(&mut panel, &clear, 2)).unwrap();
+    }
     let live = run.wait(|s| {
         s.recording["run"] == 2 && s.recording["duration_ms"].as_u64().unwrap_or(0) > 1250
     });
     assert_eq!(live.recording["canvas"], "portrait");
-    assert_eq!(live.recording["stop_timer"]["revision"], 0);
+    if window {
+        use orange_program::end_timer::{Change, Edit, RecordingEdit};
+        assert!(live.recording["window_stop"].is_object());
+        assert!(
+            run.send(Action::RecordingTimer(RecordingEdit {
+                run: 2,
+                timer: Edit {
+                    expected: 0,
+                    change: Change::Arm { seconds: 60 }
+                }
+            }))
+            .is_err()
+        );
+        run.send(Action::PauseRecording(true, Some(2))).unwrap();
+        let paused = run.wait(|s| s.recording["state"] == "paused");
+        let ended = run.wait(|s| s.recording["state"] == "stopped");
+        assert_eq!(ended.recording["window_closed"], "deadline");
+        assert_eq!(
+            ended.recording["duration_ms"],
+            paused.recording["duration_ms"]
+        );
+        assert!(ended.destinations.iter().all(|lane| {
+            first
+                .destinations
+                .iter()
+                .any(|d| d.destination == lane.destination && d.connection == lane.connection)
+        }));
+    } else {
+        assert_eq!(live.recording["stop_timer"]["revision"], 0);
+    }
     for lane in &first.destinations {
         let after = live
             .destinations
@@ -86,7 +141,12 @@ fn scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting() {
     assert_eq!(report.recordings.len(), 2);
     assert!(report.recordings.iter().all(|r| r.complete));
     println!(
-        "Room scheduled recording {}",
+        "{} {}",
+        if window {
+            "Room recording window"
+        } else {
+            "Room scheduled recording"
+        },
         serde_json::json!({"cancelled":true,"runs":2,"parts_sealed":2,
         "connections_preserved":true,"portrait":true})
     );

@@ -153,9 +153,15 @@ export class NativeDiagnostics {
                     `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us`);
             }
         }
-        // Publish only bounded numeric observations from these two fixtures.
+        // Publish only bounded numeric observations from receiver fixtures.
         // A missing counter (-1) must remain distinguishable from zero.
         if (this.#job === "receivers") {
+            const audit = line.match(/(?:^| \.\.\. )Receiver recording audit ((?:\d{1,7} ){6}\d{1,7})$/);
+            if (audit) {
+                const [parts, sealed, encoder, faults, skipped, lagged, lost] = audit[1].split(" ").map(Number);
+                if (sealed <= parts) this.#observations.set("apps/desktop/src/production/tests/rotation.rs",
+                    `recording parts ${sealed}/${parts} sealed, encoder events ${encoder}, recording faults ${faults}, skipped ${skipped}, lagged ${lagged}, lost events ${lost}`);
+            }
             const work = line.match(/(?:^| \.\.\. )Receiver encoder work (25|30) (\d{1,6}) (\d{1,6}) (-1|[012]) (\d{1,9})$/);
             if (work && this.#encoderWork.length < 6 && +work[3] > 0 && +work[2] <= +work[3]) {
                 this.#encoderWork.push({fps:+work[1], reused:+work[2], replies:+work[3], hardware:+work[4], dispatch:+work[5]});

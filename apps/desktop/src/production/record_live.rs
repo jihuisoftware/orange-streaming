@@ -140,9 +140,12 @@ impl Panel {
         let Some(session) = s["session_id"].as_str() else {
             return;
         };
+        let windows = serde_json::from_value(s["recording_windows"].clone()).ok();
         let schedule = super::record_start::status(s);
         let enabled = fresh && !run.stopping();
-        if let Some(edit) = super::record_start::pending(ui, schedule, enabled) {
+        if let Some(edit) =
+            super::record_start::pending(ui, schedule, windows, &s["recording"], enabled)
+        {
             run.send(json!({"command":"schedule_recording","edit":edit}));
         }
         if schedule.is_some_and(|v| v.remaining_ms.is_some()) {
@@ -296,7 +299,7 @@ impl Panel {
                 ui,
                 session,
                 number,
-                schedule,
+                (schedule, windows),
                 Some(&draft.spec),
                 enabled && valid && idle,
             );

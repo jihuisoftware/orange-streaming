@@ -4,6 +4,8 @@ Use **定时停录** when the recording should end before the broadcast. For exa
 
 To skip the beginning of a show, [schedule a recording start](recording-start.md) when no recorder is running. You can add a stop timer once that recording starts.
 
+A [fixed recording window](recording-windows.md) already has a finish time. You can stop that run early. The ordinary stop countdown is unavailable until the window closes.
+
 ## Choose the right timer
 
 | Control | What happens at expiry |

@@ -35,6 +35,36 @@ fn events(session: &str) -> Vec<Value> {
 }
 fn room_events(room: i64, session: &str) -> Vec<Value> {
     let record = orange_sessions::record(&background::root(), room, session).unwrap();
+    // A split or incomplete file can fail the audit before either decoder
+    // runs. Report bounded counters only. Never publish paths or log text.
+    if record.recordings.len() != 1 || !record.recordings[0].complete {
+        let parts = record.recordings.len();
+        let sealed = record.recordings.iter().filter(|r| r.complete).count();
+        let count = |kind: &str| {
+            record
+                .events
+                .iter()
+                .filter(|(_, _, k, _)| k == kind)
+                .count()
+        };
+        let (skips, lag) =
+            record
+                .outputs
+                .iter()
+                .flat_map(|s| &s.minutes)
+                .fold((0u64, 0u64), |(a, b), m| {
+                    (
+                        a.saturating_add(m.skipped_frames),
+                        b.saturating_add(m.lagged_packets),
+                    )
+                });
+        eprintln!(
+            "Receiver recording audit {parts} {sealed} {} {} {skips} {lag} {}",
+            count("encoder"),
+            count("recording_failed"),
+            record.lost
+        );
+    }
     assert_eq!(record.recordings.len(), 1);
     assert!(record.recordings[0].complete);
     let mut export = vec![];

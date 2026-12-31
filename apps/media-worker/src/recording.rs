@@ -8,6 +8,7 @@ mod start;
 #[cfg(test)]
 mod tests;
 mod timer;
+mod window;
 mod writer;
 
 use crate::encode::RecordingTail;
@@ -192,6 +193,8 @@ impl Shared {
 }
 
 struct Job {
+    window_closed: Option<orange_program::end_timer::start::Close>,
+    cutoff: Option<window::Cutoff>,
     stop_timer: crate::end_timer::State,
     timer_elapsed: bool,
     monitor_epoch: u64,
@@ -377,8 +380,9 @@ impl Recorder {
         if schedule.armed() {
             return Err("recording start changed");
         }
-        self.start_inner(spec, expected, None)?;
+        self.start_inner(spec, expected, None, None)?;
         schedule.declined = false;
+        schedule.skipped = None;
         Ok(())
     }
 
@@ -387,6 +391,7 @@ impl Recorder {
         spec: Recording,
         expected: Option<u64>,
         approved_directory: Option<std::path::PathBuf>,
+        cutoff: Option<window::Cutoff>,
     ) -> Result<(), &'static str> {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
@@ -451,6 +456,8 @@ impl Recorder {
             *retiring = Some(previous);
         }
         *job = Some(Job {
+            window_closed: None,
+            cutoff,
             stop_timer: Default::default(),
             timer_elapsed: false,
             monitor_epoch: 1,
@@ -645,13 +652,21 @@ impl Recorder {
         };
         let mut status = active.status();
         if timer {
+            if let Some(reason) = active.window_closed {
+                status["window_closed"] = json!(reason);
+            }
             if active.timer_elapsed {
                 status["timer_elapsed"] = true.into();
             } else if active.tx.is_some()
                 && status["state"] != "failed"
                 && !active.thread.is_finished()
             {
-                status["stop_timer"] = json!(active.stop_timer.snapshot(Instant::now()));
+                if let Some(limit) = &active.cutoff {
+                    status["window_stop"] =
+                        json!({"end":limit.window.end,"remaining_ms":limit.remaining_ms()});
+                } else {
+                    status["stop_timer"] = json!(active.stop_timer.snapshot(Instant::now()));
+                }
             }
         }
         let failed = self.clean_failed.load(Ordering::Acquire);
@@ -689,6 +704,7 @@ impl Recorder {
     pub fn stop(&self) {
         self.end_start();
         if let Some(job) = self.job.lock().unwrap().as_mut() {
+            job.close_window(orange_program::end_timer::start::Close::SessionEnd);
             job.cancel_wait();
             job.tail = Default::default();
             job.replay.disable();
@@ -703,6 +719,7 @@ impl Recorder {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
+            job.close_window(orange_program::end_timer::start::Close::Operator);
             job.stop_recording();
         }
         Ok(())
@@ -713,6 +730,7 @@ impl Recorder {
         let job = self.job.lock().unwrap().take();
         let retiring = self.retiring.lock().unwrap().take();
         for mut job in [job, retiring].into_iter().flatten() {
+            job.close_window(orange_program::end_timer::start::Close::SessionEnd);
             job.cancel_wait();
             job.tx = None;
             if job.thread.join().is_err() || job.shared.progress.lock().unwrap().failure.is_some() {

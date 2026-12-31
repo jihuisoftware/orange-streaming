@@ -204,6 +204,8 @@ struct Snapshot {
     #[serde(default)]
     recording: Value,
     #[serde(default)]
+    recording_windows: Option<orange_program::end_timer::start::Windows>,
+    #[serde(default)]
     recording_start: Option<orange_program::end_timer::start::Status>,
     #[serde(default)]
     recording_canvas: Option<Canvas>,
@@ -371,6 +373,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "monitor active" => "请先停止节目监听再更换系统声音",
             "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
             "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
+            "invalid recording window" => "录制时段无效或已过，请重新选择起止时间",
             "recording start changed" | "recording start unavailable" => {
                 "开录安排已变化或不可用，请核对最新状态"
             }

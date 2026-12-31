@@ -309,6 +309,7 @@ impl Connection {
                 Some("card changed" | "card source changed" | "card unavailable") => {
                     "场景、来源或信息卡状态已变化，请刷新后重新核对"
                 }
+                Some("invalid recording window") => "录制时段无效或已过，请重新选择起止时间",
                 Some("recording start changed" | "recording start unavailable") => {
                     "开录安排已变化或不可用，请核对最新状态"
                 }

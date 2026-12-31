@@ -478,6 +478,8 @@ Windows 使用硬件编码时，每个画幅最多交给编码线程一帧，两
 
 ## Scheduled recording
 
+A [recording window](recording-windows.md) is a local session command. Opening a different scene never extends the approved end. A missed start is discarded. Once a run starts, its own deadline also applies while waiting for the next keyframe.
+
 The [start countdown](recording-start.md) belongs to the running worker and the previous recording run. It never stores a recording directory in a portable scene. Verify the active canvas and recording mix at the first keyframe.
 
 ## 0.2.18 录像空间与故障隔离

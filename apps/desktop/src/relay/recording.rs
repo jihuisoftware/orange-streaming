@@ -332,9 +332,13 @@ impl Panel {
                 });
             }
             let fresh = !busy && s.received.elapsed() < std::time::Duration::from_secs(3);
-            if let Some(edit) =
-                crate::production::record_start::pending(ui, s.recording_start, fresh)
-            {
+            if let Some(edit) = crate::production::record_start::pending(
+                ui,
+                s.recording_start,
+                s.recording_windows,
+                r,
+                fresh,
+            ) {
                 action = Some(Action::ScheduleRecording(edit));
             }
             if s.recording_start.is_some_and(|t| t.remaining_ms.is_some()) {
@@ -363,7 +367,7 @@ impl Panel {
                         ui,
                         session,
                         r["run"].as_u64().unwrap_or(0),
-                        s.recording_start,
+                        (s.recording_start, s.recording_windows),
                         spec.as_ref(),
                         fresh && idle && directory_free && s.source != "failed",
                     ) {

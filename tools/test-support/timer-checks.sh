@@ -12,7 +12,9 @@ cancelling_the_live_countdown_keeps_recording_until_manual_stop
 external_input_wait_and_rejoin_use_the_worker_deadline
 start::scheduled_recording_ends_with_the_idle_session_without_starting
 pause_and_deferred_routes_do_not_suspend_the_countdown'
-receivers='detached_scene_seals_recording_and_both_outputs_without_a_desktop
+receivers='window::recording_window_starts_and_seals_without_a_controller
+window::recording_window_late_upstream_cannot_reopen_an_expired_run
+detached_scene_seals_recording_and_both_outputs_without_a_desktop
 recording::detached_recording_timer_closes_only_the_file_and_preserves_both_publishers
 start::scheduled_recording_starts_while_detached_without_reconnecting
 start::scheduled_recording_on_relay_waits_for_upstream_headers_after_expiry
@@ -66,6 +68,8 @@ if [ "$group" = local ]; then
 else
     test -s "$home/timed-dual/verified.json"
     grep -Fq 'Recording deadline evidence {' "$log"
+    grep -Fq 'Recording window evidence {' "$log"
+    grep -Fq 'Idle recording window {' "$log"
     grep -Fq 'Recording start evidence {' "$log"
     grep -Fq 'Scheduled relay evidence {' "$log"
     grep -Fq 'Idle recording deadline {' "$log"

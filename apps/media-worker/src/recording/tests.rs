@@ -368,6 +368,8 @@ fn pause_is_not_reported_complete_until_the_writer_crosses_its_boundary() {
         }
     });
     *r.job.lock().unwrap() = Some(Job {
+        window_closed: None,
+        cutoff: None,
         stop_timer: Default::default(),
         timer_elapsed: false,
         monitor_epoch: 1,
@@ -451,6 +453,8 @@ fn stalled_writer_has_a_hard_limit_and_does_not_block_other_subscribers() {
         drop(rx);
     });
     *recorder.job.lock().unwrap() = Some(Job {
+        window_closed: None,
+        cutoff: None,
         stop_timer: Default::default(),
         timer_elapsed: false,
         monitor_epoch: 1,
