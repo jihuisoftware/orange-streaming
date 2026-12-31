@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Window recovery and delayed pictures (0.2.190 development preview)
+
+[Source 6124b80e](https://github.com/jihuisoftware/orange-streaming/commit/6124b80e4ae2130015a1afdbc1b19b71c08e136a) · [Operator guide](native-capture.md#short-interruptions-and-delayed-layers) · [Measurements](evidence/windows-window-recovery-0.2.190.json)
+
+A capture interruption between two pulls now clears old picture history for each scene reader. Raw inspection can check the new dimensions independently. Windows watches the selected window's extent while waiting for the capture API. Mac can retire a hidden window's stream and reopen it after the same window returns, provided its identity remains available throughout the checks.
+
+Five of the first thirteen Windows cases failed. The test window now acknowledges painting, and live control tests confirm actual colour changes before recording or uncovering the source. The prearmed privacy test still starts cold. One early resize trial saw only 12 silent blocks in a 28-block monitor sample. With earlier invalidation, a 400 × 225 window resizing to 450 × 275 yielded 28 silent blocks. The size mismatch was observed after 527 ms, including polling. Both receivers and the recording decoded 135 frames each. Manual return remained necessary.
+
+All 13 dedicated window tests passed together on the final build. A 400 ms delay measured 10 frames at 25 fps and 12 at 30 fps. The workspace passed 1,382 tests with 472 ignored. Strict Clippy passed on Windows and both Apple targets. The unsigned Windows preview is at `target/portable-0.2.190-window-recovery`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52987330281) was pending. Physical devices, real channels and native Mac capture remain open.
+
+
 ## 2026-12-31 · Mac monitor device selection (0.2.190 development preview)
 
 [Source dff4ff05](https://github.com/jihuisoftware/orange-streaming/commit/dff4ff055342d046d116b36fc2a6e69c21119bb5) · [Operator guide and native test](sound-desk.md#select-a-playback-device-on-mac) · [Windows measurements](evidence/windows-mac-monitor-0.2.190.json)
