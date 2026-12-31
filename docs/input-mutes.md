@@ -4,7 +4,7 @@ Orange Streaming 0.2.155 can keep a programme microphone or system feed silent w
 
 The independent studio (0.2.156) and Windows room broadcasts (0.2.157) also apply both locks when an operator [asks the presenter a voice question](voice-input.md). A temporary guard prevents either release during the gesture. When the guard ends, both inputs stay muted until individually released.
 
-For a short live contribution, use a [timed microphone release](timed-microphone.md). It restores the lock in the media worker even if the desk disconnects.
+For a short live contribution, use a [timed microphone release](timed-microphone.md). It restores the lock in the media worker even if the desk disconnects. A [signal interruption](timed-microphone.md#recovering-from-an-audio-interruption) also ends the temporary release, including an interruption on the same shared device.
 
 For protection from the first audio block, set [opening inputs](opening-inputs.md) before the local scene check. The review shows which sources can reach each bus with the locks applied.
 

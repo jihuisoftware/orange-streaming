@@ -16,6 +16,12 @@ The worker limits the contribution on the 48 kHz programme clock. A second, mono
 
 A cover, an applied mix change, an input replacement, a microphone reconnect or a discontinuous programme clock ends the release. The worker checks capture identity again after reading the input. The lock disables microphone sends and discards delayed microphone audio. An independent system lock, microphone gain and the editable send matrix remain unchanged. A [protected voice question](voice-input.md) can still lock both inputs.
 
+### Recovering from an audio interruption
+
+The 0.2.190 worker checks signal continuity even when the same shared capture process stays connected. A producer reset, stale delivery beyond 160 ms, lost samples from a full queue or a short read after playback has started ends a timed release. The mixer checks again after consuming microphone data. It removes the microphone from all three sends before mixing the affected block. Background audio and the system input keep their own settings.
+
+The **信号中断** count refers to interruptions after a complete block has been read. It is separate from device reconnects. Session audio clock summaries include the cumulative count for each input. Zero-valued samples are valid audio. The normal buffer drain on unlock also keeps the current permission. If the signal breaks while a confirmation is open, review the recovered microphone again. Check the lock before continuing a private conversation. A regular untimed release can resume sending automatically once its input is available.
+
 No timer is saved in a room or scene. The command does not open a microphone, enable a new route, change external RTMP audio or authorize team broadcasts. The event log records the programme sample, revision, affected inputs and lock result. The temporary capture identifier stays out of those events.
 
 ## Reproduce the local checks
@@ -25,9 +31,12 @@ Use a fresh Windows PowerShell session, a matching desktop and worker, and a loc
 ```powershell
 cargo test --workspace --locked -q -- input_mute:: mixer::mutes::
 $env:FFMPEG_BIN = (Resolve-Path 'target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin').Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.182/orange-media-worker.exe').Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.190/orange-media-worker.exe').Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
+cargo test --workspace --locked --bin orange-media-worker -- mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect --ignored --exact --nocapture
 cargo test --workspace --locked --bin orange-media-worker -- timed_microphone_cuts_both_streams_then_only_the_recording --ignored --test-threads=1 --nocapture
 ```
+
+The stalled-reader case intentionally stops consuming the synthetic counter until the bounded queue loses samples. It checks the first resumed block and eight following blocks on all three buses. The source stays connected. A new confirmation must succeed and a stale one must fail.
 
 If building locally, use `cargo xtask package-portable` in a fresh target directory and point the test at that build. In the first window, the stream receives the microphone while the recording carries system audio. With the microphone locked, the fixture swaps those routes. The second window sends the microphone only to the recording. A mixer edit ends it early. Peak measurements use 600 ms of decoded PCM starting 200 ms after each mark. They test steady-state routing. End-to-end latency needs separate measurement.

@@ -20,6 +20,7 @@ struct Window {
     max_space_wait_us: u64,
     timeout_dropped: u64,
     reconnects: u64,
+    signal_breaks: u64,
 }
 pub(super) struct Log {
     reporter: Option<Reporter>,
@@ -62,6 +63,7 @@ impl Log {
         w.max_space_wait_us = h.max_space_wait_us;
         w.timeout_dropped = h.timeout_dropped;
         w.reconnects = h.reconnects;
+        w.signal_breaks = h.signal_breaks;
     }
     pub fn finish(&mut self) {
         if self.current.blocks == 0 {
@@ -73,7 +75,7 @@ impl Log {
                 "input":self.input,"minute":w.minute,"blocks":w.blocks,"active":w.active,
                 "min_ms":w.min_ms,"max_ms":w.max_ms,"peak_ppm":w.peak_ppm,
                 "adjusted":w.adjusted,"gaps":w.gaps,"dropped":w.dropped,"reconnects":w.reconnects,
-                "space_waits":w.space_waits,"space_timeouts":w.space_timeouts,
+                "signal_breaks":w.signal_breaks,"space_waits":w.space_waits,"space_timeouts":w.space_timeouts,
                 "max_space_wait_us":w.max_space_wait_us,"timeout_dropped":w.timeout_dropped
             }}));
         }
@@ -114,6 +116,8 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
             timeout_dropped: 9,
             gaps: 1,
             reconnects: 2,
+            signal_live: true,
+            signal_breaks: 3,
         };
         mic.observe(0, &h);
         h.buffered_ms = 41;
@@ -133,6 +137,7 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
         "系统声音",
         "29–41 ms",
         "510 ppm",
+        "信号中断 3 次",
         "等待缓冲空间 7 次，超时 2 次",
         "最长等待 61.23 ms，超时丢弃 9 点",
         "-1234",

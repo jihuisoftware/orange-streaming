@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 const DEVICE: Capture = Capture {
     instance: 72,
     reconnects: 1,
+    signal_breaks: 0,
 };
 
 fn command(seconds: u8) -> Edit {
@@ -29,6 +30,40 @@ fn running(now: Instant) -> Controller {
     assert_eq!(c.remaining_ms(now), Some(4960));
     assert!(c.request(command(5), LIVE).is_err());
     c
+}
+
+#[test]
+fn same_device_signal_break_invalidates_the_review_and_the_mixed_block() {
+    let legacy = serde_json::json!({"active":true,"instance":72,"reconnects":1});
+    assert_eq!(Capture::current(&legacy), Some(DEVICE));
+    assert_eq!(
+        serde_json::from_value::<Capture>(serde_json::to_value(DEVICE).unwrap()).unwrap(),
+        DEVICE
+    );
+    let mut current = legacy;
+    current["signal_breaks"] = serde_json::json!("0");
+    assert_eq!(Capture::current(&current), None);
+    current["signal_breaks"] = 1.into();
+    let resumed = Capture::current(&current).unwrap();
+    assert_ne!(resumed, DEVICE);
+    let now = Instant::now();
+    let mut pending = locked();
+    pending.request(command(5), LIVE).unwrap();
+    assert!(
+        pending
+            .begin_block(1920..3840, LIVE, true, Some(resumed), now)
+            .microphone
+    );
+    assert_eq!(pending.finish(3840).unwrap().outcome, Outcome::Cancelled);
+    let mut live = running(now);
+    assert!(
+        !live
+            .begin_block(3840..5760, LIVE, false, Some(DEVICE), now)
+            .microphone
+    );
+    assert!(live.check_capture(3840, Some(resumed)).unwrap().microphone);
+    assert_eq!(live.finish(5760).unwrap().outcome, Outcome::Relocked);
+    assert!(live.remaining_ms(now).is_none());
 }
 
 #[test]

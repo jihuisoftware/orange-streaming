@@ -19,6 +19,7 @@ fn offer_timed_microphone_only_on_a_matching_live_route() {
     let c = Capture {
         instance: 101,
         reconnects: 2,
+        signal_breaks: 0,
     };
     assert_eq!(controls::eligible(&mix, &levels), Some(c));
     assert!(controls::eligible(&feed(), &levels).is_none());
@@ -125,7 +126,8 @@ fn desk_clicks_bind_the_selected_duration_and_cancel_after_reconnect() {
                 Edit::TimedMicrophone(TimedMicrophone {
                     capture: Capture {
                         instance: 101,
-                        reconnects: 2
+                        reconnects: 2,
+                        signal_breaks: 0,
                     },
                     seconds,
                     revision: 2,
@@ -138,6 +140,20 @@ fn desk_clicks_bind_the_selected_duration_and_cancel_after_reconnect() {
         }
         click(&ctx, &mut panel, studio, &mix, "解除麦克风静音锁…");
         assert!(panel.confirm.is_some());
+        mix["microphone"]["signal_breaks"] = 1.into();
+        assert!(frame(&ctx, &mut panel, studio, &mix, vec![]).1.is_none());
+        assert!(panel.confirm.is_none());
+        click(&ctx, &mut panel, studio, &mix, "解除麦克风静音锁…");
+        assert_eq!(
+            panel
+                .confirm
+                .as_ref()
+                .unwrap()
+                .capture
+                .unwrap()
+                .signal_breaks,
+            1
+        );
         mix["microphone"]["reconnects"] = 3.into();
         assert!(frame(&ctx, &mut panel, studio, &mix, vec![]).1.is_none());
         assert!(panel.confirm.is_none());

@@ -15,6 +15,11 @@ pub const DURATIONS: [u8; 4] = [5, 15, 30, 60];
 pub struct Capture {
     pub instance: u64,
     pub reconnects: u64,
+    #[serde(default, skip_serializing_if = "no_breaks")]
+    pub signal_breaks: u64,
+}
+fn no_breaks(n: &u64) -> bool {
+    *n == 0
 }
 impl Capture {
     pub fn current(status: &serde_json::Value) -> Option<Self> {
@@ -24,6 +29,10 @@ impl Capture {
         Some(Self {
             instance: status["instance"].as_u64()?,
             reconnects: status["reconnects"].as_u64()?,
+            signal_breaks: match status.get("signal_breaks") {
+                Some(n) => n.as_u64()?,
+                None => 0,
+            },
         })
     }
 }

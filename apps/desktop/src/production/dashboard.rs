@@ -299,6 +299,9 @@ pub(crate) fn input_health(ui: &mut egui::Ui, track: &Value) {
     let dropped = track["dropped"].as_u64().unwrap_or(0);
     let mut detail =
         format!("{state} · 恢复 {reconnects} 次 · 缺块 {gaps} 次 · 丢弃 {dropped} 个过期采样");
+    if let Some(n) = track["signal_breaks"].as_u64().filter(|&n| n > 0) {
+        detail.push_str(&format!(" · 信号中断 {n} 次"));
+    }
     if let (Some(ms), Some(ppm)) = (
         track["buffered_ms"].as_u64(),
         track["correction_ppm"].as_i64(),

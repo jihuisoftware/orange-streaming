@@ -132,7 +132,11 @@ impl Sources<'_> {
         // Clearing buffered speech on release briefly resets the level
         // meter. A reconnect, unlike that flush, changes this identity.
         let h = self.mic.as_ref()?.as_ref().ok()?.health();
+        if !h.signal_live {
+            return None;
+        }
         Some(Capture {
+            signal_breaks: h.signal_breaks,
             instance: h.instance?,
             reconnects: h.reconnects,
         })

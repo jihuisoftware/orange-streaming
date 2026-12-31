@@ -1,6 +1,6 @@
 //! One 48 kHz ring per physical input. The producer never waits for a
 //! subscriber. Each pull advances only that subscriber's cursor.
-use super::{Buffer, Kind, MAX_FRAMES, Track};
+use super::{Buffer, Kind, MAX_AGE, MAX_FRAMES, Track};
 use crate::{AUDIO_WORKERS, Scope};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -14,7 +14,6 @@ use tokio::{
 };
 
 const DEADLINE: Duration = Duration::from_secs(1);
-const MAX_AGE: Duration = Duration::from_millis(160);
 // A nominal 25 fps read already takes 40 ms. Allow half a tick of
 // scheduling jitter without increasing the ring or extending MAX_AGE.
 const SPACE_WAIT: Duration = Duration::from_millis(60);
@@ -203,13 +202,16 @@ impl Cursor {
         let broken = self.epoch != b.epoch;
         self.epoch = b.epoch;
         self.next = b.total;
+        // An explicit local flush advances the cursor without declaring
+        // a device fault. A producer reset racing the flush must still be
+        // observable, even when both polls use the same broker ID.
+        let overflow = behind > b.data.len() as u64;
+        if fresh && !broken && !overflow && b.fresh(now) {
+            return Packet::empty(PCM);
+        }
         // First connection and unmute establish a new lower bound. A slow
         // peer jumps live, never draining old audio into its new timeline.
-        if fresh
-            || behind > b.data.len() as u64
-            || b.last
-                .is_none_or(|at| now.saturating_duration_since(at) > MAX_AGE)
-        {
+        if fresh || overflow || !b.fresh(now) {
             let mut p = Packet::empty(if fresh || broken || behind > 0 {
                 RESET
             } else {
@@ -323,6 +325,9 @@ fn apply(b: &mut Buffer, p: Packet, id: u64, now: Instant) -> bool {
                 b.opened();
                 b.instance = Some(id);
             }
+            if p.status == RESET || p.skipped > 0 {
+                b.break_signal();
+            }
             b.dropped = b.dropped.saturating_add(p.skipped);
             if !p.pcm.is_empty() {
                 b.submit(&p.pcm, now, p.status == RESET);
@@ -366,6 +371,11 @@ async fn deliver(
             // clear() may have raced either the pull or the wait for room.
             if (epoch != b.epoch || at.elapsed() > MAX_AGE) && p.status < FAILED {
                 *expected = None;
+                // Never apply pre-flush samples. Still account for a fault
+                // observed by the old pull before its cursor advanced.
+                if epoch == b.epoch || matches!(p.status, RESET | RETRY) || p.skipped > 0 {
+                    b.break_signal();
+                }
                 if epoch == b.epoch {
                     b.dropped = b
                         .dropped
@@ -965,6 +975,26 @@ mod tests {
     }
 
     #[test]
+    fn explicit_drain_cannot_hide_overrun_or_stale_capture() {
+        let mut source = Buffer::default();
+        source.opened();
+        let now = Instant::now();
+        let mut cursor = Cursor::default();
+        source.submit(&[7; 480], now, false);
+        assert_eq!(cursor.read(&source, true, now).status, RESET);
+        assert_eq!(cursor.read(&source, true, now).status, PCM);
+        source.submit(&[9; MAX_FRAMES], now, false);
+        source.submit(&[8; 480], now, false);
+        assert_eq!(cursor.read(&source, true, now).status, RESET);
+        assert_eq!(
+            cursor
+                .read(&source, true, now + MAX_AGE + Duration::from_millis(1))
+                .status,
+            RESET
+        );
+    }
+
+    #[test]
     fn one_cursor_can_flush_and_fall_behind_without_affecting_the_other() {
         let mut source = Buffer::default();
         let now = Instant::now();
@@ -995,6 +1025,47 @@ mod tests {
         let stale = air.read(&source, false, now + MAX_AGE + Duration::from_millis(1));
         assert!(stale.pcm.is_empty());
         assert_eq!(stale.status, RESET);
+    }
+
+    #[test]
+    fn deliberate_drain_and_native_discontinuity_have_distinct_receipts() {
+        let now = Instant::now();
+        let mut producer = Buffer::default();
+        let mut cursor = Cursor::default();
+        let reader = Track(Arc::default());
+        let send = |packet| assert!(apply(&mut reader.0.lock().unwrap(), packet, 71, now));
+        let count = 1600 + reader.0.lock().unwrap().reserve(1600).max(3840);
+        producer.opened();
+        send(cursor.read(&producer, true, now));
+        producer.submit(&vec![1; count], now, false);
+        send(cursor.read(&producer, false, now));
+        assert_eq!(reader.read_block::<1600>().pcm, [1; 1600]);
+        reader.clear();
+        send(cursor.read(&producer, true, now));
+        assert!(reader.health().signal_live);
+        assert_eq!(reader.health().signal_breaks, 0);
+        assert_eq!(reader.read_block::<1600>().pcm, [0; 1600]);
+        producer.submit(&vec![2; count], now, false);
+        send(cursor.read(&producer, false, now));
+        assert_eq!(reader.read_block::<1600>().pcm, [2; 1600]);
+        assert_eq!(reader.health().signal_breaks, 0);
+        // A reset at the producer can coincide with clearing the local queue.
+        reader.clear();
+        producer.submit(&[42; 480], now, true);
+        send(cursor.read(&producer, true, now));
+        let h = reader.health();
+        assert_eq!(
+            (h.instance, h.reconnects, h.signal_breaks, h.signal_live),
+            (Some(71), 0, 1, false)
+        );
+        producer.submit(&vec![3; count], now, false);
+        send(cursor.read(&producer, false, now));
+        assert_eq!(reader.read_block::<1600>().pcm, [3; 1600]);
+        assert!(reader.health().signal_live);
+        producer.submit(&vec![4; count], now, true);
+        send(cursor.read(&producer, false, now));
+        assert_eq!(reader.read_block::<1600>().pcm, [4; 1600]);
+        assert_eq!(reader.health().signal_breaks, 2);
     }
 
     #[test]

@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+For [timed microphone recovery](timed-microphone.md#recovering-from-an-audio-interruption), stall the reader until the source loses continuity. Confirm that the first resumed block on all three buses contains only the other sources, the connection is unchanged and a new confirmation is required.
+
 Check the [opening audio plan](sound-desk.md#开播前核对声音去向) against actual monitor samples and both decoded recordings. Verify that hidden video and presenter warnings follow the output canvas, recording exclusions and independent sends.
 
 Check [window recovery](native-capture.md#restore-the-selected-mac-window) with the selected window continuously listed and again with it removed. Confirm that retired callbacks cannot restore a hidden surface and a replacement between pulls clears both the preview and programme delay history.

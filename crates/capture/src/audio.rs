@@ -46,6 +46,7 @@ pub fn devices(kind: Kind) -> Result<Devices, &'static str> {
 }
 
 const MAX_FRAMES: usize = SAMPLES * 4;
+const MAX_AGE: Duration = Duration::from_millis(160);
 // At 30 fps a 60 ms lead can start the shared Mac reader one tick
 // before a burst arrives. Reserve two extra 10 ms packet periods there.
 // No change to the direct device path, 160 ms cap or staleness cutoff.
@@ -67,6 +68,10 @@ struct Buffer {
     instance: Option<u64>,
     opened: bool,
     reconnects: u64,
+    // A healthy source may be intentionally drained on unlock. Preserve
+    // this guard across that flush, but never across a real interruption.
+    signal_live: bool,
+    signal_breaks: u64,
     discontinuity: bool,
     data: VecDeque<i16>,
     recovery: clock::Recovery,
@@ -108,7 +113,17 @@ impl Buffer {
         self.discontinuity = true;
         self.signal();
     }
+    fn break_signal(&mut self) {
+        if std::mem::take(&mut self.signal_live) {
+            self.signal_breaks = self.signal_breaks.saturating_add(1);
+        }
+    }
+    fn fresh(&self, now: Instant) -> bool {
+        self.last
+            .is_some_and(|t| now.saturating_duration_since(t) <= MAX_AGE)
+    }
     fn disconnected(&mut self, reason: &'static str) -> bool {
+        self.signal_live = false;
         self.data.clear();
         self.last = None;
         self.active = false;
@@ -133,10 +148,11 @@ impl Buffer {
                 .max(now.saturating_duration_since(previous));
         }
         if reset
-            || self.last.is_some_and(|last| {
-                now.saturating_duration_since(last) > Duration::from_millis(160)
-            })
+            || self
+                .last
+                .is_some_and(|last| now.saturating_duration_since(last) > MAX_AGE)
         {
+            self.break_signal();
             self.data.clear();
             self.epoch = self.epoch.wrapping_add(1);
             self.active = false;
@@ -146,7 +162,10 @@ impl Buffer {
         self.last = Some(now);
         let excess = (self.data.len() + samples.len()).saturating_sub(MAX_FRAMES);
         self.dropped += excess as u64;
-        self.discontinuity |= excess > 0;
+        if excess > 0 {
+            self.break_signal();
+            self.discontinuity = true;
+        }
         self.data.drain(..excess.min(self.data.len()));
         self.data
             .extend(&samples[samples.len().saturating_sub(MAX_FRAMES)..]);
@@ -177,11 +196,8 @@ impl Buffer {
             return block;
         }
 
-        if self.error.is_some()
-            || self
-                .last
-                .is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(160))
-        {
+        if self.error.is_some() || !self.fresh(now) {
+            self.break_signal();
             self.active = false;
             self.data.clear();
             self.discontinuity = true;
@@ -197,10 +213,12 @@ impl Buffer {
         // for the first complete block after an interruption.
         self.discontinuity = !self.active;
         let (timing, count) = if self.active {
+            self.signal_live = true;
             let plan = self.recovery.plan(N, queued, reserve);
             self.adjusted += plan.1 as i64 - N as i64;
             plan
         } else {
+            self.break_signal();
             self.gaps += 1;
             block.reset = true;
             self.recovery = Default::default();
@@ -303,6 +321,10 @@ pub struct Health {
     /// Random lifetime identifier. Never the device ID or room secret.
     pub instance: Option<u64>,
     pub reconnects: u64,
+    /// Continuity of an established PCM stream, even while the unlock
+    /// flush is waiting for a new complete block and its reserve.
+    pub signal_live: bool,
+    pub signal_breaks: u64,
     pub state: &'static str,
     pub dropped: u64,
     pub space_waits: u64,
@@ -424,10 +446,13 @@ impl Track {
     }
     pub fn health(&self) -> Health {
         let b = self.0.lock().unwrap();
+        let recent = b.fresh(Instant::now());
         Health {
+            signal_live: b.signal_live && recent,
+            signal_breaks: b.signal_breaks,
             instance: b.instance,
             reconnects: b.reconnects,
-            state: b.error.unwrap_or(if b.active {
+            state: b.error.unwrap_or(if b.active && recent {
                 "正在采集"
             } else {
                 "等待声音"
@@ -438,9 +463,9 @@ impl Track {
             max_space_wait_us: b.max_space_wait_us,
             timeout_dropped: b.timeout_dropped,
             gaps: b.gaps,
-            active: b.active && !b.discontinuity,
+            active: b.active && !b.discontinuity && recent,
             buffered_ms: b.data.len() as u64 * 1000 / u64::from(RATE),
-            correction_ppm: if b.active && !b.discontinuity {
+            correction_ppm: if b.active && !b.discontinuity && recent {
                 b.recovery.correction()
             } else {
                 0
@@ -453,6 +478,32 @@ impl Track {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn signal_guard_counts_one_break_per_established_stream() {
+        let mut b = Buffer::default();
+        let now = Instant::now();
+        b.opened();
+        b.submit(&[1; 3840], now, false);
+        assert_eq!(b.read_block::<1600>(now).consumed, 1600);
+        assert!(b.signal_live);
+        assert!(b.fresh(now + MAX_AGE));
+        let stale = now + MAX_AGE + Duration::from_millis(1);
+        assert_eq!(b.read_block::<1600>(stale).pcm, [0; 1600]);
+        assert!(!b.signal_live);
+        assert!(b.read_block::<1600>(stale).reset);
+        assert_eq!(b.signal_breaks, 1);
+        b.submit(&[2; 3840], stale, false);
+        assert_eq!(b.read_block::<1600>(stale).pcm, [2; 1600]);
+        assert_eq!(b.signal_breaks, 1);
+        // New samples can arrive before the operator sees the old gap.
+        let later = stale + MAX_AGE + Duration::from_millis(1);
+        b.submit(&[3; 3840], later, false);
+        assert_eq!(b.read_block::<1600>(later).pcm, [3; 1600]);
+        assert_eq!(b.signal_breaks, 2);
+        b.submit(&[4; MAX_FRAMES], later, false);
+        assert!(!b.signal_live);
+        assert_eq!(b.signal_breaks, 3);
+    }
     #[test]
     fn private_utterance_stops_on_release_and_rejects_an_incomplete_gesture() {
         use std::sync::atomic::{AtomicBool, Ordering};

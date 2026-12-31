@@ -199,6 +199,11 @@ impl Panel {
                 ui.strong(format!("解除{name}静音锁？"));
                 if mix[key].is_null() {
                     ui.label("此输入未连接。解锁不会打开设备，稍后连接的设备将按调音台设置送出。");
+                } else if mix[key]["active"] != true {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "输入尚未就绪。常规解锁后，设备恢复时可能自动送出声音。",
+                    );
                 }
                 if levels.mute_all || fader.gain() == 0 || routes.is_empty() {
                     ui.label("当前混音仍然静音或没有送出通路。解除后再改动混音可能送出声音。");

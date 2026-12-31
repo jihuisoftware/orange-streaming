@@ -786,6 +786,10 @@ impl Entry {
                 _ => return None,
             };
             let active = clock["active"].as_u64()?;
+            let breaks = clock["signal_breaks"]
+                .as_u64()
+                .map(|n| format!("，信号中断 {n} 次"))
+                .unwrap_or_default();
             let waits = clock["space_waits"].as_u64().unwrap_or_default();
             let pressure = if waits > 0 {
                 let mut note = format!(
@@ -818,7 +822,7 @@ impl Entry {
             Some((
                 "audio_clock".into(),
                 format!(
-                    "{input} · 第 {} 分钟 · 完整块 {active}/{} · {range} · 累计调节 {:+} 点，缺块 {} 次，丢弃 {} 点，重连 {} 次{pressure}",
+                    "{input} · 第 {} 分钟 · 完整块 {active}/{} · {range} · 累计调节 {:+} 点，缺块 {} 次，丢弃 {} 点，重连 {} 次{breaks}{pressure}",
                     clock["minute"].as_u64()?.checked_add(1)?,
                     clock["blocks"].as_u64()?,
                     clock["adjusted"].as_i64()?,

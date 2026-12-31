@@ -325,7 +325,10 @@ impl View {
                             .is_some_and(|i| editor.uses_audio(i));
                         let link = if same { " · 与预览共享" } else { "" };
                         let reconnects = track["reconnects"].as_u64().unwrap_or(0);
-                        ui.label(format!("{title} · {state}{link} · 重连 {reconnects}"));
+                        let breaks = track["signal_breaks"].as_u64().unwrap_or_default();
+                        ui.label(format!(
+                            "{title} · {state}{link} · 重连 {reconnects} · 信号中断 {breaks}"
+                        ));
                     }
                 }
                 if let Some(problems) = issues {

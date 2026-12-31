@@ -202,7 +202,7 @@ fn status(track: &Input, sample: u64, log: &mut clock::Log) -> Value {
         Some(Ok(input)) => {
             let h = input.health();
             log.observe(sample, &h);
-            json!({"state":h.state,"active":h.active,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,
+            json!({"state":h.state,"active":h.active,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,"signal_breaks":h.signal_breaks,
                 "space_waits":h.space_waits,"space_timeouts":h.space_timeouts,
                 "max_space_wait_us":h.max_space_wait_us,"timeout_dropped":h.timeout_dropped,
                 "buffered_ms":h.buffered_ms,"correction_ppm":h.correction_ppm,"adjusted_samples":h.adjusted_samples})

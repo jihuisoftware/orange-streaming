@@ -27,7 +27,7 @@ pub(super) fn countdown(ui: &mut egui::Ui, mix: &Value, s: Status) {
 
 pub(super) fn buttons(ui: &mut egui::Ui, c: &Confirmation, s: Status) -> Option<Edit> {
     let capture = c.capture?;
-    ui.weak("限时解锁只影响麦克风。到时或切备用、修改混音、设备重连时自动恢复静音锁。下方常规解锁不限时。");
+    ui.weak("限时解锁只影响麦克风。到时或切备用、修改混音、信号中断、设备重连时自动恢复静音锁。下方常规解锁不限时。");
     let mut edit = None;
     ui.horizontal_wrapped(|ui| {
         for seconds in DURATIONS {

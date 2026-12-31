@@ -38,6 +38,138 @@ fn opening_inputs_keep_only_unlocked_pcm_from_sample_zero() {
 }
 
 #[test]
+#[ignore = "synthetic shared microphone and packaged worker, no devices"]
+fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect() {
+    use orange_program::mix::input_mute::TimedMicrophone;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let scope = orange_capture::Scope::new(
+        &format!(
+            "{:032x}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ),
+        std::env::var_os("ORANGE_TEST_PROGRAM_WORKER")
+            .unwrap()
+            .into(),
+    );
+    let mixer = Mixer::new(None);
+    let mut sources = mixer.open(None);
+    sources.mic = Some(Ok(orange_capture::audio::Track::probe(&scope).unwrap()));
+    let standby = crate::standby::Standby::default();
+    let step = |sources: &mut Sources<'_>| {
+        let sample = status(&mixer).through_48k;
+        sources.begin();
+        sources.input_release_gate(&standby, standby.frame());
+        let out = sources.mix_scene(sample, &[[125; 1920]; 3], &[0; 1920]);
+        [out.stream, out.recording, out.monitor].map(|bus| {
+            (
+                *bus.pcm.iter().min().unwrap(),
+                *bus.pcm.iter().max().unwrap(),
+            )
+        })
+    };
+    let lock = Edit::Mute {
+        input: Input::Microphone,
+    };
+    mixer.input_mute(lock, None).unwrap();
+    let wait = Duration::from_millis(40);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let prior = loop {
+        assert_eq!(step(&mut sources), [(125, 125); 3]);
+        if let Some(capture) = Capture::current(&mixer.snapshot()["microphone"]) {
+            break capture;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(wait);
+    };
+    let release = |capture| {
+        let s = status(&mixer);
+        Edit::TimedMicrophone(TimedMicrophone {
+            capture,
+            seconds: 15,
+            gate: 0,
+            mix: 0,
+            revision: s.revision(),
+            through_48k: s.through_48k,
+        })
+    };
+    mixer.input_mute(release(prior), Some(0)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let peaks = step(&mut sources);
+        assert_eq!(
+            status(&mixer).last.unwrap().outcome,
+            Outcome::Timed { seconds: 15 }
+        );
+        if peaks.into_iter().all(|(_, high)| high > 500) {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(wait);
+    }
+    // Leave the producer running. Stop only this reader until its bounded
+    // queue has actually lost samples, without advancing the programme.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while sources
+        .mic
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .health()
+        .signal_breaks
+        == prior.signal_breaks
+    {
+        assert!(
+            Instant::now() < deadline,
+            "subscriber did not report pressure"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let cut = status(&mixer).through_48k;
+    let protected = step(&mut sources);
+    assert_eq!(protected, [(125, 125); 3]);
+    let event = status(&mixer).last.unwrap();
+    assert_eq!(event.outcome, Outcome::Relocked);
+    assert_eq!(event.sample_48k, cut);
+    assert!(event.locks.microphone && !event.locks.system);
+    for _ in 0..8 {
+        std::thread::sleep(wait);
+        assert_eq!(step(&mut sources), [(125, 125); 3]);
+    }
+    let after = Capture::current(&mixer.snapshot()["microphone"]).unwrap();
+    assert_eq!(
+        (prior.instance, prior.reconnects),
+        (after.instance, after.reconnects)
+    );
+    assert!(after.signal_breaks > prior.signal_breaks);
+    assert_eq!(
+        mixer.input_mute(release(prior), Some(0)),
+        Err("input mute changed")
+    );
+    mixer.input_mute(release(after), Some(0)).unwrap();
+    assert_eq!(step(&mut sources), [(125, 125); 3]);
+    assert_eq!(
+        status(&mixer).last.unwrap().outcome,
+        Outcome::Timed { seconds: 15 }
+    );
+    drop(sources);
+    scope
+        .wait_audio_probe_released(Duration::from_secs(5))
+        .unwrap();
+    println!(
+        "Signal break evidence {}",
+        serde_json::json!({
+            "same_connection":true,"cut_48k":cut,"new_breaks":after.signal_breaks-prior.signal_breaks,
+            "relocked":true,"stale_rejected":true,"confirmed_again":true,
+            "background_peaks":protected.map(|(_,peak)|peak),"protected_blocks":9
+        })
+    );
+}
+
+#[test]
 fn question_input_locks_both_before_recording_and_ignores_late_cleanup() {
     let mixer = Mixer::new(None);
     let mut sources = mixer.open(None);
@@ -106,6 +238,7 @@ fn timed_mic_requires_the_active_instance_and_cannot_bypass_a_voice_question() {
         capture: Capture {
             instance: 5,
             reconnects: 2,
+            signal_breaks: 0,
         },
     });
     assert_eq!(mixer.input_mute(edit, Some(0)), Err("input mute changed"));
