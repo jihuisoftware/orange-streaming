@@ -135,6 +135,7 @@ jobs:
             if (@($report -match ('Live still evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing still verification for $fps fps" }
           }
       - name: Export silent highlights during dual publishing
+        run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-live-highlights')).FullName
           $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME

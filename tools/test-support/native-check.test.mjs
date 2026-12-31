@@ -64,6 +64,18 @@ test("microphone failures publish fixed stage labels and bounded counters only",
     }
 });
 
+test("the Windows silent-highlight gate runs both live rates after packaging", () => {
+    const workflow = readFileSync(".github/workflows/native.yml", "utf8").replaceAll("\r\n", "\n");
+    const header = "      - name: Export silent highlights during dual publishing\n        run: |\n";
+    const step = workflow.split(header);
+    assert.equal(step.length, 2);
+    assert.ok(step[0].includes("FFMPEG_BIN=") && step[0].includes("ORANGE_PORTABLE="));
+    const script = step[1].split("\n      - name:")[0];
+    assert.ok(script.split("\n").every(line => line.startsWith("          ")));
+    assert.ok(script.includes("--ignored --exact --nocapture --test-threads=1 production::tests::clean::replay::saved_replay_stays_private_while_both_outputs_and_recording_continue"));
+    assert.ok(script.includes("foreach ($fps in 25, 30)") && script.includes("silent_highlight.peak -ne 0"));
+});
+
 test("Windows workspace errors retain the repository location and exit status", () => {
     const d = new NativeDiagnostics("windows-tests");
     d.line("thread 'private' (123) panicked at crates\\capture\\src\\audio.rs:38:5:");
