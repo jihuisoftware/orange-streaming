@@ -1,4 +1,4 @@
-# Orange Streaming · Windows 0.2.191 内测操作指南
+# Orange Streaming · Windows 0.2.192 开发预览操作指南
 
 从开始菜单打开「Orange Streaming 独立工作台」可直接进入场景制作和录制与推流面板。打开「Orange Streaming」可管理直播间，打开「Orange Streaming 资料管理」可备份和还原。启动工作台不会自动推流。
 

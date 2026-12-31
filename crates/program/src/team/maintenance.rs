@@ -65,11 +65,30 @@ pub struct Gap {
     pub involved: Vec<i64>,
 }
 
+/// A complete assignment for one checked interval of a single show.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Placement {
+    pub show: i64,
+    pub target: Suggestion,
+}
+
+/// Independent groups can have different outcomes. Only publish a placement
+/// when all competing shows in the group can keep one node throughout.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Continuity {
+    pub placements: Vec<Placement>,
+    pub conflicts: Vec<Vec<i64>>,
+    pub unresolved: Vec<i64>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Coverage {
     pub peak_demand: usize,
     pub excluded: usize,
     pub gaps: Vec<Gap>,
+    /// Absent when the service only supports independent window matching.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuity: Option<Continuity>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

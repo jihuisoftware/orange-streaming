@@ -3,6 +3,7 @@
 use super::{BTreeMap, BTreeSet, HORIZON, Report, State, Suggestion};
 use orange_program::team::maintenance::{Coverage, Gap};
 
+mod continuity;
 #[cfg(test)]
 mod tests;
 
@@ -84,6 +85,9 @@ pub(super) fn calculate(report: &mut Report, choices: &[Vec<Suggestion>]) {
         .map(|e| e.state == State::Sending)
         .collect();
     let plan = assign(choices, &live);
+    for entry in &mut report.entries {
+        entry.suggestion = None;
+    }
     for (&node, &i) in &plan {
         report.entries[i].suggestion = choices[i].iter().find(|c| c.node == node).cloned();
     }
@@ -111,6 +115,7 @@ pub(super) fn calculate(report: &mut Report, choices: &[Vec<Suggestion>]) {
             Some((start, stop))
         })
         .collect();
+    let mut impossible = vec![false; choices.len()];
     let mut fixed = Matching::new(choices);
     for &i in plan.values() {
         fixed.fixed[i] = true;
@@ -128,6 +133,17 @@ pub(super) fn calculate(report: &mut Report, choices: &[Vec<Suggestion>]) {
         result.peak_demand = result.peak_demand.max(demand);
         let involved = fixed.fill(&active);
         flexible.fill(&active);
+        if flexible.owner.len() < demand {
+            // Matching is maximal across independent components. An
+            // unmatched active row proves a shortage in its own component.
+            let mut unassigned = active.clone();
+            for &i in flexible.owner.values() {
+                unassigned[i] = false;
+            }
+            for (flag, missed) in impossible.iter_mut().zip(unassigned) {
+                *flag |= missed;
+            }
+        }
         let missing = demand - fixed.owner.len();
         if missing == 0 {
             continue;
@@ -153,5 +169,6 @@ pub(super) fn calculate(report: &mut Report, choices: &[Vec<Suggestion>]) {
             involved,
         });
     }
+    result.continuity = Some(continuity::plan(report, choices, &spans, &impossible));
     report.coverage = Some(result);
 }

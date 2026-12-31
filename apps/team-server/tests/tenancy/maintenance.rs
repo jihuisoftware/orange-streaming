@@ -2,6 +2,8 @@
 //! registration and lease observations here. The optional transfer exercise
 //! runs the same impact checks against two actual local playout processes.
 use super::*;
+#[path = "maintenance/continuity.rs"]
+mod continuity;
 #[path = "maintenance/coverage.rs"]
 mod coverage;
 use orange_program::team::maintenance::{Report, State};
@@ -183,6 +185,15 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
     assert_eq!(first.suggestion.as_ref().unwrap().node, two);
     assert_eq!(second.suggestion.as_ref().unwrap().node, one);
     assert!(data.coverage.as_ref().unwrap().gaps.is_empty());
+    let stable = data.coverage.as_ref().unwrap().continuity.as_ref().unwrap();
+    assert!(stable.conflicts.is_empty() && stable.unresolved.is_empty());
+    assert_eq!(stable.placements.len(), 3);
+    assert!(
+        stable
+            .placements
+            .iter()
+            .any(|p| p.show == ids[0] && p.target.node == two && p.target.with_model)
+    );
     assert_eq!(data.entries[2].state, State::Upcoming);
     assert!(data.entries[2].suggestion.is_none() && data.entries[2].with_model.is_none());
     let foreign = json!({"room":rooms[2],"operation":"node_impact","node":main,"revision":1});
@@ -370,6 +381,7 @@ pub(super) async fn verify(dsn: &str, dir: &Path) {
         "cross_team_hidden":true,"shared_capacity":true,"admin_only":true,"concurrent_downgrade":true,"queued_total":129,"queued_shown":128,"stale_refused":true,"read_only":true,"native":native})
     );
     coverage::verify(dsn, &db, c, url).await;
+    continuity::verify(dsn, &db, c, url).await;
     drop(db);
     task.await.unwrap().unwrap();
     preflight::verify(dsn, c, url, outsider).await;

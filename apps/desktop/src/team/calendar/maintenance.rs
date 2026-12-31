@@ -1,5 +1,6 @@
 //! An advisory snapshot. Nothing in this panel can drain a node,
 //! issue a transfer or supply an acknowledgement on behalf of a worker.
+mod continuity;
 mod coverage;
 use super::{check, local_time};
 use eframe::egui;
@@ -15,6 +16,7 @@ pub(super) struct Panel {
     current: Option<(Report, Instant)>,
     reveal: bool,
     overlaps: coverage::View,
+    continuity: continuity::View,
 }
 
 fn matches_calendar(report: &Report, calendar: &Calendar) -> bool {
@@ -132,26 +134,39 @@ impl Panel {
             if eligible > 0 && !stale {
                 ui.strong(format!("独立备用节点建议 · {assigned}/{eligible} 场"));
             }
-            let selected = if stale || report.truncated() || report.entries.is_empty() {
+            let fresh = !stale && !report.truncated() && !report.entries.is_empty();
+            let whole = fresh && self.continuity.show(ui, report);
+            let selected = if !fresh || whole {
                 None
             } else {
                 self.overlaps.show(ui, report)
             };
             egui::ScrollArea::vertical()
-                .id_salt(("maintenance", node.node, selected.map(|gap| gap.starts)))
+                .id_salt((
+                    "maintenance",
+                    node.node,
+                    selected.map(|gap| gap.starts),
+                    whole,
+                    self.continuity.filter,
+                ))
                 .max_height(310.)
                 .show(ui, |ui| {
                     for entry in &report.entries {
-                        if selected.is_some_and(|gap| !gap.involved.contains(&entry.show)) {
+                        if (whole && !self.continuity.includes(report, entry))
+                            || selected.is_some_and(|gap| !gap.involved.contains(&entry.show))
+                        {
                             continue;
                         }
                         ui.push_id(entry.show, |ui| {
                             ui.separator();
-                            if row(ui, entry, cal.room, stale) {
+                            if row(ui, entry, cal.room, stale || whole) {
                                 choice = Some(Action::BrowseCalendar {
                                     room: entry.room,
                                     page: SchedulePage::Exact { id: entry.show },
                                 });
+                            }
+                            if whole {
+                                continuity::describe(ui, report, entry);
                             }
                         });
                     }
@@ -170,7 +185,7 @@ impl Panel {
         choice
     }
 }
-fn row(ui: &mut egui::Ui, entry: &Entry, room: i64, stale: bool) -> bool {
+fn row(ui: &mut egui::Ui, entry: &Entry, room: i64, hide_live_plan: bool) -> bool {
     let selected = ui
         .horizontal_wrapped(|ui| {
             ui.label(format!(
@@ -189,7 +204,7 @@ fn row(ui: &mut egui::Ui, entry: &Entry, room: i64, stale: bool) -> bool {
         local_time(entry.ends),
         entry.generation
     ));
-    if !stale && entry.state.checks_workers() {
+    if !hide_live_plan && entry.state.checks_workers() {
         describe(ui, entry);
     }
     selected

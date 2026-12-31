@@ -1,7 +1,7 @@
 use super::*;
 use orange_program::team::maintenance::{Entry, PER_GROUP};
 
-fn fixture(input: &[(State, i64, i64, &[i64])]) -> (Report, Vec<Vec<Suggestion>>) {
+pub(super) fn fixture(input: &[(State, i64, i64, &[i64])]) -> (Report, Vec<Vec<Suggestion>>) {
     let mut report = Report {
         room: 1,
         node: 1,

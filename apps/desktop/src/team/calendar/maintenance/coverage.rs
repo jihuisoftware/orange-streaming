@@ -31,7 +31,9 @@ impl View {
             plan.peak_demand,
             plan.gaps.len()
         ));
-        ui.weak("按当前可用节点逐段计算，每台节点只计一次。未核对整场是否能用同一节点，不保证届时可用。");
+        ui.weak(
+            "按时段分别计算，每台节点只计一次。各段都有可用节点，仍可能无法在整场使用同一节点。",
+        );
         if plan.gaps.is_empty() {
             return None;
         }

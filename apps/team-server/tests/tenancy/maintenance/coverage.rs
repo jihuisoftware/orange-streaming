@@ -88,6 +88,10 @@ pub(super) async fn verify(dsn: &str, db: &Db, c: &Client, url: &str) {
         );
         assert_eq!(gap.involved, shows[..1 + missing]);
     }
+    let full = plan.continuity.as_ref().unwrap();
+    assert_eq!(full.conflicts.len(), 1);
+    assert_eq!(full.placements.len(), 1);
+    assert_eq!(full.placements[0].target.node, isolated);
     let mut native = false;
     if let Some(exe) = std::env::var_os("ORANGE_TEST_MAINTENANCE_DESK") {
         let child = Command::new(exe)
@@ -118,6 +122,35 @@ pub(super) async fn verify(dsn: &str, db: &Db, c: &Client, url: &str) {
     let reduced = inspect(c, url, owner, &check).await.coverage.unwrap();
     assert_eq!(reduced.gaps.len(), 3);
     assert!(reduced.gaps.iter().all(|g| g.missing == g.minimum_missing));
+    // Free the spare and move just the middle booking. The original
+    // live suggestion is preserved for comparison, while choosing the
+    // other live target makes both future bookings possible.
+    ok(c,url,owner,json!({"operation":"set_node_drain","room":rooms[0],"node":spare,"revision":2,"drain":false})).await;
+    ok(
+        c,
+        url,
+        owner,
+        json!({"operation":"reschedule","id":shows[2],"expected":0,"start":now+1800}),
+    )
+    .await;
+    db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())),granted_at=clock_timestamp() WHERE id=$1", &[&shows[0]]).await.unwrap();
+    db.execute("UPDATE os_node_workers w SET seen_at=floor(extract(epoch FROM clock_timestamp())) FROM os_routes r WHERE r.id=w.route AND r.team=$1",&[&team]).await.unwrap();
+    let snapshot = fingerprint(db, team).await;
+    let revised = inspect(c, url, owner, &check).await;
+    assert_eq!(revised.entries[0].suggestion.as_ref().unwrap().node, common);
+    let coverage = revised.coverage.unwrap();
+    assert!(!coverage.gaps.is_empty() && coverage.gaps.iter().all(|g| g.minimum_missing == 0));
+    let full = coverage.continuity.unwrap();
+    assert_eq!(full.placements.len(), 4);
+    assert!(full.unresolved.is_empty() && full.conflicts.is_empty());
+    for (show, node) in shows.iter().zip([spare, common, common, isolated]) {
+        assert!(
+            full.placements
+                .iter()
+                .any(|p| p.show == *show && p.target.node == node)
+        );
+    }
+    assert_eq!(snapshot, fingerprint(db, team).await);
     println!(
         "Overlap evidence {}",
         json!({"rooms":4,"peak":plan.peak_demand,
@@ -125,6 +158,7 @@ pub(super) async fn verify(dsn: &str, db: &Db, c: &Client, url: &str) {
             "demand":g.demand,"missing":g.missing,"minimum_missing":g.minimum_missing,
             "affected":g.involved.len()})).collect::<Vec<_>>(),
         "after_drain_minimum":reduced.gaps.iter().map(|g|g.minimum_missing).collect::<Vec<_>>(),
+        "revised_live_target":true,"continuous_after_change":full.placements.len(),
         "all_had_candidates":true,"independent_room_excluded":true,"read_only":true,"native":native})
     );
 }

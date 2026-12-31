@@ -1,6 +1,6 @@
 # Check the impact of maintaining a team node
 
-Use this read-only check before draining a logical node. It works with the matching team service and desktop on database schema 26. It never changes maintenance policy, moves an output or makes a reservation.
+Use this read-only check before draining a logical node. The 0.2.192 preview uses the matching desktop and team service on database schema 27. It never changes maintenance policy, moves an output or makes a reservation.
 
 ## Operator procedure
 
@@ -24,7 +24,19 @@ For example, live show A can move to B or C and is currently assigned B in the p
 
 The [service](../apps/team-server/src/schedule/maintenance/coverage.rs) reuses the current worker snapshot. It considers eligible live shows, queued starts and recoveries. Other active states are counted separately for manual review. The estimate clips windows at the current time and the 24-hour boundary. If either page is incomplete, the desk withholds the overlap analysis. A compatible older service can still return the original individual checks.
 
-Each interval is evaluated independently. A node that works throughout one interval may be needed elsewhere in the next. A zero gap does not guarantee an uninterrupted assignment for an entire show, future availability, or a second physical host. The report does not reserve, reschedule, drain or transfer anything.
+Each interval is evaluated independently. A node that works throughout one interval may be needed elsewhere in the next. Compare the [whole-show plan](#keep-one-node-throughout-a-show) before arranging transfers.
+
+## Keep one node throughout a show
+
+Select **查看整场分配** on a fresh, complete report. A suggestion keeps the same alternate logical node from the start of the checked interval until the end of the show or the 24-hour boundary, whichever comes first. A live show starts at the snapshot time. Two shows may use the same node if the first ends at or before the second starts. These checks use current eligibility and never reserve, transfer, start or stop a show.
+
+Consider three shows. The first needs node B until 10:30. The last needs C from 10:30. A third runs from 10:15 to 10:45 and could use either node. Each half has enough capacity. The middle show would have to move from C to B halfway through. The whole-show report groups the three shows as a conflict. Moving the last start to 10:45 would let the middle show stay on C. Refresh after any calendar edit.
+
+- **整场建议** identifies a complete arrangement for that group. The service first tries to preserve current live suggestions. If that search cannot produce a plan within its budget, it can reconsider them. **只看在播差异** compares revised choices with the original live plan. A different suggestion is one option. It does not prove that every alternative requires that particular change.
+- **冲突与未算定** filters the report. A numbered conflict means the whole group cannot be assigned under these constraints. Members are linked by overlapping time and a common candidate, directly or through another show. The group can include shows that could individually be placed. A group with no solution receives no partial allocation. Independent groups can still have complete suggestions.
+- **未算定** means the bounded search did not establish feasibility. Review the affected shows manually. Excluded shows remain separate. A complete result never guarantees future capacity, readiness on physical machines or continuous playback through a transfer.
+
+The [planner](../apps/team-server/src/schedule/maintenance/coverage/continuity.rs) reuses the same frozen requirements and eligible workers as interval analysis. It considers the most constrained remaining show first. Each group gets up to 64 tentative placements per show in each of the fixed and flexible searches. The alternatives per show are bounded by the number of rows, since all other rows together can occupy at most one fewer distinct nodes. An exhausted search discards tentative placements. Old services can omit the new section. A partial report, an expired snapshot or a changed node policy cannot expose a whole-show plan.
 
 ## How to read coverage
 
@@ -40,7 +52,7 @@ Use an isolated PostgreSQL installation and FFmpeg directory on Windows. The tes
 ```powershell
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_TRANSFER_TOOLS = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.188/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.192/orange-team-server.exe).Path
 $build = cargo test --workspace --locked --bin orange-streaming --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Desktop test build failed' }
 $desk = @($build | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.target.name -eq 'orange-streaming' -and $_.profile.test -and $_.executable })
@@ -49,4 +61,4 @@ $env:ORANGE_TEST_MAINTENANCE_DESK = $desk[0].executable
 cargo test --workspace --locked --test tenancy -- postgres_node_maintenance_impact_is_scoped_and_read_only --ignored --test-threads=1 --nocapture
 ```
 
-For a local build, run `cargo xtask package-portable` in a fresh target directory and point the test at that package. The live matching test enumerates 512 three-show, three-node graphs. A second test enumerates all 4,096 four-show, three-node graphs across five time windows and compares both counts with independent exhaustive search. Run `cargo test --locked -p orange-team-server -- maintenance_overlap` for the focused checks. To measure the largest complete report in the synthetic fixture, run `cargo test --locked --profile packaging -p orange-team-server -- maintenance_overlap_bounded_dense_snapshot --ignored --nocapture`. Synthetic database cases cover role checks, concurrent demotion, team boundaries, shared slots, stale policy, bounded results and read-only behaviour. The transfer exercise checks the advice against real local claims before and during a handoff.
+For a local build, run `cargo xtask package-portable` in a fresh target directory and point the test at that package. The live matching test enumerates 512 three-show, three-node graphs. A second test enumerates all 4,096 four-show, three-node graphs across five time windows and compares both counts with independent exhaustive search. The whole-show test enumerates a further 4,096 graphs against an independent assignment search. Run `cargo test --locked -p orange-team-server -- maintenance_` for the focused checks. The PostgreSQL trial checks an interval-by-interval success that requires a mid-show switch, then moves one queued booking and checks that four shows have continuous placements. It compares database state before and after each read. To measure the largest complete report in the synthetic fixture, run `cargo test --locked --profile packaging -p orange-team-server -- maintenance_overlap_bounded_dense_snapshot --ignored --nocapture`. Synthetic database cases cover role checks, concurrent demotion, team boundaries, shared slots, stale policy, bounded results and read-only behaviour. The transfer exercise checks the advice against real local claims before and during a handoff.

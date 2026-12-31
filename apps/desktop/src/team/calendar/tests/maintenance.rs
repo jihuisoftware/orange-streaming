@@ -148,6 +148,12 @@ fn operator(overlap: bool) {
                 .join(" ")
         };
         assert!(labels(&mut e).contains("最多同时 4 场"));
+        assert!(press(&mut e, "查看整场分配").is_none());
+        assert!(press(&mut e, "冲突与未算定").is_none());
+        let blocked = labels(&mut e);
+        assert!(blocked.contains("整场冲突组 1") && !blocked.contains("D-overlap"));
+        assert!(press(&mut e, "全部场次").is_none());
+        assert!(press(&mut e, "查看整场分配").is_none());
         assert!(press(&mut e, "最大缺口").is_none());
         let worst = labels(&mut e);
         assert!(worst.contains("还缺 2 个独立节点") && worst.contains("最少还缺 1 个"));
@@ -171,6 +177,74 @@ fn operator(overlap: bool) {
             .any(|(s, _)| s.contains("独立备用节点建议 · 2/2"))
     );
     assert!(press(&mut e, "收起检查结果").is_none());
+}
+
+#[test]
+fn whole_show_view_separates_changes_conflicts_and_unknowns_and_expires() {
+    let room = selected();
+    let mut e = Editor::default();
+    e.apply(calendar(3));
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    let press = |e: &mut Editor, label: &str| act_as(&ctx, e, &room, Role::Admin, label);
+    let labels = |e: &mut Editor| {
+        frame(&ctx, e, &room, Role::Admin, vec![])
+            .0
+            .into_iter()
+            .map(|(s, _)| s)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    press(&mut e, "播出节点与维护");
+    press(&mut e, "检查维护影响");
+    let mut data = report();
+    data.entries[0].alternatives = 2;
+    for show in [94, 95, 96, 97] {
+        let mut entry = data.entries[0].clone();
+        entry.show = show;
+        entry.starts = 1050;
+        entry.state = orange_program::team::maintenance::State::Upcoming;
+        entry.suggestion = None;
+        data.entries.push(entry);
+    }
+    data.queued_total = 4;
+    data.coverage = Some(
+        serde_json::from_value(json!({
+            "peak_demand":5,"excluded":0,"gaps":[],
+            "continuity":{"placements":[
+                {"show":93,"target":{"node":13,"name":"amber","with_model":false}},
+                {"show":94,"target":{"node":12,"name":"green","with_model":false}}],
+                "conflicts":[[95,96]],"unresolved":[97]}
+        }))
+        .unwrap(),
+    );
+    assert!(e.receive_impact(data.clone()));
+    assert!(labels(&mut e).contains("1 组冲突，涉及 2 场"));
+    assert!(press(&mut e, "查看整场分配").is_none());
+    let all = labels(&mut e);
+    assert!(
+        all.contains("整场建议 amber") && all.contains("原在播建议 green"),
+        "{all}"
+    );
+    assert!(all.contains("此节点未确认优先模型"));
+    assert!(press(&mut e, "只看在播差异").is_none());
+    let changed = labels(&mut e);
+    assert!(changed.contains("场次 #93") && !changed.contains("场次 #94"));
+    assert!(press(&mut e, "冲突与未算定").is_none());
+    let issues = labels(&mut e);
+    assert!(
+        issues.contains("场次 #95") && !issues.contains("场次 #93") && issues.contains("场次 #97")
+    );
+    assert!(press(&mut e, "全部场次").is_none());
+    e.maintenance.expire();
+    let old = labels(&mut e);
+    assert!(
+        old.contains("快照已过期") && !old.contains("整场建议") && !old.contains("查看整场分配")
+    );
+    press(&mut e, "刷新维护检查");
+    data.queued_total = 129;
+    assert!(e.receive_impact(data));
+    assert!(!labels(&mut e).contains("整场分配"));
 }
 
 #[test]
