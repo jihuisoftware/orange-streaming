@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.191",
+  "revision": "e08560c6ee60b306b9b2a16a989486706cab6100",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile with locked dependencies. Source isolated from local edits.",
+  "portable": "target/portable-0.2.191-audio-recovery",
+  "sha256": {
+    "orange-avatar-worker.exe": "af4f21066be56e4642b520738bc428b133343d63fd3ad984c4ac520a314dee51",
+    "orange-media-worker.exe": "e7a9f06ce72bf965868896acab5bd6f9b26184daf2f6c1bec3ef265a5ea50378",
+    "orange-streaming.exe": "314f2f301a2f67467ca1f490326eab30c1f3236aa214f026c2cbb42cb0b561fd",
+    "orange-team-server.exe": "efc031cd11a0747ac499b628aa0bb95bf4a2d5b8a68e120d40b096eafd65e34c",
+    "portable.json": "e5d51311e80ab8927b9294dc3f2f6b943cf3f47f92f71c1116379584fd82d07b",
+    "studio.md": "fb2b39bb664652c0ae3f3bdd0e2eda41aa1dadf68675781b1767933214b07c7b"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1401,
+      "failed": 0,
+      "ignored": 477,
+      "threads": 2
+    },
+    "windows_workflow_command_with_default_test_threads": "passed locally with the same totals",
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 33,
+    "additional_tests": [
+      "mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect",
+      "recording::tests::pressure::inputs::timer::timed_microphone_cuts_both_streams_then_only_the_recording",
+      "recording::tests::pressure::inputs::switch_live_inputs_without_crossing_buses"
+    ]
+  },
+  "before_change": {
+    "test": "audio::recenter::shared_reader_recovers_headroom_after_overflow",
+    "first_recovered_queued_samples": 7680,
+    "expected": 3840,
+    "rate_hz": 48000,
+    "fps": 25,
+    "mac_reserve": false
+  },
+  "interruption": [
+    {
+      "arch": "x86_64",
+      "background_peaks": [
+        125,
+        125,
+        125
+      ],
+      "confirmed_again": true,
+      "cut_48k": 44160,
+      "dropped": 7680,
+      "fps": 25,
+      "new_breaks": 1,
+      "os": "windows",
+      "protected_blocks": 9,
+      "recovery_dropped": 3840,
+      "relocked": true,
+      "same_connection": true,
+      "stale_rejected": true,
+      "version": "0.2.191",
+      "voice_returned": true
+    },
+    {
+      "arch": "x86_64",
+      "background_peaks": [
+        125,
+        125,
+        125
+      ],
+      "confirmed_again": true,
+      "cut_48k": 14400,
+      "dropped": 7360,
+      "fps": 30,
+      "new_breaks": 1,
+      "os": "windows",
+      "protected_blocks": 9,
+      "recovery_dropped": 4160,
+      "relocked": true,
+      "same_connection": true,
+      "stale_rejected": true,
+      "version": "0.2.191",
+      "voice_returned": true
+    }
+  ],
+  "timer": {
+    "frames": [
+      709,
+      709,
+      709
+    ],
+    "export_matches": true,
+    "devices_active": true,
+    "stale_mix_rejected": true,
+    "duplicate_release_rejected": true,
+    "events": 11,
+    "ms_on_stream": 5000,
+    "ms_on_recording": 1000,
+    "events_48k": [
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "muted",
+        "revision": 7,
+        "sample_48k": 881280
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 5
+          }
+        },
+        "revision": 8,
+        "sample_48k": 929280
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 9,
+        "sample_48k": 1169280
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 15
+          }
+        },
+        "revision": 10,
+        "sample_48k": 1265280
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 11,
+        "sample_48k": 1313280
+      }
+    ],
+    "marks_48k": [
+      881280,
+      929280,
+      1169280,
+      1217280,
+      1265280,
+      1313280
+    ],
+    "stream_peaks": [
+      [
+        0,
+        10921,
+        0,
+        10756,
+        10621,
+        11975
+      ],
+      [
+        0,
+        10921,
+        0,
+        10756,
+        10621,
+        11975
+      ]
+    ],
+    "recording_peaks": [
+      10869,
+      11257,
+      10418,
+      0,
+      10957,
+      0
+    ]
+  },
+  "switching": {
+    "frames": [
+      460,
+      460,
+      460
+    ],
+    "export_matches": true,
+    "devices_active": true,
+    "stale_mix_rejected": true,
+    "duplicate_release_rejected": true,
+    "events": 6
+  },
+  "continuity": [
+    {
+      "round": 1,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 86,
+      "min_queued_ms": 56,
+      "max_queued_ms": 93,
+      "max_delivery_gap_us": 16420,
+      "max_read_gap_us": 47020,
+      "max_late_us": 16752
+    },
+    {
+      "round": 2,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 56,
+      "min_queued_ms": 30,
+      "max_queued_ms": 63,
+      "max_delivery_gap_us": 16848,
+      "max_read_gap_us": 47165,
+      "max_late_us": 16360
+    },
+    {
+      "round": 3,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 53,
+      "max_queued_ms": 90,
+      "max_delivery_gap_us": 16555,
+      "max_read_gap_us": 47613,
+      "max_late_us": 16282
+    }
+  ],
+  "method": [
+    "Run the regression in crates/capture/src/audio/recenter.rs with both host reserves. Under the previous overflow policy, the initial 25 fps Windows case failed before reading the resumed block. The revised reader passes the four combinations and tolerates a 480-sample delivery variation. Recovery discards are included in total loss.",
+    "Follow docs/timed-microphone.md. Use the packaged synthetic input and a separate test process for each FFmpeg 9.0.2 recording case. Pause only the microphone reader to cause an intentional overflow. Measure nine protected blocks on each bus, reject the stale confirmation and require real counter samples after a new confirmation. The timer and switching runs use two local RTMP receivers and an independent MP4.",
+    "Run node tools/test-support/audio-check.mjs with the packaged desktop, an empty report directory and 3 rounds. Verify the programme counter, independent preview interruption, rejoin, device release and refusal to overwrite a report."
+  ],
+  "open": [
+    "Intel Mac workflow 249 failed at the microphone step. Windows workflow 252 failed during the workspace suite. The public annotations did not identify either assertion. The local reproduction concerns queue headroom only. Native reruns remain outstanding.",
+    "Physical equipment, accounts, real viewer playback, extended operation, distributed failover and signed release acceptance are deferred."
+  ],
+  "native_workflow_at_check": {
+    "id": 53005722415,
+    "run_number": 254,
+    "head_sha": "e08560c6ee60b306b9b2a16a989486706cab6100",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53005722415"
+  }
+}

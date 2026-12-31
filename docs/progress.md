@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Shared audio recovery after overflow (0.2.191 development preview)
+
+[Source e08560c6](https://github.com/jihuisoftware/orange-streaming/commit/e08560c6ee60b306b9b2a16a989486706cab6100) · [Operator guide](timed-microphone.md#recovering-from-an-audio-interruption) · [Measurements](evidence/windows-audio-recovery-0.2.191.json)
+
+An established shared reader now discards older queued samples once after overflow. On Windows the 25 fps regression previously found 7,680 samples queued before the recovered read. It now finds 3,840, leaving the usual 40 ms after the block. The desk and session report identify the recovery share of total discarded samples.
+
+With a synthetic microphone at both rates, each deliberate stall caused one signal break. All three buses kept only the background for nine blocks. The old authorization failed and a fresh one restored speech. Both local receivers and the recording decoded 709 frames in the timer case and 460 in the input switch case. Three separate continuity runs verified 288,000 programme samples with zero gaps or drops.
+
+Local Windows tests passed with two threads and with the workflow defaults. Earlier hosted failures in Intel Mac microphone recovery and Windows workspace tests lacked a public assertion location. The new workflow reports source locations when available. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53005722415) remains pending. No physical devices or external channels were used.
+
+
 ## 2027-01-01 · Moderation after a lost YouTube page (0.2.191 development preview)
 
 [Source b35de25f](https://github.com/jihuisoftware/orange-streaming/commit/b35de25f3ea529d7a1a6bad386ee2bdf0bb9519e) · [Operator guide](comment-recovery.md) · [Measurements](evidence/windows-chat-recovery-0.2.191.json)
