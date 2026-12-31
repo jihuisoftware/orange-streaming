@@ -62,7 +62,47 @@ async fn shortlist_collector_page() {
         text: format!("private-question-{n}"),
         at: Utc::now(),
     };
+    if phase == "cursor_lost" || phase == "rate_limit" {
+        let Poll::Ready(ticket) = lease(&pool, &src).await.unwrap() else {
+            panic!("missing page lease")
+        };
+        let reset = phase == "cursor_lost";
+        assert!(ticket.page.is_some());
+        commit(
+            &pool,
+            &src,
+            &ticket,
+            Err(Failure {
+                state: "retry",
+                reason: if reset { "cursor_lost" } else { "rate_limited" },
+                wait_ms: 0,
+                reset,
+            }),
+        )
+        .await
+        .unwrap();
+        return;
+    }
     let events = match phase.as_str() {
+        "rebind" => {
+            bind(&pool, &src).await.unwrap();
+            (800..804).map(msg).collect()
+        }
+        "replacement" => {
+            let mut different = msg(801);
+            if let Event::Text { author_id, .. } = &mut different {
+                *author_id = "other-account".into();
+            }
+            vec![
+                msg(800),
+                msg(800),
+                different,
+                Event::Remove("q802".into()),
+                msg(802),
+                msg(804),
+            ]
+        }
+        "late_replay" => vec![msg(801), msg(802), msg(803)],
         "initial" => (0..4).map(msg).collect(),
         "topics" => (0..4)
             .map(|n| Event::Text {

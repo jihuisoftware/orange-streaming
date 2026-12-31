@@ -14,6 +14,7 @@ use tokio_postgres::Transaction;
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 const CONFLICT: StatusCode = StatusCode::CONFLICT;
+mod recovery;
 mod replies;
 #[cfg(test)]
 mod shortlist_fixture;
@@ -436,6 +437,9 @@ pub async fn commit(
     }
     match result {
         Err(e) => {
+            if e.reset {
+                recovery::invalidate(&tx, s.show).await?;
+            }
             if matches!(
                 e.reason,
                 "authorization_required"
@@ -457,6 +461,7 @@ pub async fn commit(
         }
         Ok(page) => {
             let mut accepted = 0i64;
+            let recovering = l.page.is_none() && recovery::pending(&tx, s.show).await?;
             for event in page.events {
                 match event {
                     Event::Text {
@@ -466,11 +471,27 @@ pub async fn commit(
                         text,
                         at,
                     } => {
+                        let message = hash(&id);
+                        let account = hash(&author_id);
+                        if recovering
+                            && recovery::restore(
+                                &tx,
+                                s.show,
+                                &message,
+                                &account,
+                                &author,
+                                &text,
+                                at.timestamp(),
+                            )
+                            .await?
+                        {
+                            continue;
+                        }
                         let n=tx.execute("INSERT INTO os_chat_messages(schedule,external_hash,author_hash,author,body,posted,state)
                             SELECT $1,$2,$3,$4,$5,to_timestamp($6::bigint),'pending' WHERE $6>=$7 AND
                             to_timestamp($6::bigint) BETWEEN clock_timestamp()-interval '10 minutes' AND clock_timestamp()+interval '1 minute'
                             AND NOT EXISTS(SELECT 1 FROM os_chat_bans WHERE schedule=$1 AND author_hash=$3 AND to_timestamp($6::bigint)<=until_time)
-                            ON CONFLICT(schedule,external_hash) DO NOTHING",&[&s.show,&hash(&id),&hash(&author_id),&author,&text,&at.timestamp(),&l.start]).await?;
+                            ON CONFLICT(schedule,external_hash) DO NOTHING",&[&s.show,&message,&account,&author,&text,&at.timestamp(),&l.start]).await?;
                         accepted += n as i64;
                     }
                     Event::Remove(id) => remove(&tx, s.show, &hash(&id)).await?,
@@ -491,7 +512,12 @@ pub async fn commit(
                     }
                 }
             }
-            let dropped=tx.execute("UPDATE os_chat_messages SET shortlist_rank=NULL,state='expired',author=NULL,body=NULL WHERE schedule=$1 AND state='pending'
+            let missing = if recovering {
+                recovery::finish(&tx, s.show).await?
+            } else {
+                0
+            };
+            let dropped=missing+tx.execute("UPDATE os_chat_messages SET shortlist_rank=NULL,state='expired',author=NULL,body=NULL WHERE schedule=$1 AND state='pending'
                 AND (posted<clock_timestamp()-interval '10 minutes' OR id IN(SELECT id FROM os_chat_messages WHERE schedule=$1 AND state='pending'
                 AND posted>=statement_timestamp()-interval '10 minutes' ORDER BY shortlist_rank NULLS LAST,id DESC OFFSET 80))",&[&s.show]).await? as i64;
             tx.execute("UPDATE os_chat_sources SET chat=$2,page=$3,channel=$4,state=$5,due=clock_timestamp()+$6::bigint*interval '1 millisecond',

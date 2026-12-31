@@ -250,8 +250,15 @@ impl Source {
             }
             Update::Retry(reason, ms, reset) => {
                 self.status = collector::explanation(reason);
-                self.inbox.gaps += u64::from(reset);
-                self.note = format!("将在至少 {} 秒后重试", ms.div_ceil(1000));
+                if reset {
+                    self.inbox.cursor_lost();
+                }
+                let delay = ms.div_ceil(1000);
+                self.note = if reset {
+                    format!("本路评论需重新核对。如有选答，请确认停声。至少 {delay} 秒后重试")
+                } else {
+                    format!("将在至少 {delay} 秒后重试")
+                };
             }
             Update::Stop(reason) => self.stop(reason),
         }

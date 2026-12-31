@@ -582,6 +582,8 @@ For [interruption timing](interruptions.md), verify duplicate requests, an immed
 
 ### 5. 平台互动与团队播出
 
+For [lost comment pages](comment-recovery.md), compare an ordinary retry to a cursor reset. Cover stale confirmations, lost drafts, duplicate text, account changes, pending and active replies, a second healthy source and both local receivers.
+
 For [local answer withdrawals](comment-watch.md), disconnect the selecting desk during review and during playback. Confirm that an unrelated desk cannot prolong an answer, stale renewals cannot resurrect it and the recording and healthy outputs continue. Verify actual silence in the recording and at the receiver.
 
 For [team audio delivery](team-audio-alerts.md), verify independent audio and video incidents, an older node without track clocks, acknowledgement scope, recovery after fresh evidence and redacted CSV review. Verify migration from schemas 25 and 26 on disposable databases before upgrading a deployment.

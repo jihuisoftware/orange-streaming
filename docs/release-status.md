@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.191 开发预览
 
+The studio and team service [recheck pending comments after losing a YouTube page](comment-recovery.md). Existing approvals cannot carry over to a reloaded question. The team database remains at schema 27.
+
 [Local comment answers](comment-watch.md) now require continued contact with the selecting desk when using matching current versions. A local receipt distinguishes a requested withdrawal from a submitted stop.
 
 The independent studio and Windows rooms show [voiced interruption timing](interruptions.md). A new operator line waits for the previous stop to reach the encoder. Windows 0.2.190 remains the latest packaged beta.

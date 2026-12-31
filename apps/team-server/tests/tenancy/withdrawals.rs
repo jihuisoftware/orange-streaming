@@ -144,7 +144,8 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     let rounds = std::env::var("ORANGE_TEST_WITHDRAWAL_ROUNDS")
         .map(|s| s.parse::<usize>().unwrap())
         .unwrap_or(23);
-    assert!((4..=23).contains(&rounds));
+    assert!((4..=24).contains(&rounds));
+    let check_gap = rounds == 24;
     let dir = root.join("stops");
     std::fs::create_dir(&dir).unwrap();
     let client = Client::builder().no_proxy().build().unwrap();
@@ -321,10 +322,16 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_millis() as u64;
+        let cursor_lost = check_gap && i + 2 == rounds;
         if i == 0 {
             collector.page("remove_zero");
         } else if i == 1 {
             collector.page("ban_one");
+        } else if cursor_lost {
+            collector.page("cursor_lost");
+            let gap = ok(c, url, owner, console()).await;
+            assert_eq!(gap["audience"]["gaps"], 1);
+            assert_eq!(gap["audience"]["pending"], json!([]));
         } else if i + 1 == rounds {
             ok(c, url, owner, act(json!({"kind":"forget"}))).await;
         } else {
@@ -336,7 +343,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         let stop = row.silence.unwrap();
         // Both ends of this test run on this same Windows host. Measure
         // the HTTP request separately from the delayed archive readback.
-        if (2..rounds - 1).contains(&i) {
+        if (2..rounds - 1).contains(&i) && !cursor_lost {
             encoded_ms.push(
                 stop.encoded_at_ms
                     .unwrap()
@@ -347,6 +354,14 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
         assert!(
             row.withdrawn && !row.finished && stop.receipt == receipt && stop.sample_48k > onset
         );
+        if cursor_lost {
+            collector.page("withdrawal_set");
+            let reloaded = ok(c, url, owner, console()).await;
+            let remaining = reloaded["audience"]["pending"].as_array().unwrap();
+            assert_eq!(remaining.len(), 1);
+            assert_eq!(remaining[0]["body"], "private-question-23");
+            assert_eq!(reloaded["audience"]["received"], 24);
+        }
         stops.push((onset, stop));
         previous = Some((comment, receipt));
     }
@@ -423,7 +438,7 @@ pub(crate) async fn verify(dsn: &str, root: &Path) {
     }
     eprintln!(
         "Withdrawal evidence {}",
-        json!({"rounds":rounds,"operator":rounds-3,"provider_remove":1,"provider_ban":1,"forget":1,"connections_kept":true,"model_calls":usage,
+        json!({"rounds":rounds,"operator":latencies.len(),"cursor_lost":usize::from(check_gap),"provider_remove":1,"provider_ban":1,"forget":1,"connections_kept":true,"model_calls":usage,
         "worker_stop_p95_us":p95,"operator_to_encoded_ms":encoded_ms,"operator_p95_ms":http_p95,"request_to_observed_ms":observed_ms,"stops":stops,"outputs":outputs,"old_reader_compatible":true,"post_cleanup":true,"wrong_receipt_rejected":true,"outsider_denied":true,"viewer_denied":true})
     );
     drop(db);

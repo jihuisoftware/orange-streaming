@@ -352,8 +352,11 @@ fn refresh_limit_cursor_loss_and_revocation() {
                 break;
             }
         }
+        let lost = matches!(update, Update::Retry(_, _, true));
         desk.apply(update);
-        if received {
+        if lost {
+            assert!(desk.inbox.pending.is_empty());
+        } else if received {
             assert_eq!(desk.inbox.pending.len(), 2);
         }
         if received && fixture.flags.pages.load(SeqCst) >= 5 {

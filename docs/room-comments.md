@@ -33,6 +33,10 @@ A removal or ban invalidates the local review. An output change also invalidates
 
 With matching 0.2.191 or newer workers and desks, [the selecting desk renews each local answer](comment-watch.md) through approval and speech. A removal requests an immediate stop. If the desk disappears, the worker cancels the answer after five seconds without renewal. Check the selection number and local stop time in the inbox.
 
+### Recovering after a lost YouTube page
+
+If the collector loses its position, check [which comments are eligible again](comment-recovery.md). The current selection on that source is withdrawn. Reconfirmed questions need new operator actions. Other chat sources and the publishing connections stay independent.
+
 ## Identity and history
 
 The [room adapter](../apps/desktop/src/relay/comments.rs) sends selections and withdrawals in order over the authenticated local control connection. A room uses the exact output slot name, such as `output-2`. An independent studio selection continues to use `target-2`. Both carry a session-local sequence and the original connection. The [worker](../apps/media-worker/src/live_voice.rs) owns the high-water mark so reattaching a desk cannot reuse an old number. A late removal for one selection cannot cancel another.

@@ -601,7 +601,7 @@ fn audience(
             let detail = match feed.reason.as_str() {
                 "network_error" | "provider_unavailable" => "平台暂时不可达，稍后重试",
                 "rate_limited" => "已按平台要求延后下一次读取",
-                "cursor_lost" => "正在重建分页游标",
+                "cursor_lost" => "评论分页失效，正在重新核对待选内容。请检查在途选答的撤回状态。",
                 "awaiting_live_chat" => "等待平台开放本场聊天室",
                 "api_quota" => "项目配额已耗尽，请检查 Google 项目配额",
                 "not_owned_video" | "channel_changed" | "no_owned_channel" => {
@@ -619,7 +619,7 @@ fn audience(
         }
         if feed.gaps > 0 {
             ui.label(format!(
-                "分页游标失效过 {} 次；恢复期间可能缺少评论",
+                "评论分页失效过 {} 次，恢复期间可能漏读。请重新核对评论和候选顺序。",
                 feed.gaps
             ));
         }

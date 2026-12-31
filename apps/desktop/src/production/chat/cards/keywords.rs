@@ -272,7 +272,7 @@ impl Review {
         let cursors = current
             .feeds
             .iter()
-            .map(|f| sources[&f.target].inbox.accepted)
+            .map(|f| sources[&f.target].inbox.cursor())
             .collect();
         Ok(Armed {
             plan: current,
@@ -371,8 +371,8 @@ impl Armed {
             let inbox = &sources[&feed.target].inbox;
             // Consume the whole page even if busy. A skipped or held message
             // cannot trigger later when the overlay becomes available.
-            let floor = std::mem::replace(cursor, inbox.accepted);
-            if blocked || floor >= inbox.accepted {
+            let floor = std::mem::replace(cursor, inbox.cursor());
+            if blocked || floor >= inbox.cursor() {
                 continue;
             }
             for row in &inbox.pending {

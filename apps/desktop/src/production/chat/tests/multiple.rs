@@ -134,6 +134,82 @@ fn independent_destinations_share_one_sequence_and_revoke_only_their_own_selecti
 }
 
 #[test]
+fn cursor_loss_retires_old_choices_and_rechecks_only_the_first_replacement_page() {
+    let (mut desk, a, b) = start();
+    let s = routes();
+    enqueue(&a, question("selected", "旧选答"));
+    enqueue(&a, question("kept", "待选"));
+    enqueue(&b, twitch("selected", "独立来源"));
+    desk.poll(&s, false, reject);
+    desk.submit(row(1, 0), &s, 5, |_| true).unwrap();
+    let source = desk.sources.get_mut(&1).unwrap();
+    source.inbox.pending[0].priority = Some(1);
+    source.inbox.pending[0].screen_reply = true;
+    source.inbox.hold.all = true;
+    source.apply(question("held", "暂存"));
+    source.inbox.hold.all = false;
+    source.apply(Update::Retry("rate_limited", 2500, false));
+    assert!(source.inbox.selected(41));
+    assert_eq!(source.inbox.pending.len(), 1);
+    enqueue(&a, Update::Retry("cursor_lost", 1000, true));
+    desk.poll(&s, false, |_| false);
+    let source = &desk.sources[&1];
+    assert_eq!(source.inbox.withdraw, Some(41));
+    assert!(source.inbox.pending.is_empty() && source.inbox.hold.rows.is_empty());
+    assert_eq!(desk.rows().len(), 1);
+    assert_eq!(desk.rows()[0].0, row(3, 0));
+    enqueue(
+        &a,
+        Update::Page(page(vec![
+            text("selected", "same", "已选"),
+            text("kept", "same", "待选"),
+            text("kept", "same", "重复"),
+            text("held", "same", "仍需暂存"),
+        ])),
+    );
+    let mut sent = vec![];
+    desk.poll(&s, false, |cmd| {
+        sent.push(cmd);
+        true
+    });
+    assert_eq!(sent, [json!({"command":"withdraw_comment","number":41})]);
+    let inbox = &desk.sources[&1].inbox;
+    assert_eq!(inbox.accepted, 3);
+    assert_eq!(inbox.pending.len(), 1);
+    assert_eq!(inbox.pending[0].text, "待选");
+    assert!(inbox.pending[0].priority.is_none() && inbox.pending[0].screen_reply);
+    assert_ne!(inbox.pending[0].serial, 1);
+    assert_eq!(inbox.hold.rows.len(), 1);
+    assert_ne!(inbox.hold.rows[0].serial, 2);
+    assert!(desk.submit(row(1, 1), &s, 5, reject).is_err());
+    assert!(!desk.busy());
+}
+
+#[test]
+fn recovery_does_not_replay_missing_reassigned_or_deleted_rows() {
+    let mut inbox = Inbox::default();
+    let t = now();
+    let msg = |id: &str| text(id, id, "旧内容");
+    inbox.apply(page(vec![msg("a"), msg("b"), msg("c")]).events, t - 1, t);
+    inbox.cursor_lost();
+    inbox.apply(
+        page(vec![
+            msg("a"),
+            json!({"id":"a","snippet":{"type":"tombstone","liveChatId":"fixture-chat"}}),
+            text("b", "new-author", "变更作者"),
+            msg("new"),
+        ])
+        .events,
+        t - 1,
+        t,
+    );
+    assert_eq!(inbox.pending.len(), 1);
+    inbox.apply(page(vec![msg("a"), msg("b"), msg("c")]).events, t - 1, t);
+    assert_eq!(inbox.pending.len(), 1);
+    assert_eq!(inbox.accepted, 4);
+}
+
+#[test]
 fn stale_clicks_and_twitch_resets_cannot_mutate_other_pending_rows() {
     let (mut desk, a, b) = start();
     let mut s = routes();

@@ -433,6 +433,60 @@ pub(super) async fn verify(dsn: &str) {
         "simultaneous_writers":2,"winners":1,"viewer_forbidden":true,"outsider_not_found":true,"generation_guard":true,"received":full["audience"]["received"],"pending_at_capacity":ids(&full).len(),
         "protected":3,"withdrawn_or_banned":2,"selected_once":true,"queued_answer_cancelled":true,"limit":20,"audit_edits":audit.len(),"expired_and_dismissed":2,"inactive_text_or_rank":redacted,"after_forget":remaining})
     );
+    // Rebind the now-empty chat. A retry with an intact cursor must keep
+    // the draft. A missing cursor invalidates it and all old row handles.
+    collector.page("rebind");
+    db.execute("UPDATE os_schedules SET heartbeat=floor(extract(epoch FROM clock_timestamp())) WHERE id=$1",&[&show]).await.unwrap();
+    let fresh = ok(&c, &url, owner, console()).await;
+    let old = ids(&fresh);
+    assert_eq!(old.len(), 4);
+    let picked = ok(&c, &url, op, act(decision(old[0], "add", &order(&fresh)))).await;
+    let draft = |id: i64| act(json!({"kind":"draft_reply","comment":id,"text":"private-recheck"}));
+    let before = ok(&c, &url, op, draft(old[0])).await;
+    let prior_id = before["audience"]["replies"]["draft"]["id"]
+        .as_i64()
+        .unwrap();
+    collector.page("rate_limit");
+    let delayed = ok(&c, &url, owner, console()).await;
+    assert_eq!(delayed["audience"]["replies"]["draft"]["id"], prior_id);
+    assert_eq!(order(&delayed), order(&picked));
+    collector.page("cursor_lost");
+    let gap = ok(&c, &url, owner, console()).await;
+    assert!(ids(&gap).is_empty());
+    assert_eq!(order(&gap)["ids"], json!([]));
+    assert!(gap["audience"]["replies"]["draft"].is_null());
+    let clear:i64=db.query_one("SELECT count(*) FROM os_chat_messages WHERE schedule=$1 AND state='recheck' AND author IS NULL AND body IS NULL AND shortlist_rank IS NULL",&[&show]).await.unwrap().get(0);
+    assert_eq!(clear, 4);
+    collector.page("replacement");
+    let page = ok(&c, &url, owner, console()).await;
+    let new = ids(&page);
+    assert_eq!(new.len(), 2);
+    assert!(new.iter().all(|id| !old.contains(id)));
+    assert_eq!(page["audience"]["received"], 5);
+    assert_eq!(page["audience"]["gaps"], 1);
+    assert_eq!(order(&page)["ids"], json!([]));
+    let old_review =
+        act(json!({"kind":"review_reply","comment":old[0],"draft":prior_id,"approve":true}));
+    assert!(!call(&c, &url, owner, old_review).await.0.is_success());
+    collector.page("late_replay");
+    assert_eq!(ids(&ok(&c, &url, owner, console()).await), new);
+    let new_draft = ok(&c, &url, op, draft(new[0])).await;
+    let reviewed = act(json!({"kind":"review_reply","comment":new[0],
+        "draft":new_draft["audience"]["replies"]["draft"]["id"],"approve":true}));
+    let queued = ok(&c, &url, owner, reviewed).await;
+    assert_eq!(queued["requests"][0]["state"], "queued");
+    collector.page("cursor_lost");
+    let stopped = ok(&c, &url, owner, console()).await;
+    assert_eq!(stopped["requests"][0]["state"], "cancelled");
+    let withdrawn:bool=db.query_one("SELECT answer_withdrawn AND payload IS NULL FROM os_live_cues WHERE schedule=$1 AND answer_number=$2",&[&show,&new[0]]).await.unwrap().get(0);
+    assert!(withdrawn);
+    ok(&c, &url, owner, act(json!({"kind":"forget"}))).await;
+    eprintln!(
+        "Cursor recovery evidence {}",
+        json!({"intact_retry_kept_draft":true,"prior_rows":clear,
+        "old_review_denied":true,"verified":1,"new":1,"old_ids_rejected":true,"late_replay_blocked":true,
+        "queue_cancelled":true,"withdrawn":withdrawn,"raw_during_gap":0})
+    );
     drop(db);
     job.await.unwrap().unwrap();
 }

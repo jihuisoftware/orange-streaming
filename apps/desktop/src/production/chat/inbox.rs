@@ -2,6 +2,7 @@
 mod hold;
 mod muting;
 mod pace;
+mod recovery;
 mod votes;
 use orange_youtube::Event;
 use sha2::{Digest, Sha256};
@@ -45,6 +46,8 @@ pub(super) struct Inbox {
     pub accepted: u64,
     pub discarded: u64,
     pub gaps: u64,
+    restored: u64,
+    recheck: HashMap<Key, recovery::Prior>,
     pub full: bool,
     seen: HashMap<Key, i64>,
     swept: i64,
@@ -98,6 +101,7 @@ impl Inbox {
     }
     pub fn clear(&mut self) {
         self.end_poll();
+        self.finish_recheck();
         self.pending.clear();
         self.hold.rows.clear();
         if let Some((_, number, _)) = self.selected.take() {
@@ -121,6 +125,7 @@ impl Inbox {
     }
     fn remove_questions(&mut self, check: impl Fn(Identity) -> bool) {
         let before = self.pending.len();
+        self.recheck.retain(|_, item| !check(item.key));
         self.pending.retain(|row| !check(row.key));
         self.discarded += self.hold.remove(&check);
         self.discarded += (before - self.pending.len()) as u64;
@@ -176,13 +181,18 @@ impl Inbox {
                         author: key(&self.room, &author_id),
                         at,
                     };
+                    let prior = self.recheck.remove(&k.message);
                     if at < start
                         || at < now - MAX_AGE
                         || at > now + 60
-                        || self.seen.contains_key(&k.message)
+                        || (prior.is_none() && self.seen.contains_key(&k.message))
                         || self.bans.get(&k.author).is_some_and(|until| at <= *until)
                     {
                         self.discarded += 1;
+                        continue;
+                    }
+                    if let Some(old) = prior {
+                        self.restore(old, k, author, text, now);
                         continue;
                     }
                     self.seen.insert(k.message, at + MAX_AGE);
@@ -205,7 +215,7 @@ impl Inbox {
                     } else {
                         let row = Row {
                             posted_ms: at_ms,
-                            serial: self.accepted,
+                            serial: self.cursor(),
                             priority: None,
                             screen_reply: false,
                             received: std::time::Instant::now(),
@@ -248,5 +258,6 @@ impl Inbox {
                 break;
             }
         }
+        self.finish_recheck();
     }
 }

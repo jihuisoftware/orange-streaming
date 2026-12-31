@@ -413,17 +413,33 @@ mod picked;
 #[test]
 #[ignore = "packaged workers, local Mandarin synthesis and two loopback FFmpeg listeners"]
 fn selected_comment_to_manual_review_speech_and_archive() {
-    manual_flow(false)
+    manual_flow(Removal::Delete)
 }
 
 #[test]
 #[ignore = "packaged workers, local Mandarin synthesis, YouTube and Twitch fixture messages"]
 fn local_mute_cancels_the_review_without_silencing_the_other_chat() {
-    manual_flow(true)
+    manual_flow(Removal::Mute)
 }
 
-fn manual_flow(mute: bool) {
-    let (dir, editor, mut panel, asset) = setup_offline(if mute {
+#[test]
+#[ignore = "packaged workers, local Mandarin voice and two loopback FFmpeg receivers"]
+fn lost_cursor_withdraws_the_selected_comment_and_keeps_both_outputs() {
+    manual_flow(Removal::CursorLost)
+}
+
+enum Removal {
+    Delete,
+    Mute,
+    CursorLost,
+}
+
+fn manual_flow(removal: Removal) {
+    let mute = matches!(removal, Removal::Mute);
+    let cursor_lost = matches!(removal, Removal::CursorLost);
+    let (dir, editor, mut panel, asset) = setup_offline(if cursor_lost {
+        "cursor-answers"
+    } else if mute {
         "mute-answers"
     } else {
         "manual-answers"
@@ -494,6 +510,19 @@ fn manual_flow(mute: bool) {
         click(&ctx, &mut panel, "确认本地屏蔽");
         assert!(!panel.chat.reviewable(&first["cue"]));
         assert!(panel.chat.answer.is_none());
+    } else if cursor_lost {
+        youtube
+            .try_send(Update::Retry("cursor_lost", 1000, true))
+            .unwrap();
+        // The original selection cannot reappear even on an immediate
+        // replacement page, before the next desk poll.
+        youtube
+            .try_send(Update::Page(page(vec![text(
+                "same",
+                "author-private",
+                "private-replay",
+            )])))
+            .unwrap();
     } else {
         youtube
             .try_send(Update::Page(page(vec![
@@ -508,6 +537,11 @@ fn manual_flow(mute: bool) {
     assert_eq!(stop_receipt["number"], 1);
     assert_eq!(stop_receipt["turn"], first["cue"]["generation"]);
     assert_eq!(stop_receipt["reason"], "withdrawn");
+    if cursor_lost {
+        assert_eq!(panel.chat.sources[&1].inbox.gaps, 1);
+        assert!(panel.chat.rows().is_empty());
+        assert_eq!(panel.chat.sources[&1].withdrawals, 1);
+    }
     assert_eq!(
         stop_receipt["sample_48k"],
         stopped["cue"]["silenced_sample_48k"]
@@ -662,7 +696,7 @@ fn manual_flow(mute: bool) {
     assert_eq!(rows.len(), 3);
     assert!(rows.iter().all(|v| v["method"] == "operator"));
     let report = json!({"version":env!("CARGO_PKG_VERSION"),"os":std::env::consts::OS,
-        "local_mute":mute,"model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,"shortlisted_then_selected":2,
+        "local_mute":mute,"cursor_lost":cursor_lost,"model_configured":false,"simulated_chat_inputs":2,"operator_review_required":true,"shortlisted_then_selected":2,
         "answers":answers,"programme":span,"stale_review_rejected":true,"approved_replay_candidates":1,
         "memory_turns":0,"redaction_checked":true,"outputs":outputs,"lost":0,"retries":0});
     fs::write(
@@ -672,6 +706,8 @@ fn manual_flow(mute: bool) {
     .unwrap();
     if mute {
         println!("Mute answer evidence {report}");
+    } else if cursor_lost {
+        println!("Cursor answer evidence {report}");
     } else {
         println!("Manual replies {report}");
     }
