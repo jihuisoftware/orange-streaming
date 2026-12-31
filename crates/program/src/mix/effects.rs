@@ -19,6 +19,10 @@ pub struct Effects {
     pub mic_compressor: Option<super::Compressor>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub presenter_compressor: Option<super::Compressor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mic_eq: Option<super::SpeechEq>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub presenter_eq: Option<super::SpeechEq>,
     pub noise_floor_db: Option<i8>,
     pub ceiling_db: Option<i8>,
 }
@@ -36,6 +40,8 @@ impl Effects {
             && self
                 .noise_floor_db
                 .is_none_or(|db| (-65..=-25).contains(&db))
+            && self.mic_eq.is_none_or(super::SpeechEq::valid)
+            && self.presenter_eq.is_none_or(super::SpeechEq::valid)
             && self.mic_compressor.is_none_or(super::Compressor::valid)
             && self
                 .presenter_compressor

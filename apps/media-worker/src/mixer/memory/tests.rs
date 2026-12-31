@@ -33,6 +33,10 @@ fn memories_restore_the_entire_mix_on_one_block_and_keep_the_master_mute() {
     next.routes.monitor.programme = false;
     next.routes.monitor.presenter = false;
     next.effects.mic_compressor = Some(Default::default());
+    next.effects.mic_eq = Some(orange_program::mix::SpeechEq {
+        low_db: -6,
+        ..Default::default()
+    });
     next.ducking.hold_ms = 125;
     mixer.set(0, next).unwrap();
     assert!(mixer.memory(edit(Store, B, 1, 1), 8).is_err());

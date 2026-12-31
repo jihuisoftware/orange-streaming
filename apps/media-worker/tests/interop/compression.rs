@@ -7,7 +7,10 @@ use orange_program::{
     video::Rate,
 };
 
-fn monitor(addr: &str) -> (u64, u32) {
+#[path = "equalizer.rs"]
+mod equalizer;
+
+fn monitor_pcm(addr: &str) -> (u64, Vec<i16>) {
     let (header, mut socket) = super::super::listening::subscribe(addr, CONTROL_KEY, ID);
     assert_eq!(header["monitor"], VERSION);
     let mut samples = Vec::new();
@@ -20,10 +23,15 @@ fn monitor(addr: &str) -> (u64, u32) {
         assert_eq!(b.sample, first + i * 1920);
         samples.extend_from_slice(&b.pcm);
     }
-    (first + 9600, amplitude(&samples, 9600, 770.).round() as u32)
+    (first + 9600, samples)
 }
 
-fn verify(path: &Path, origin: u64, times: &[u64], expected: &[u32], rate: Rate) -> Value {
+fn monitor(addr: &str) -> (u64, u32) {
+    let (at, samples) = monitor_pcm(addr);
+    (at, amplitude(&samples, 9600, 770.).round() as u32)
+}
+
+fn timed_pcm(path: &Path, origin: u64, rate: Rate) -> (u64, Vec<i16>, Value) {
     let v = packets(path, "v");
     let a = packets(path, "a");
     for (packets, period) in [(&v, 1. / f64::from(rate.fps())), (&a, 1024. / 48000.)] {
@@ -44,6 +52,15 @@ fn verify(path: &Path, origin: u64, times: &[u64], expected: &[u32], rate: Rate)
         .map(i16::from_le_bytes)
         .collect::<Vec<_>>();
     let first = origin * 48 + (seconds(&a[0]) * 48000.).round() as u64;
+    (
+        first,
+        pcm,
+        json!({"frames":v.len(),"audio_packets":a.len()}),
+    )
+}
+
+fn verify(path: &Path, origin: u64, times: &[u64], expected: &[u32], rate: Rate) -> Value {
+    let (first, pcm, mut report) = timed_pcm(path, origin, rate);
     let measured = times
         .iter()
         .map(|&at| amplitude(&pcm, (at - first) as usize, 770.).round() as u32)
@@ -54,7 +71,8 @@ fn verify(path: &Path, origin: u64, times: &[u64], expected: &[u32], rate: Rate)
             "{measured:?} expected {expected:?}"
         );
     }
-    json!({"frames":v.len(),"audio_packets":a.len(),"amplitudes":measured})
+    report["amplitudes"] = json!(measured);
+    report
 }
 
 #[test]

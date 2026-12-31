@@ -165,6 +165,15 @@ jobs:
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Audio routes .*"recorded_peak":0')) { throw 'Missing audio routing verification' }
           if (!($report -match 'Capacity review .*"network_kbps":38940')) { throw 'Missing offline capacity verification' }
+      - name: Measure all three speech EQ bands on live audio, monitor and recording
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $report = cargo test --locked -p orange-media-worker --test interop voice_backup::compression::equalizer::live_speech_eq_preserves_routes_and_timing -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Speech EQ test failed' }
+          foreach ($fps in 25, 30) {
+            if (@($report -match ('Speech EQ evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing speech EQ evidence for $fps fps" }
+          }
       - name: Reject viewer checks during a connected media stall
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

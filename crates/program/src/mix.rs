@@ -14,6 +14,9 @@ pub mod silence;
 use ducking::Duck;
 pub use ducking::{DuckTarget, DuckTrigger, Ducking};
 mod effects;
+mod equalizer;
+pub use equalizer::SpeechEq;
+use equalizer::Tone;
 mod routing;
 pub use effects::{Delay, Effects, MAX_MS};
 use effects::{Limiter, Noise};
@@ -147,6 +150,8 @@ pub struct SceneMix {
     mic_delay: Delay,
     system_delay: Delay,
     noise: Noise,
+    mic_tone: Tone,
+    presenter_tone: Tone,
     mic_compressor: Envelope,
     presenter_compressor: Envelope,
     limiter: Limiter,
@@ -157,6 +162,7 @@ impl SceneMix {
         self.mic_delay.clear();
         self.duck.clear_mic();
         self.mic_compressor = Envelope::default();
+        self.mic_tone = Tone::default();
         self.noise = Noise::default();
     }
     pub fn reset_system(&mut self) {
@@ -214,6 +220,7 @@ impl SceneMix {
                 self.noise = Noise::default();
             }
             self.mic_delay.apply(levels.effects.mic_ms, &mut mic);
+            self.mic_tone.configure(levels.effects.mic_eq);
             meter.mic_compression_db10 = self
                 .mic_compressor
                 .apply(levels.effects.mic_compressor, &mut mic);
@@ -231,6 +238,17 @@ impl SceneMix {
             levels.effects.presenter_compressor
         };
         meter.presenter_compression_db10 = self.presenter_compressor.apply(compression, &mut role);
+        // A cancelled turn supplies silence. Do not let the old voice ring
+        // through the next silent block, a muted send or a standby cover.
+        if levels.mute_all
+            || voice_gain == 0
+            || ((levels.effects.presenter_eq.is_some() || self.presenter_tone.active())
+                && role.iter().all(|v| *v == 0))
+        {
+            self.presenter_tone = Tone::default();
+        } else {
+            self.presenter_tone.configure(levels.effects.presenter_eq);
+        }
         let active = self.duck.begin(levels);
         let wide: [i32; N] = std::array::from_fn(|i| {
             meter.programme = meter
@@ -244,8 +262,8 @@ impl SceneMix {
                 Some(r) => r.scale(i, source, value, target),
                 None => value * target,
             };
-            let voice = scale(1, i64::from(role[i]), voice_gain);
-            let microphone = scale(2, i64::from(mic[i]), mic_gain);
+            let voice = scale(1, self.presenter_tone.process(role[i]), voice_gain);
+            let microphone = scale(2, self.mic_tone.process(mic[i]), mic_gain);
             let [media_gain, desktop_gain] = if active {
                 self.duck.gains(voice / 100, microphone / 100)
             } else {

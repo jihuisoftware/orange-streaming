@@ -189,7 +189,7 @@ impl Mixer {
         let watch = self.watch.lock().unwrap().snapshot();
         let s = self.state.lock().unwrap();
         json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),
-            "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
+            "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"speech_eq":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,
             "outputs":{"stream":s.peaks,"recording":s.recording,"monitor":s.monitor},
             "silence_watch":watch,
             "memory":s.memory_status(),"memory_fade_version":1,
@@ -584,6 +584,31 @@ mod tests {
         assert!(!muted.stream.role_enabled);
     }
     #[test]
+    fn full_screen_equalizer_uses_the_programme_sends_and_keeps_the_source_meter() {
+        let mixer = Mixer::new(None);
+        let mut inputs = mixer.open(None);
+        let mut levels = Levels::default();
+        levels.effects.presenter_eq = Some(orange_program::mix::SpeechEq {
+            mid_db: 6,
+            ..Default::default()
+        });
+        levels.presenter.muted = true;
+        levels.programme.percent = 50;
+        levels.routes.monitor.programme = false;
+        levels.routes.recording.presenter = false;
+        mixer.set(0, levels).unwrap();
+        let voice: [i16; SAMPLES] = std::array::from_fn(|i| {
+            ((std::f64::consts::TAU * i as f64 / 30.).sin() * 6000.).round() as i16
+        });
+        let out = inputs.mix(0, &voice);
+        assert_eq!(out.stream.pcm, out.recording.pcm);
+        assert_eq!(out.monitor.pcm, [0; SAMPLES]);
+        assert!((5945..5960).contains(&out.stream.pcm[1507]));
+        assert_eq!(out.stream.meter.programme, 5967);
+        assert_eq!(out.stream.meter.presenter, 0);
+    }
+
+    #[test]
     fn full_screen_compression_keeps_the_programme_fader_and_send_matrix() {
         let mixer = Mixer::new(None);
         let mut inputs = mixer.open(None);
@@ -607,6 +632,7 @@ mod tests {
         let status = mixer.snapshot();
         assert_eq!(status["levels"], serde_json::json!(levels));
         assert_eq!(status["speech_compression"], 1);
+        assert_eq!(status["speech_eq"], 1);
         assert!(
             status["outputs"]["stream"]["presenter_compression_db10"]
                 .as_u64()

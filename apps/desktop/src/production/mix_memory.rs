@@ -48,6 +48,18 @@ fn compressor(c: Option<Compressor>) -> String {
     )
 }
 
+fn equalizer(eq: Option<orange_program::mix::SpeechEq>) -> String {
+    eq.map_or_else(
+        || "关".into(),
+        |v| {
+            format!(
+                "低 {:+} / 中 {:+} / 高 {:+} dB",
+                v.low_db, v.mid_db, v.high_db
+            )
+        },
+    )
+}
+
 fn duck(l: Levels) -> String {
     if !l.duck_background {
         return "关".into();
@@ -140,6 +152,18 @@ fn details(ui: &mut egui::Ui, current: Levels, target: Levels) {
             "角色压缩",
             compressor(a.presenter_compressor),
             compressor(b.presenter_compressor),
+            false,
+        ),
+        (
+            "麦克风均衡",
+            equalizer(a.mic_eq),
+            equalizer(b.mic_eq),
+            false,
+        ),
+        (
+            "角色均衡",
+            equalizer(a.presenter_eq),
+            equalizer(b.presenter_eq),
             false,
         ),
         ("讲话压低", duck(current), duck(target), false),

@@ -1593,7 +1593,7 @@ impl Panel {
                     let compatible=(supported || levels.ducking.is_default() || !levels.duck_background)
                         && crate::compression::compatible(&s["mix"],levels.effects);
                     if ui.add_enabled(compatible,egui::Button::new("应用调音台参数"))
-                        .on_disabled_hover_text("当前媒体进程不支持所选的人声压缩或自定义讲话压低，请先关闭不支持的设置。")
+                        .on_disabled_hover_text("当前媒体进程不支持所选的人声均衡、人声压缩或自定义讲话压低，请先关闭不支持的设置。")
                         .clicked(){
                         if !supported {levels.ducking=Default::default();}
                         run.send(json!({"command":"set_levels","expected":v,"levels":levels}));

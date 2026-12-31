@@ -1,4 +1,5 @@
-//! Speech dynamics share the same editor on the rehearsal and live desks.
+//! Speech processors share the same editors on the rehearsal and live desks.
+pub(crate) mod equalizer;
 use eframe::egui;
 use orange_program::mix::{Compressor, Effects, Levels, Meter};
 use serde_json::{Value, json};
@@ -80,8 +81,9 @@ pub(crate) fn controls(ui: &mut egui::Ui, fx: &mut Effects, role: bool) {
 }
 
 pub(crate) fn compatible(mix: &Value, fx: Effects) -> bool {
-    mix["speech_compression"] == 1
-        || (fx.mic_compressor.is_none() && fx.presenter_compressor.is_none())
+    (mix["speech_compression"] == 1
+        || (fx.mic_compressor.is_none() && fx.presenter_compressor.is_none()))
+        && (mix["speech_eq"] == 1 || (fx.mic_eq.is_none() && fx.presenter_eq.is_none()))
 }
 
 #[derive(Default)]
@@ -92,7 +94,7 @@ pub(crate) struct Live {
 impl Live {
     pub(crate) fn show(&mut self, ui: &mut egui::Ui, s: &Value, enabled: bool) -> Option<Value> {
         let mix = &s["mix"];
-        if mix["speech_compression"] != 1 {
+        if mix["speech_compression"] != 1 && mix["speech_eq"] != 1 {
             self.draft = None;
             return None;
         }
@@ -111,31 +113,52 @@ impl Live {
         }
         let draft = &mut self.draft.as_mut()?.2;
         let mut command = None;
-        ui.collapsing("本场人声压缩", |ui| {
-            ui.weak("只修改当前场次。应用调音台参数时会采用预演设置。");
-            settings(ui, draft, true);
-            if *draft != current.effects {
-                ui.horizontal_wrapped(|ui| {
-                    let ready = enabled
-                        && mix["applied_version"] == version
-                        && mix["input_change"]["state"] != "pending"
-                        && draft.valid();
-                    if ui
-                        .add_enabled(ready, egui::Button::new("应用本场压缩"))
-                        .clicked()
-                    {
-                        let mut edit = current;
-                        edit.effects.mic_compressor = draft.mic_compressor;
-                        edit.effects.presenter_compressor = draft.presenter_compressor;
-                        command =
-                            Some(json!({"command":"set_levels","expected":version,"levels":edit}));
-                    }
-                    if ui.button("放弃压缩调整").clicked() {
-                        *draft = current.effects;
-                    }
-                });
+        let ready = enabled
+            && mix["applied_version"] == version
+            && mix["input_change"]["state"] != "pending";
+        for (name, capability) in [("压缩", "speech_compression"), ("均衡", "speech_eq")] {
+            if mix[capability] != 1 {
+                continue;
             }
-        });
+            ui.collapsing(format!("本场人声{name}"), |ui| {
+                ui.weak("只修改当前场次。混音版本更新会清除其他未应用的调整。");
+                let mut edit = current;
+                let eq = capability == "speech_eq";
+                if eq {
+                    equalizer::settings(ui, draft, true);
+                    edit.effects.mic_eq = draft.mic_eq;
+                    edit.effects.presenter_eq = draft.presenter_eq;
+                } else {
+                    settings(ui, draft, true);
+                    edit.effects.mic_compressor = draft.mic_compressor;
+                    edit.effects.presenter_compressor = draft.presenter_compressor;
+                }
+                if edit != current {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(
+                                ready && edit.valid() && compatible(mix, edit.effects),
+                                egui::Button::new(format!("应用本场{name}")),
+                            )
+                            .clicked()
+                        {
+                            command = Some(
+                                json!({"command":"set_levels","expected":version,"levels":edit}),
+                            );
+                        }
+                        if ui.button(format!("放弃{name}调整")).clicked() {
+                            if eq {
+                                draft.mic_eq = current.effects.mic_eq;
+                                draft.presenter_eq = current.effects.presenter_eq;
+                            } else {
+                                draft.mic_compressor = current.effects.mic_compressor;
+                                draft.presenter_compressor = current.effects.presenter_compressor;
+                            }
+                        }
+                    });
+                }
+            });
+        }
         command
     }
 }
@@ -235,6 +258,34 @@ mod tests {
         );
         assert!(!compatible(&Value::Null, expected.effects));
         assert!(compatible(&Value::Null, base.effects));
+        s["mix"]["speech_eq"] = 1.into();
+        for label in [
+            "本场人声均衡",
+            "麦克风均衡",
+            "麦克风 · 清晰",
+            "角色语音均衡",
+            "角色语音 · 温暖",
+        ] {
+            assert!(click(&s, label).is_none());
+        }
+        s["mix"]["applied_version"] = 2.into();
+        assert!(click(&s, "应用本场均衡").is_none());
+        s["mix"]["applied_version"] = 3.into();
+        s["mix"]["input_change"] = json!({"state":"pending"});
+        assert!(click(&s, "应用本场均衡").is_none());
+        s["mix"]["input_change"] = Value::Null;
+        let mut tuned = base;
+        tuned.effects.mic_eq = Some(equalizer::CLEAR);
+        tuned.effects.presenter_eq = Some(equalizer::WARM);
+        assert_eq!(
+            click(&s, "应用本场均衡").unwrap(),
+            json!({"command":"set_levels","expected":3,"levels":tuned})
+        );
+        assert_eq!(click(&s, "应用本场压缩").unwrap(), command);
+        assert!(click(&s, "放弃均衡调整").is_none());
+        assert_eq!(click(&s, "应用本场压缩").unwrap(), command);
+        s["mix"]["speech_eq"] = Value::Null;
+        assert!(!compatible(&s["mix"], tuned.effects));
         s["mix"]["version"] = 4.into();
         let render = |p: &mut Live, s: &Value| {
             let _ = ctx.run(RawInput::default(), |ctx| {

@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+For [three-band speech EQ](speech-eq.md), measure microphone and presenter changes independently. Verify the monitor signal, decoded landscape and portrait streams, isolated recording send, live return to flat, interruption and mute boundaries at the programme clock.
+
 For [opening input protection](opening-inputs.md), check the first frame of each layout and clean recording, the first mixed block on all three buses, independent release and reattachment. Keep physical device and platform checks separate.
 
 The development build supports [session-wide visual capture controls](capture-curtain.md). Check both sides of transitions, delayed source copies, clean recordings, stale release requests and controller reattachment.

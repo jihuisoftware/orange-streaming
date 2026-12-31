@@ -466,6 +466,7 @@ impl Desk {
                 }
                 crate::ducking::controls(ui, &mut self.levels, true);
                 crate::compression::controls(ui, &mut self.levels.effects, true);
+                crate::compression::equalizer::controls(ui, &mut self.levels.effects, true);
                 if self.levels.duck_background {
                     crate::ducking::detector(
                         ui,
@@ -566,6 +567,24 @@ mod tests {
         mixer
     }
     #[test]
+    fn trial_adjusts_the_mic_spectrum_without_changing_the_system_tone() {
+        let mut d = rig();
+        d.levels.effects.mic_eq = Some(orange_program::mix::SpeechEq {
+            low_db: -9,
+            mid_db: 0,
+            high_db: 0,
+        });
+        let (mic, system) = trial_tones(&mut d);
+        println!(
+            "Rehearsal EQ {}",
+            serde_json::json!({"mic_440":mic,"system_660":system,"gaps":d.trial.gaps})
+        );
+        assert!((mic - 3349.24).abs() < 2., "{mic}");
+        assert!((system - 4096.).abs() < 2.);
+        assert_eq!(d.trial.gaps, 0);
+    }
+
+    #[test]
     fn trial_compresses_the_mic_test_tone_without_changing_the_system_tone() {
         let mut d = rig();
         d.levels.effects.mic_compressor = Some(orange_program::mix::Compressor {
@@ -574,26 +593,20 @@ mod tests {
             attack_ms: 4,
             release_ms: 180,
         });
+        let (mic, system) = trial_tones(&mut d);
+        assert!((1400.0..1500.0).contains(&mic));
+        assert!((system - 4096.).abs() < 2.);
+        assert!(d.meters[1].mic_compression_db10 > 80);
+        assert_eq!(d.meters[2].mic_compression_db10, 0);
+        assert_eq!(d.trial.gaps, 0);
+    }
+    fn trial_tones(d: &mut Desk) -> (f64, f64) {
         d.trial.start(0);
         for tick in 0..10 {
             d.mix(tick, &[[0; SAMPLES]; 3]);
         }
         let pcm = &d.trial.pcm[5 * SAMPLES..];
-        let amplitude = |hz: f64| {
-            let mut x = 0.;
-            let mut y = 0.;
-            for (i, &v) in pcm.iter().enumerate() {
-                let t = std::f64::consts::TAU * i as f64 * hz / 48000.;
-                x += f64::from(v) * t.sin();
-                y += f64::from(v) * t.cos();
-            }
-            2. * x.hypot(y) / pcm.len() as f64
-        };
-        assert!((1400.0..1500.0).contains(&amplitude(440.)));
-        assert!((amplitude(660.) - 4096.).abs() < 2.);
-        assert!(d.meters[1].mic_compression_db10 > 80);
-        assert_eq!(d.meters[2].mic_compression_db10, 0);
-        assert_eq!(d.trial.gaps, 0);
+        (magnitude(pcm, 440.), magnitude(pcm, 660.))
     }
     #[test]
     fn rehearsal_loudness_tracks_the_routed_pcm_and_reset_keeps_the_trial() {

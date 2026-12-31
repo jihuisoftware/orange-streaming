@@ -215,7 +215,9 @@ impl Duck {
         ]
     }
     pub(super) fn rms(&self) -> u16 {
-        (self.peak_energy / i64::from(WINDOW)).isqrt() as u16
+        (self.peak_energy / i64::from(WINDOW))
+            .isqrt()
+            .min(i64::from(u16::MAX)) as u16
     }
     pub(super) fn reductions(&self) -> [u8; 2] {
         [self.media.percent(), self.system.percent()]

@@ -115,6 +115,7 @@ impl Panel {
             routing(ui,&mut self.levels.routes,source,self.mic.selected.is_some(),self.system.selected.is_some());
             processing(ui,&mut self.levels.effects,source,self.mic.selected.is_some(),self.system.selected.is_some());
             crate::compression::controls(ui,&mut self.levels.effects,source!=Source::Pattern);
+            crate::compression::equalizer::controls(ui,&mut self.levels.effects,source!=Source::Pattern);
         });
         for (title, picker) in [("麦克风", &self.mic), ("系统声音", &self.system)] {
             if let Some((_, name)) = &picker.selected {
@@ -297,6 +298,13 @@ impl Panel {
                 );
                 if s.mix["speech_compression"] == 1 {
                     crate::compression::controls(ui, &mut draft.effects, source != Source::Pattern);
+                }
+                if s.mix["speech_eq"] == 1 {
+                    crate::compression::equalizer::controls(
+                        ui,
+                        &mut draft.effects,
+                        source != Source::Pattern,
+                    );
                 }
             }
             if let Some(request) = ui
@@ -713,6 +721,33 @@ mod tests {
         expected.effects.presenter_compressor = Some(Default::default());
         expected.effects.mic_compressor = Some(Default::default());
         assert_eq!(compressed, expected);
+        snapshot.mix["version"] = json!(7);
+        snapshot.mix["levels"] = json!(compressed);
+        snapshot.mix["speech_eq"] = json!(1);
+        for label in [
+            "人声动态压缩",
+            "人声三段均衡",
+            "角色语音均衡",
+            "角色语音 · 清晰",
+            "麦克风均衡",
+            "麦克风 · 温暖",
+        ] {
+            assert!(click(label, &snapshot).is_none());
+        }
+        let Some(Action::SetLevels(7, tuned)) = click("应用混音", &snapshot) else {
+            panic!("missing equalizer update");
+        };
+        expected.effects.presenter_eq = Some(orange_program::mix::SpeechEq {
+            low_db: -4,
+            mid_db: 3,
+            high_db: 1,
+        });
+        expected.effects.mic_eq = Some(orange_program::mix::SpeechEq {
+            low_db: 3,
+            mid_db: 0,
+            high_db: -3,
+        });
+        assert_eq!(tuned, expected);
     }
 
     #[test]
