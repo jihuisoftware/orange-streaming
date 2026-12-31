@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Mac monitor device selection (0.2.190 development preview)
+
+[Source dff4ff05](https://github.com/jihuisoftware/orange-streaming/commit/dff4ff055342d046d116b36fc2a6e69c21119bb5) · [Operator guide and native test](sound-desk.md#select-a-playback-device-on-mac) · [Windows measurements](evidence/windows-mac-monitor-0.2.190.json)
+
+The Mac studio can select an output for its monitor. The setting lasts until the output panel closes. The playback unit is checked before each write. Selection tests covered duplicate labels, a recycled device number, a missing default and failed or empty refreshes. The native device check uses a separate opt-in test with silent samples.
+
+Windows passed 1,380 workspace tests with 472 ignored. Two additional desktop tests used the packaged Windows worker and an in-memory playback clock. The 25 fps recording decoded 283 frames. The 30 fps recording and portrait loopback each decoded 340 frames with matching audio peaks across all five monitoring stages. Switching between stream and clean recording required explicit restart and preserved the mix. The Windows portable preview is at `target/portable-0.2.190-mac-monitor`. The signed release and actual device tests remain open.
+
+Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52982066410) was pending when checked. The [earlier run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52969810728) passed Windows, Intel Mac and the return of the Intel edit. The Apple Silicon job was cancelled and the return check failed to download its artifact. Mac playback routing and physical device recovery remain unverified.
+
+
 ## 2026-12-31 · Windows 0.2.189 beta and sound checks after takeover
 
 [Source 911a6e35](https://github.com/jihuisoftware/orange-streaming/commit/911a6e35aa361792f9895b7f39a8df5faf954a06) · [Windows packages](windows-beta.md) · [Operator guide](recovery.md) · [Measurements and hashes](evidence/windows-beta-0.2.189.json)

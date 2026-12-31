@@ -1,0 +1,264 @@
+{
+  "schema": 1,
+  "version": "0.2.190",
+  "date": "2026-12-31",
+  "revision": "dff4ff055342d046d116b36fc2a6e69c21119bb5",
+  "system": "Windows x64, build 26300",
+  "build": "Locked offline Windows packaging build isolated from local changes",
+  "portable": "target/portable-0.2.190-mac-monitor",
+  "sha256": {
+    "orange-avatar-worker.exe": "53216f68c585c60b9291bb9899b74deb04f5f2ba851ea1af8b2fc5f5f0864b1d",
+    "orange-media-worker.exe": "233e2cd49769c096f090d8ed596e2a748000f2322446ef16caf744b231468cd0",
+    "orange-streaming.exe": "e0e4ad6699f54f5a70d4b9b0703823486d79ac8789d74eb394f560909b67d185",
+    "orange-team-server.exe": "740675b46a854f041bb10e526c02654060b01d9fc39107ad675602a89fb90404",
+    "portable.json": "795c8b638cdf9c8335a02ea6baa1d7b6d7dac43e3ce6c21f998eda27be75fec2",
+    "studio.md": "f13ebf007afeb7e4b6d56def15cfcdf9d68e5ed78c40e0c487fbac6b0930b243"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1380,
+      "failed": 0,
+      "ignored": 472,
+      "threads": 2
+    },
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "production::tests::listening::session_bound_monitor_playback",
+      "production::tests::listening::monitor_routes_compare_clean_output_and_explicitly_switch_local_playback"
+    ],
+    "output_device": "in-memory playback clock",
+    "probe": "tools/test-support/studio-listening-report.mjs",
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, programme, media worker and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ]
+  },
+  "selection_cases": [
+    "Explicit non-default selection with duplicate display names",
+    "Reused HAL numeric ID or changed ID with the same UID",
+    "Lost default and unexpected unit routing",
+    "Failed and empty UI refresh with a missing selection"
+  ],
+  "desk": {
+    "comparison_sample": 67200,
+    "explicit_restart": true,
+    "file": {
+      "count": 114,
+      "estimated_lag_p95_ms": 52,
+      "first": 189203,
+      "gain": 40,
+      "last": 263570,
+      "output_peak": 1638,
+      "picture_clock_p95_samples": 3329,
+      "source_peak": 4096
+    },
+    "file_rgb": [
+      22,
+      153,
+      85,
+      255
+    ],
+    "mix_unchanged": true,
+    "network": {
+      "count": 113,
+      "estimated_lag_p95_ms": 51,
+      "first": 85792,
+      "gain": 40,
+      "last": 161537,
+      "output_peak": 0,
+      "picture_clock_p95_samples": 3365,
+      "source_peak": 0
+    },
+    "network_rgb": [
+      221,
+      46,
+      27,
+      255
+    ],
+    "pause_disconnected": true
+  },
+  "playback": {
+    "sample_rate": 48000,
+    "stages": [
+      "initial",
+      "question",
+      "reduced",
+      "unrouted",
+      "restored"
+    ],
+    "trials": [
+      {
+        "detached": true,
+        "fps": 25,
+        "native_silent": false,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 115,
+            "estimated_lag_p95_ms": 55,
+            "first": 60567,
+            "gain": 40,
+            "last": 135543,
+            "output_peak": 1638,
+            "picture_clock_p95_samples": 3235,
+            "source_peak": 4096
+          },
+          {
+            "count": 114,
+            "estimated_lag_p95_ms": 56,
+            "first": 147240,
+            "gain": 0,
+            "last": 222799,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3352,
+            "source_peak": 4096
+          },
+          {
+            "count": 113,
+            "estimated_lag_p95_ms": 55,
+            "first": 233499,
+            "gain": 17,
+            "last": 309516,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3154,
+            "source_peak": 4096
+          },
+          {
+            "count": 115,
+            "estimated_lag_p95_ms": 54,
+            "first": 335343,
+            "gain": 17,
+            "last": 410685,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3209,
+            "source_peak": 0
+          },
+          {
+            "count": 115,
+            "estimated_lag_p95_ms": 52,
+            "first": 436528,
+            "gain": 17,
+            "last": 512456,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3384,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.190",
+        "recording": {
+          "frames": 283,
+          "pcm_samples": 543744,
+          "programme_peaks": [
+            4163,
+            4136,
+            4133,
+            4119,
+            4160
+          ]
+        }
+      },
+      {
+        "detached": true,
+        "fps": 30,
+        "native_silent": false,
+        "os": "windows",
+        "stages": [
+          {
+            "count": 115,
+            "estimated_lag_p95_ms": 52,
+            "first": 57906,
+            "gain": 40,
+            "last": 134399,
+            "output_peak": 1638,
+            "picture_clock_p95_samples": 3487,
+            "source_peak": 4096
+          },
+          {
+            "count": 114,
+            "estimated_lag_p95_ms": 52,
+            "first": 144216,
+            "gain": 0,
+            "last": 220391,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3271,
+            "source_peak": 4096
+          },
+          {
+            "count": 114,
+            "estimated_lag_p95_ms": 55,
+            "first": 231912,
+            "gain": 17,
+            "last": 306115,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3333,
+            "source_peak": 4096
+          },
+          {
+            "count": 113,
+            "estimated_lag_p95_ms": 54,
+            "first": 333616,
+            "gain": 17,
+            "last": 409722,
+            "output_peak": 0,
+            "picture_clock_p95_samples": 3376,
+            "source_peak": 0
+          },
+          {
+            "count": 114,
+            "estimated_lag_p95_ms": 59,
+            "first": 435369,
+            "gain": 17,
+            "last": 511066,
+            "output_peak": 696,
+            "picture_clock_p95_samples": 3538,
+            "source_peak": 4096
+          }
+        ],
+        "version": "0.2.190",
+        "recording": {
+          "frames": 340,
+          "pcm_samples": 544768,
+          "programme_peaks": [
+            4163,
+            4136,
+            4133,
+            4119,
+            4160
+          ]
+        },
+        "loopback": {
+          "frames": 340,
+          "pcm_samples": 544768,
+          "programme_peaks": [
+            4163,
+            4136,
+            4133,
+            4119,
+            4160
+          ]
+        }
+      }
+    ]
+  },
+  "method": [
+    "cargo test --workspace --locked -- --test-threads=2",
+    "Build and verify the portable folder using package-portable and verify-portable. Point ORANGE_TEST_MEDIA_WORKER to its media worker. Set FFMPEG_BIN to the FFmpeg 9.0.2 tools directory and ORANGE_OUTPUT_TEST_HOME to a new empty test directory.",
+    "Run both named ignored desktop tests sequentially using the workspace test executable. Process the output using the studio listening report script as in docs/sound-desk.md. Record locally at both rates and use a loopback RTMP receiver in the 30 fps exercise."
+  ],
+  "open": [
+    "Mac output enumeration and real HAL binding on Intel and Apple Silicon",
+    "Mac silent non-default device clock test and physical switch, unplug and audio feedback checks",
+    "Real channels and audience playback, endurance, independent physical nodes, signing and installation acceptance"
+  ],
+  "native_workflow_at_check": {
+    "id": 52982066410,
+    "run_number": 246,
+    "head_sha": "dff4ff055342d046d116b36fc2a6e69c21119bb5",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52982066410"
+  }
+}
