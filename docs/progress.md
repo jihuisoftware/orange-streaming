@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Independent opening preparation for mixed layouts (0.2.189 development preview)
+
+[Source 493e3d93](https://github.com/jihuisoftware/orange-streaming/commit/493e3d93ce2f41b57f412d7faf7bb47c156722ae) · [Operator guide](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts) · [Measurements](evidence/windows-layout-opening-0.2.189.json)
+
+Concurrent Mac outputs now consider the visible layers of each composition independently. An eligible static view renders once and encodes its full opening group. Live motion on another canvas stays on the programme clock. The [earlier Intel job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52959955820/job/163975487266) passed nine playlist and seven timer cases. It skipped one frame in storage isolation and had an unlocalized audio preflight failure. The new route checks include bounded stage and codec diagnostics.
+
+At 25 and 30 fps, the Windows codec harness decoded all three views, with 30 and 35 pictures per view respectively. Only the portrait and clean lanes used the prepared opening. The packaged Windows worker and local receiver each decoded 104 pictures in the routing check. The silent landscape retained nine flash changes. The portrait hid the movie and retained its audio. Both storage receivers decoded 410 frames without retries.
+
+The workspace passed 1,375 tests with 472 ignored. Eight additional codec and packaged tests and 22 diagnostic parser tests passed. Strict Clippy passed on Windows and both Apple targets. The preview is at `target/portable-0.2.189-layout-opening`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52976653745) was pending when checked. Mac runtime behaviour and resolution of the previous Intel failures remain open.
+
 ## 2026-12-31 · Team audio delivery alerts (0.2.189 development preview)
 
 [Source 28865ceb](https://github.com/jihuisoftware/orange-streaming/commit/28865ceb0f8b494122aef515c11adcc083eb3692) · [Operator guide](team-audio-alerts.md) · [Upgrade procedure](team-upgrades.md) · [Measurements](evidence/windows-team-audio-0.2.189.json)

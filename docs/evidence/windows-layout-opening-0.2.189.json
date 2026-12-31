@@ -1,0 +1,376 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.189",
+  "system": "Windows x64, build 26300",
+  "revision": "493e3d93ce2f41b57f412d7faf7bb47c156722ae",
+  "build": "Unsigned Windows x64 portable development preview. Team database schema 27. Earlier MSI packages remain separate.",
+  "portable": "target/portable-0.2.189-layout-opening",
+  "sha256": {
+    "orange-avatar-worker.exe": "2cf838964a367cc20c37d1e84162b2ca5d278f217c5d5aac64aa45825d15bc0e",
+    "orange-media-worker.exe": "64f678fd56764c3c1c971c993ff00d6bac2dfc21a886fc0d0f213ccc87ec4bd0",
+    "orange-streaming.exe": "f6792b647c1be02b0e0ebe9a0a1d27fa996006c777daac207bb3bec11fabedbd",
+    "orange-team-server.exe": "43efb1617c482d66cc475b4abe13092f628c48ae28f509aa027a82131f2bdd87",
+    "portable.json": "a2df8cf4b36ab85fa7356358a19d233be9b3a1eaec76a8341722d6083144effe",
+    "studio.md": "8003afef4f0dc49273e7f74b7726ce2a24d21821d467a4c99cc745e3d2d09daa"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1375,
+      "failed": 0,
+      "ignored": 472,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_parser_tests": 22,
+    "additional_tests": [
+      "native::parallel::still::decode::layouts::static_work_decodes_independent_openings_beside_live_motion",
+      "native::parallel::still::decode::opening::static_work_decodes_first_sample_distinct_outputs_and_cover",
+      "native::parallel::still::decode::static_work_decodes_both_rates_and_a_fresh_cover",
+      "native::parallel::still::decode::static_work_decodes_motion_with_a_midcycle_cut",
+      "native::parallel::still::decode::static_work_decodes_returning_slides_and_a_new_subscriber",
+      "preflight::audio_review_matches_decoded_stream_and_recording",
+      "preflight::estimates_network_and_storage_before_publishing",
+      "recording::storage_volume::native_reserve_stops_only_the_recording"
+    ]
+  },
+  "method": [
+    "Windows codec harness using the same layout planner and access-unit reuse logic as the concurrent Mac encoders. The timing numbers in layouts are Windows test observations. The released Windows worker continues using its existing encoding path.",
+    "Started a moving landscape overlay, a static portrait and a clean landscape. The live lane stayed on its original clock. The other two prepared a complete group using one initial composition each. Compared every live render with a fresh compositor and decoded each AVC sequence with FFmpeg. Required every hit to complete with no remaining wait time at both 25 and 30 fps.",
+    "The packaged source played a generated MP4. Its landscape recording retained the picture but excluded clip audio. A second local worker recorded the RTMP portrait feed with audio and the clip picture hidden. Checked image orientation, sampled the portrait background throughout, detected flash changes on the landscape image and measured both decoded audio peaks. The capacity check remained offline.",
+    "The separate reserve regression temporarily raised the recording reserve on the test volume, confirmed all three parts and checked video, audio and restarts at both independent receivers. The synthetic CLI check used the same unsigned portable build."
+  ],
+  "layouts": [
+    {
+      "clean": {
+        "elapsed_us": 82838,
+        "frames": 25,
+        "ready": true,
+        "renders": 1
+      },
+      "clean_reused": 30,
+      "eligible": 2,
+      "first_sample": 0,
+      "fps": 25,
+      "frames_per_lane": 30,
+      "lanes": 3,
+      "live_reused": 0,
+      "matched_cold": true,
+      "opening": {
+        "elapsed_us": 82838,
+        "frames": 25,
+        "ready": true,
+        "renders": 1
+      },
+      "portrait_reused": 30
+    },
+    {
+      "clean": {
+        "elapsed_us": 120993,
+        "frames": 30,
+        "ready": true,
+        "renders": 1
+      },
+      "clean_reused": 35,
+      "eligible": 2,
+      "first_sample": 0,
+      "fps": 30,
+      "frames_per_lane": 35,
+      "lanes": 3,
+      "live_reused": 0,
+      "matched_cold": true,
+      "opening": {
+        "elapsed_us": 120993,
+        "frames": 30,
+        "ready": true,
+        "renders": 1
+      },
+      "portrait_reused": 35
+    }
+  ],
+  "other_codec_checks": {
+    "Still": [
+      {
+        "first_blue": 55,
+        "fps": 25,
+        "frames": 125,
+        "hardware": null,
+        "refresh": 107,
+        "reused": 37
+      },
+      {
+        "first_blue": 65,
+        "fps": 30,
+        "frames": 150,
+        "hardware": null,
+        "refresh": 127,
+        "reused": 42
+      }
+    ],
+    "Loop": [
+      {
+        "first_blue": 82,
+        "fps": 25,
+        "frames": 150,
+        "hardware": null,
+        "join": 108,
+        "reentries": 2,
+        "restore": 100,
+        "reused": 90,
+        "sweep_error_px_at_320": 1
+      },
+      {
+        "first_blue": 97,
+        "fps": 30,
+        "frames": 180,
+        "hardware": null,
+        "join": 128,
+        "reentries": 2,
+        "restore": 120,
+        "reused": 105,
+        "sweep_error_px_at_320": 1
+      }
+    ],
+    "Return": [
+      {
+        "cuts": [
+          55,
+          105,
+          157,
+          179,
+          200
+        ],
+        "fps": 25,
+        "frames": 225,
+        "hardware": null,
+        "join": 131,
+        "late_subscriber_frames": 94,
+        "reentries": 5,
+        "refresh": 208,
+        "reused": 138
+      },
+      {
+        "cuts": [
+          65,
+          125,
+          187,
+          214,
+          240
+        ],
+        "fps": 30,
+        "frames": 270,
+        "hardware": null,
+        "join": 156,
+        "late_subscriber_frames": 114,
+        "reentries": 5,
+        "refresh": 248,
+        "reused": 163
+      }
+    ],
+    "Opening": [
+      {
+        "cover_frame": 30,
+        "decoded_per_output": 50,
+        "first_sample": 0,
+        "fps": 25,
+        "fresh_idr": true,
+        "independent_clean": true,
+        "outputs": 2,
+        "preparation": {
+          "elapsed_us": 131191,
+          "frames": 25,
+          "ready": true,
+          "renders": 25
+        },
+        "reused_per_output": 30,
+        "zero_wait_hits": true
+      },
+      {
+        "cover_frame": 35,
+        "decoded_per_output": 60,
+        "first_sample": 0,
+        "fps": 30,
+        "fresh_idr": true,
+        "independent_clean": true,
+        "outputs": 2,
+        "preparation": {
+          "elapsed_us": 147877,
+          "frames": 30,
+          "ready": true,
+          "renders": 30
+        },
+        "reused_per_output": 35,
+        "zero_wait_hits": true
+      }
+    ]
+  },
+  "route": {
+    "arch": "x86_64",
+    "audio": {
+      "monitor": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "recording": {
+        "media": [],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      },
+      "stream": {
+        "media": [
+          1
+        ],
+        "microphone": false,
+        "presenter": false,
+        "system": false,
+        "tone": false
+      }
+    },
+    "flash_changes": 9,
+    "hidden_video_warning": true,
+    "landscape_live": true,
+    "local_frames": 104,
+    "os": "windows",
+    "portrait_hidden": true,
+    "portrait_opening": null,
+    "portrait_reused": 0,
+    "preflight_connections": 0,
+    "recorded_peak": 0,
+    "remote_frames": 104,
+    "streamed_peak": 4191,
+    "version": "0.2.189"
+  },
+  "capacity": {
+    "destinations": 16,
+    "loopback": 1,
+    "minutes": 240,
+    "network_bytes": 70092000000,
+    "network_kbps": 38940,
+    "recording_bytes": 4672800000,
+    "total_kbps": 41536,
+    "version": "0.2.189"
+  },
+  "storage": {
+    "arch": "x86_64",
+    "complete_parts": 3,
+    "fault": "reserve",
+    "free_before_mib": 502807,
+    "free_under_pressure_mib": 502760,
+    "os": "windows",
+    "parts": 3,
+    "reserve_mib": 502799,
+    "resumed": {
+      "abs_p95_ms": 0,
+      "audio": 347,
+      "change_ms": null,
+      "duration_ms": 7405,
+      "frames": 185,
+      "pairs": 6
+    },
+    "retries": 0,
+    "tall": {
+      "abs_p95_ms": 0,
+      "audio": 769,
+      "change_ms": 0,
+      "duration_ms": 16406,
+      "frames": 410,
+      "pairs": 15
+    },
+    "version": "0.2.189",
+    "wide": {
+      "abs_p95_ms": 0,
+      "audio": 769,
+      "change_ms": 0,
+      "duration_ms": 16406,
+      "frames": 410,
+      "pairs": 15
+    }
+  },
+  "synthetic": {
+    "mean_fps": 25.024608251809845,
+    "fps_samples": [
+      25.17387644874449,
+      25.314530608723913,
+      24.67567039108075,
+      25.015579414217875,
+      25.24328948412134,
+      24.87638826990269,
+      24.970275767884,
+      24.99415040749117,
+      24.957713474122357
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10073,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 12238,
+      "inputs_us": 68872,
+      "composition_us": 119316,
+      "publish_us": 506420
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2451,
+      "composition_us": 1750,
+      "publish_us": 8036
+    }
+  },
+  "earlier_native": {
+    "revision": "6b97855815d8c5649e6859118317efbc06faa5d0",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52959955820/job/163975487266",
+    "intel": {
+      "playlist": {
+        "passed": 9,
+        "peak_delay_ms": 25
+      },
+      "timers": {
+        "passed": 7
+      },
+      "routes": {
+        "exit": 101,
+        "cause": "No source line or measurement was present in the check annotation."
+      },
+      "storage": {
+        "passed": false,
+        "skipped": 1,
+        "late": 1,
+        "peak_encode_us": 86534,
+        "pixels_us": 1280,
+        "submit_us": 76485,
+        "wait_us": 0
+      }
+    },
+    "apple_silicon": "passed",
+    "windows": "passed",
+    "intel_return_to_windows": "passed",
+    "apple_silicon_return_to_windows": "passed",
+    "note": "This revision predates both the opening preparation and the per-layout change."
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52976653745",
+  "limits": [
+    "The earlier Intel failures need a native rerun. No claim of native timing or resolution of the historical audio check. Physical devices, live accounts and long broadcasts are separate checks."
+  ]
+}
