@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Preserve fresh speech after unlock (0.2.191 development preview)
+
+[Source b64d90a6](https://github.com/jihuisoftware/orange-streaming/commit/b64d90a6acbf22e6150238fc1aa3fcafdb29ca1b) · [Operator guide](timed-microphone.md#how-the-reader-handles-a-burst-after-release) · [Measurements](evidence/windows-microphone-refill-0.2.191.json)
+
+A subscriber can now wait for the first scheduled mix after a healthy microphone flush. A test with 7,200 fresh samples followed by 960 lost the first 480 before the change. Both host reserve policies now preserve all 8,160 in order at both rates. A second flush discards the pending packet. Actual timeout loss still breaks the authorization.
+
+The microphone check now uses the programme clock and records pressure, scheduling and delivery counters on failure. Six Windows package runs covered 25 and 30 fps. Each of the twelve trials had exactly one intentional break, nine protected blocks on all buses and a successful fresh confirmation. Three separate continuity runs verified 288,000 samples without a gap or loss. Both receivers and the local recording decoded 709 frames in the timed routing test.
+
+The earlier Mac checks reported failures at first release and after the intentional stall. The deterministic burst reproduces a local defect, but the Mac packet sequence is unknown. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53020529043) was pending. Local regression passed 1,420 tests with 479 skipped. No physical devices or external accounts were used.
+
+
 ## 2027-01-01 · Long Windows media paths (0.2.191 development preview)
 
 [Source fd0bda25](https://github.com/jihuisoftware/orange-streaming/commit/fd0bda25b80e385befe88a3ece43f057637057a0) · [Operator guide](native-media.md#deep-local-folders-on-windows) · [Measurements](evidence/windows-long-paths-0.2.191.json)
