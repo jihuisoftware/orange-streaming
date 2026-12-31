@@ -37,6 +37,8 @@ fn peak_dispatch_and_encode_times_never_mix_different_frames() {
                 sample_48k: sample,
                 dispatch_us: dispatch,
                 encode_us: encode,
+                reused: false,
+                hardware: None,
             },
             late,
         );

@@ -215,6 +215,29 @@ fn scheduled_rounds(trial: Trial) {
         }
         let done = wait(current(&panel), |s| phase(s) == "complete");
         assert_eq!(done["session_id"], session);
+        let lanes = done["programme"]["encoder_health"].as_array().unwrap();
+        if let [a, b] = lanes.as_slice() {
+            let timing = |lane: &Value| {
+                let t = &lane["timing"];
+                (
+                    t["reused"].as_u64().unwrap_or(0),
+                    t["replies"].as_u64().unwrap_or(0),
+                    t["hardware"].as_bool(),
+                    t["peak"]["dispatch_us"].as_u64().unwrap_or(0),
+                )
+            };
+            let (ra, na, ha, da) = timing(a);
+            let (rb, nb, hb, db) = timing(b);
+            let accelerated = ha.zip(hb).map_or(-1, |(l, r)| i32::from(l) + i32::from(r));
+            eprintln!(
+                "Receiver encoder work {} {} {} {} {}",
+                rate.fps(),
+                ra + rb,
+                na + nb,
+                accelerated,
+                da.max(db)
+            );
+        }
         assert_eq!(done["scene"]["version"], 4);
         assert_eq!(done["recording"]["run"], first["recording"]["run"]);
         for i in 0..2 {

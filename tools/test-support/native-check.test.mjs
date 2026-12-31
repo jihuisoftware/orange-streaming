@@ -54,6 +54,9 @@ test("receiver failure annotations attach only the matching numeric measurements
     const root = "apps/desktop/src/production/tests/rotation";
     d.line("Receiver audio boundary 30 2112 -1025");
     d.line("Receiver audio boundary 30 1 2 private-file");
+    d.line("Receiver encoder work 25 60 410 1 83");
+    d.line("Receiver encoder work 25 999 410 1 83");
+    d.line("Receiver encoder work 25 60 410 2 83 private");
     d.line("Receiver frame gap 25 1 3 0 3 1 71234");
     d.line("Receiver frame gap 25 1 0 0 0 0 0%0A::warning");
     d.line("thread 'private' panicked at " + root + "/finish.rs:20:9:");
@@ -61,6 +64,7 @@ test("receiver failure annotations attach only the matching numeric measurements
     const [audio, video] = d.annotations(1);
     assert.match(audio, /start 2112, end -1025 samples/);
     assert.match(video, /skipped 3, lagged 0, max encoder skips 3, late 1, peak encode 71234 us/);
+    assert.match(video, /still reuse 60\/410, hardware lanes 1, peak dispatch component 83 us/);
     assert.doesNotMatch(audio + video, /private|warning|%/);
 });
 
@@ -161,6 +165,15 @@ function playlists(change = () => {}) {
     }
     return d;
 }
+
+test("publish bounded reuse counts only after all receiver trials pass", () => {
+    const d = playlists();
+    for (let i = 0; i < 5; i++) d.line("Receiver encoder work 30 17 300 -1 280");
+    assert.equal(d.notices().length, 1);
+    d.line("Receiver encoder work 25 42 301 2 12");
+    assert.match(d.notices()[1], /Still reuse 127\/1801 replies, hardware lanes per trial -1\/-1\/-1\/-1\/-1\/2/);
+});
+
 
 test("require each receiver case once and publish only the peak delay", () => {
     const d = playlists();

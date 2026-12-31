@@ -1,0 +1,177 @@
+use super::*;
+use orange_program::video::Rate;
+
+#[derive(Default)]
+struct Probe {
+    calls: Vec<(u64, bool)>,
+    bad_key: bool,
+    oversized: bool,
+}
+
+impl Codec for Probe {
+    fn header(&self) -> Result<Message> {
+        Ok(Message::Video(0, Bytes::new()))
+    }
+    fn compress(&mut self, pixels: &[u8], at: u64, key: bool) -> Result<Vec<Message>> {
+        self.calls.push((at, key));
+        let idr = (key || at.is_multiple_of(SECOND)) && !self.bad_key;
+        let mut data = vec![
+            if idr { 0x17 } else { 0x27 },
+            1,
+            0,
+            0,
+            0,
+            pixels[0],
+            self.calls.len() as u8,
+        ];
+        if self.oversized {
+            data.resize(70_000, 0);
+        }
+        Ok(vec![Message::Video((at / 48) as u32, data.into())])
+    }
+}
+
+fn packet(encoder: &mut Encoder<Probe>, pixels: &[u8], i: u64, key: bool) -> Bytes {
+    let at = i * encoder.step;
+    let frames = encoder.compress(pixels, at, key).unwrap();
+    let [Message::Video(t, bytes)] = &frames[..] else {
+        panic!("missing frame")
+    };
+    assert_eq!(*t, (at / 48) as u32);
+    bytes.clone()
+}
+
+#[test]
+fn static_work_uses_a_complete_group_and_returns_to_live_on_any_pixel_change() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let n = u64::from(rate.fps());
+        let mut codec = Encoder::new(
+            Probe::default(),
+            &Profile {
+                rate,
+                ..Default::default()
+            },
+        );
+        let mut pixels = [0; 256];
+        for i in 0..3 * n + 4 {
+            let data = packet(&mut codec, &pixels, i, false);
+            assert_eq!(data[6], (i % n + 1) as u8);
+            assert_eq!(data[0] == 0x17, i % n == 0);
+            assert_eq!(codec.reused(), i >= n);
+        }
+        assert_eq!(codec.codec.calls.len(), n as usize);
+        // A one-byte overlay change must break prediction at this exact tick.
+        pixels[255] = 1;
+        assert_eq!(packet(&mut codec, &pixels, 3 * n + 4, false)[0], 0x17);
+        assert_eq!(
+            codec.codec.calls.last().unwrap(),
+            &((3 * n + 4) * codec.step, true)
+        );
+        assert!(!codec.reused() && codec.group.is_empty());
+        assert_eq!(packet(&mut codec, &pixels, 3 * n + 5, false)[0], 0x27);
+    }
+}
+
+#[test]
+fn static_work_invalidates_refresh_gap_partial_and_oversized_groups() {
+    let profile = Profile {
+        rate: Rate::Fps25,
+        bitrate_kbps: 500,
+        ..Default::default()
+    };
+    for (next, refresh) in [(34, true), (37, false)] {
+        let mut codec = Encoder::new(Probe::default(), &profile);
+        for i in 0..34 {
+            packet(&mut codec, &[0; 4], i, false);
+        }
+        assert!(codec.reused());
+        let idr = packet(&mut codec, &[0; 4], next, refresh);
+        assert_eq!(idr[0], 0x17);
+        assert!(codec.codec.calls.last().unwrap().1 && !codec.reused());
+        assert!(codec.compress(&[0; 4], 0, false).is_err());
+    }
+    let mut codec = Encoder::new(Probe::default(), &profile);
+    for i in 0..75 {
+        codec.codec.oversized = i == 31;
+        let pixel = if i == 16 { 1 } else { 0 };
+        packet(&mut codec, &[pixel; 4], i, false);
+        assert!(!codec.reused());
+    }
+    packet(&mut codec, &[0; 4], 75, false);
+    assert!(codec.reused());
+    codec.codec.bad_key = true;
+    assert!(codec.compress(&[255; 4], 76 * codec.step, false).is_err());
+}
+
+#[test]
+fn static_work_stays_per_lane_and_counts_only_timely_replies() {
+    use super::super::{Cost, Lane, Timing};
+    use std::time::{Duration, Instant};
+    let start = || {
+        Lane::start(1920, || {
+            let profile = Profile {
+                rate: Rate::Fps25,
+                ..Default::default()
+            };
+            Ok(Encoder::new(Probe::default(), &profile))
+        })
+        .unwrap()
+    };
+    let mut shared = start();
+    let mut clean = start();
+    let mut left = vec![221; 64];
+    let mut right = vec![29; 64];
+    for i in 0..50 {
+        let t = i * 1920;
+        if i == 33 {
+            left[0] = 0;
+        }
+        shared.begin(t, &mut left).unwrap();
+        clean.begin(t, &mut right).unwrap();
+        let until = Instant::now() + Duration::from_secs(2);
+        let a = shared.finish(t, &mut left, until).unwrap();
+        let b = clean.finish(t, &mut right, until).unwrap();
+        assert!(matches!(&a[0],Message::Video(_,v) if v[5]==left[0]));
+        assert!(matches!(&b[0],Message::Video(_,v) if v[5]==right[0]));
+    }
+    assert_eq!(shared.timing.reused, 8);
+    assert_eq!(clean.timing.reused, 25);
+    let mut timing = Timing::default();
+    timing.observe(
+        Cost {
+            sample_48k: 1920,
+            dispatch_us: 500,
+            encode_us: 100,
+            hardware: Some(true),
+            reused: true,
+        },
+        true,
+    );
+    assert_eq!(
+        (timing.replies, timing.late, timing.reused, timing.hardware),
+        (1, 1, 0, Some(true))
+    );
+}
+
+#[test]
+fn static_work_accepts_only_single_immediate_avc_pictures() {
+    let data = Bytes::from_static(&[0x17, 1, 0, 0, 0, 7]);
+    let good = Message::Video(40, data);
+    for invalid in [
+        vec![],
+        vec![good.clone(), good.clone()],
+        vec![Message::Audio(40, Bytes::new())],
+        vec![Message::Video(
+            40,
+            Bytes::from_static(&[0x17, 0, 0, 0, 0, 7]),
+        )],
+        vec![Message::Video(
+            40,
+            Bytes::from_static(&[0x17, 1, 0, 0, 1, 7]),
+        )],
+    ] {
+        assert!(Encoder::<Probe>::picture(&invalid, 40, true).is_none());
+    }
+    assert!(Encoder::<Probe>::picture(std::slice::from_ref(&good), 0, true).is_none());
+    assert!(Encoder::<Probe>::picture(&[good], 40, false).is_none());
+}

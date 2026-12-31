@@ -47,6 +47,8 @@ Check each job's commit and conclusion before recording acceptance. Local Window
 
 ## Investigate a native check
 
+The [static AVC trial](static-encoding.md) decodes two rate profiles on each Mac runner. Each timed, held or retimed playlist also records how many frame replies reused static pictures and how many lanes reported hardware encoding. A value of −1 means the worker could not identify both lanes. Compare these observations with deadline misses. A successful codec trial alone does not establish uninterrupted network delivery.
+
 The [native check runner](../tools/test-support/native-check.mjs) annotates failed app, playlist and storage checks in GitHub Actions. Start with the run's commit, job and stage. A Rust failure can also link to the file and line that raised it. An annotation identifies where the check stopped. Use the full job log to establish the cause. Only fixed stage names, workspace source locations and selected measurements go into generated annotations. The normal log still contains the original tool output.
 
 For a failed receiver check, the annotation can also report signed AAC start and end errors in samples or video gap counters. The encoder numbers are maxima over the active lanes. A missing output counter appears as −1. The message excludes raw assertion text, paths outside the source tree and run data such as destination addresses.

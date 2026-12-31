@@ -43,6 +43,25 @@ fn encoder_cost(health: &Value, key: &str) -> Option<String> {
     ))
 }
 
+fn static_work(health: &Value) -> Option<String> {
+    let timing = &health["timing"];
+    let replies = timing["replies"].as_u64()?;
+    let reused = timing["reused"].as_u64()?;
+    let late = timing["late"].as_u64()?;
+    if replies == 0 || reused > replies.checked_sub(late)? {
+        return None;
+    }
+    let mode = match timing["hardware"].as_bool() {
+        Some(true) => "硬件编码",
+        Some(false) => "软件编码",
+        None if reused > 0 => "编码方式未知",
+        None => return None,
+    };
+    Some(format!(
+        "{mode} · 静止画面复用 {reused} 帧 · 共返回 {replies} 帧"
+    ))
+}
+
 fn breakdown(ui: &mut egui::Ui, programme: &Value) {
     let Some(items) = programme["encoder_health"].as_array() else {
         return;
@@ -55,6 +74,9 @@ fn breakdown(ui: &mut egui::Ui, programme: &Value) {
         };
         shown = true;
         ui.label(format!("{label} · {peak}"));
+        if let Some(summary) = static_work(item) {
+            ui.weak(summary);
+        }
         if let Some(late) = encoder_cost(item, "last_late") {
             ui.weak(format!("迟到返回 {} 次 · {late}", item["timing"]["late"]));
         }
@@ -83,6 +105,24 @@ pub(super) fn show(ui: &mut egui::Ui, programme: &Value) {
         breakdown(ui,programme);
         ui.weak("本场累计，不含等待下一帧。超时不代表丢帧。输出包含编码等待和本机分发，不代表平台播放。");
     });
+}
+
+#[test]
+fn static_work_separates_runtime_acceleration_from_reuse() {
+    let mut lane = serde_json::json!({"timing":{"replies":26,"late":1}});
+    assert!(static_work(&lane).is_none());
+    lane["timing"]["reused"] = 25.into();
+    assert!(static_work(&lane).unwrap().contains("编码方式未知"));
+    lane["timing"]["hardware"] = true.into();
+    assert!(
+        static_work(&lane)
+            .unwrap()
+            .contains("硬件编码 · 静止画面复用 25 帧")
+    );
+    lane["timing"]["hardware"] = false.into();
+    assert!(static_work(&lane).unwrap().contains("软件编码"));
+    lane["timing"]["reused"] = 26.into();
+    assert!(static_work(&lane).is_none());
 }
 
 #[test]

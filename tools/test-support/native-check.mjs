@@ -101,6 +101,7 @@ export class NativeDiagnostics {
     #full = false;
     #reports = [];
     #trials = [];
+    #encoderWork = [];
     #observations = new Map();
     #arch;
     #version;
@@ -155,12 +156,22 @@ export class NativeDiagnostics {
         // Publish only bounded numeric observations from these two fixtures.
         // A missing counter (-1) must remain distinguishable from zero.
         if (this.#job === "receivers") {
+            const work = line.match(/(?:^| \.\.\. )Receiver encoder work (25|30) (\d{1,6}) (\d{1,6}) (-1|[012]) (\d{1,9})$/);
+            if (work && this.#encoderWork.length < 6 && +work[3] > 0 && +work[2] <= +work[3]) {
+                this.#encoderWork.push({fps:+work[1], reused:+work[2], replies:+work[3], hardware:+work[4], dispatch:+work[5]});
+            }
             const audio = line.match(/(?:^| \.\.\. )Receiver audio boundary (25|30) (-?\d{1,7}) (-?\d{1,7})$/);
             const gap = line.match(/(?:^| \.\.\. )Receiver frame gap (25|30) ([01]) (-1|\d{1,6}) (-1|\d{1,6}) (\d{1,6}) (\d{1,6}) (\d{1,9})$/);
             if (audio) this.#observations.set("finish.rs",
                 `AAC ${audio[1]} fps, start ${audio[2]}, end ${audio[3]} samples from target`);
-            if (gap) this.#observations.set("timing.rs",
-                `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us`);
+            if (gap) {
+                const last = this.#encoderWork.at(-1);
+                const detail = last?.fps === +gap[1]
+                    ? `, still reuse ${last.reused}/${last.replies}, hardware lanes ${last.hardware}, peak dispatch component ${last.dispatch} us`
+                    : "";
+                this.#observations.set("timing.rs",
+                    `${gap[1]} fps, output ${gap[2]}, skipped ${gap[3]}, lagged ${gap[4]}, max encoder skips ${gap[5]}, late ${gap[6]}, peak encode ${gap[7]} us` + detail);
+            }
         }
         const at = location(line);
         if (at && this.#issues.size < 8) {
@@ -204,7 +215,13 @@ export class NativeDiagnostics {
         const prefix = `::notice title=${jobs.get(this.#job)}::`;
         if (this.#job === "receivers") {
             const peak = Math.max(...this.#trials.map(t => t.delay ?? 0));
-            return [prefix + `Nine cases at 25 and 30 fps, peak scheduled delay ${peak} ms`];
+            const notices = [prefix + `Nine cases at 25 and 30 fps, peak scheduled delay ${peak} ms`];
+            if (this.#encoderWork.length === 6) {
+                const total = key => this.#encoderWork.reduce((sum, t) => sum + t[key], 0);
+                const hardware = this.#encoderWork.map(t => t.hardware).join("/");
+                notices.push(prefix + `Still reuse ${total("reused")}/${total("replies")} replies, hardware lanes per trial ${hardware} (-1 unknown)`);
+            }
+            return notices;
         }
         return this.#reports.map(r => {
             const files = [r.wide, r.tall, r.resumed];

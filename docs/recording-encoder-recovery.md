@@ -11,6 +11,8 @@ A generated programme can publish landscape and portrait and record a clean view
 
 ## Scope and timing
 
+A Mac encoder returning from [static picture reuse](static-encoding.md) must produce a fresh keyframe. A missing IDR enters the ordinary encoder recovery path. A request discarded at the shared deadline cannot satisfy a later tick.
+
 Sessions with more than one encoded picture run the native video encoders on their own threads. Multiple publishers of one identical picture share the same encoder. A single software picture still uses the direct path. Existing Windows hardware scheduling stays in place. External compressed RTMP relay does not enter this encoder path.
 
 Open **逐帧耗时** to check a concurrent software output. The slowest returned picture shows its programme timestamp and two durations from the same request. **调度** measures submission to pickup by the encoder thread. **编码** includes colour conversion and the codec call. Both are elapsed times, so operating system scheduling can affect either one. They exclude waiting for the programme thread to collect a finished result.

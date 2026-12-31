@@ -8,6 +8,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(any(target_os = "macos", test))]
+mod still;
 #[cfg(test)]
 mod tests;
 
@@ -16,6 +18,8 @@ struct Cost {
     sample_48k: u64,
     dispatch_us: u64,
     encode_us: u64,
+    reused: bool,
+    hardware: Option<bool>,
 }
 impl Cost {
     fn elapsed(self) -> u64 {
@@ -28,6 +32,8 @@ impl Cost {
 #[derive(Default, serde::Serialize)]
 pub(super) struct Timing {
     replies: u64,
+    reused: u64,
+    hardware: Option<bool>,
     late: u64,
     peak: Option<Cost>,
     last_late: Option<Cost>,
@@ -35,6 +41,10 @@ pub(super) struct Timing {
 impl Timing {
     fn observe(&mut self, cost: Cost, late: bool) {
         self.replies = self.replies.saturating_add(1);
+        self.hardware = cost.hardware;
+        if cost.reused && !late {
+            self.reused = self.reused.saturating_add(1);
+        }
         if self
             .peak
             .is_none_or(|previous| previous.elapsed() < cost.elapsed())
@@ -66,10 +76,20 @@ enum Reply {
     Reopened(Message),
 }
 trait Codec {
+    fn reused(&self) -> bool {
+        false
+    }
+    fn hardware_active(&self) -> Option<bool> {
+        None
+    }
     fn header(&self) -> Result<Message>;
     fn compress(&mut self, pixels: &[u8], at: u64, key: bool) -> Result<Vec<Message>>;
 }
 impl Codec for VideoEncoder {
+    #[cfg(target_os = "macos")]
+    fn hardware_active(&self) -> Option<bool> {
+        self.accelerated()
+    }
     fn header(&self) -> Result<Message> {
         self.header()
     }
@@ -130,6 +150,8 @@ fn run<C: Codec>(
                     .saturating_duration_since(request.submitted)
                     .as_micros() as u64,
                 encode_us: started.elapsed().as_micros() as u64,
+                reused: codec.reused(),
+                hardware: codec.hardware_active(),
             };
             let failed = packets.is_err();
             if results
@@ -185,7 +207,11 @@ impl Lane {
         let profile = profile.clone();
         let (w, h) = profile.resolution.size(canvas);
         Self::start(profile.rate.samples() as u64, move || {
-            VideoEncoder::new(w, h, &profile)
+            #[cfg(not(target_os = "macos"))]
+            let codec = VideoEncoder::new(w, h, &profile)?;
+            #[cfg(target_os = "macos")]
+            let codec = still::Encoder::new(VideoEncoder::concurrent(w, h, &profile)?, &profile);
+            Ok(codec)
         })
     }
     fn start<C: Codec>(

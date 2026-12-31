@@ -426,6 +426,8 @@ The independent studio and Windows room inbox now support [local viewer mutes](v
 
 [Encoder timing and frame preparation](parallel-encoding.md#native-frame-preparation) separate dispatch and codec time by output. Windows x64 uses an optional vectorised NV12 conversion with a portable fallback. The programme still rejects late pictures, even after a cover or a scene change.
 
+For [concurrent Mac video encoding](static-encoding.md), compare still slides, changing overlays and immediate covers on both architectures. Verify the first changed frame, refresh keyframes, timestamps and both playlist receivers, including a moving programme with no opportunity for reuse.
+
 The Apple silicon development build can prepare the same NV12 input with [NEON row conversion](parallel-encoding.md#native-frame-preparation). Native encoding and receiver checks remain required for both orientations. The 55 ms dispatch deadline and zero-skip checks remain unchanged.
 
 **0.2.187** · [Intel Mac video input](parallel-encoding.md#native-frame-preparation) can use the same video-range NV12 conversion directly in a two-plane Core Video buffer. The [native receiver checks](native-playlists.md#independent-mac-receiver-tools) provision their decoder independently of the desktop application.

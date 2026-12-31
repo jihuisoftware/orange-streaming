@@ -101,6 +101,7 @@ impl Drop for Session {
     }
 }
 pub struct VideoEncoder {
+    accelerated: Option<bool>,
     session: Session,
     pool: Option<CFRetained<CVPixelBufferPool>>,
     width: usize,
@@ -113,6 +114,14 @@ pub struct VideoEncoder {
 }
 impl VideoEncoder {
     pub fn new(w: u32, h: u32, profile: &Profile) -> Result<Self> {
+        Self::select(w, h, profile, false)
+    }
+
+    pub fn concurrent(w: u32, h: u32, profile: &Profile) -> Result<Self> {
+        Self::select(w, h, profile, true)
+    }
+
+    fn select(w: u32, h: u32, profile: &Profile, concurrent: bool) -> Result<Self> {
         profile.validate()?;
         if w.min(h) < 16
             || w.max(h) > 1920
@@ -131,13 +140,21 @@ impl VideoEncoder {
         let direct = std::is_x86_feature_detected!("avx2");
         #[cfg(not(target_arch = "x86_64"))]
         let direct = cfg!(all(target_arch = "aarch64", target_feature = "neon"));
-        if direct && let Ok(encoder) = Self::open(w, h, profile, NV12) {
+        // Test the accelerated path before exposing any headers. A machine
+        // without a compatible hardware session must still be able to start.
+        let open = |format| {
+            if concurrent && let Ok(codec) = Self::open(w, h, profile, format, true) {
+                return Ok(codec);
+            }
+            Self::open(w, h, profile, format, false)
+        };
+        if direct && let Ok(encoder) = open(NV12) {
             return Ok(encoder);
         }
-        Self::open(w, h, profile, kCVPixelFormatType_32BGRA)
+        open(kCVPixelFormatType_32BGRA)
     }
 
-    fn open(w: u32, h: u32, profile: &Profile, format: u32) -> Result<Self> {
+    fn open(w: u32, h: u32, profile: &Profile, format: u32, concurrent: bool) -> Result<Self> {
         let mut raw = ptr::null_mut();
         // All properties are set before the first frame. No reordered frames:
         // the wire format uses a zero composition offset and decode time = PTS.
@@ -156,13 +173,19 @@ impl VideoEncoder {
                     &*CFNumber::new_i32(h as i32),
                 ],
             );
+            let specification = concurrent.then(|| {
+                CFDictionary::from_slices(
+                    &[kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder],
+                    &[CFBoolean::new(true)],
+                )
+            });
             check(
                 VTCompressionSession::create(
                     None,
                     w as i32,
                     h as i32,
                     kCMVideoCodecType_H264,
-                    None,
+                    specification.as_ref().map(|spec| spec.as_opaque()),
                     Some(source.as_opaque()),
                     None,
                     None,
@@ -181,6 +204,15 @@ impl VideoEncoder {
                 )
             };
             set(kVTCompressionPropertyKey_RealTime, CFBoolean::new(true))?;
+            if concurrent {
+                // Optional, also for software fallback. Keep the configured
+                // profile, rate, bitrate, key interval and zero reordering.
+                let _ = VTSessionSetProperty(
+                    &session.0,
+                    kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality,
+                    Some(CFBoolean::new(true)),
+                );
+            }
             if format == NV12 {
                 // Do not label the limited-range BT.601 conversion as BT.709.
                 set(
@@ -214,6 +246,7 @@ impl VideoEncoder {
             session
         };
         let mut encoder = Self {
+            accelerated: None,
             // SAFETY: the prepared session outlives all frame submissions.
             // No compression properties change after preparation.
             pool: unsafe { session.0.pixel_buffer_pool() },
@@ -234,8 +267,32 @@ impl VideoEncoder {
         let first = encoder.encode(&vec![0; w as usize * h as usize * 4], 0, true)?;
         avcc::frame(&first.payload, first.nalu_size, 0, true)?;
         encoder.header = first.header;
+        encoder.accelerated = encoder.read_acceleration();
         Ok(encoder)
     }
+    pub fn accelerated(&self) -> Option<bool> {
+        self.accelerated
+    }
+
+    fn read_acceleration(&self) -> Option<bool> {
+        let mut raw = ptr::null_mut::<CFType>();
+        // SAFETY: the output is a CFTypeRef with copy ownership. Check the
+        // dynamic type before reading and release even an unexpected type.
+        unsafe {
+            let status = VTSessionCopyProperty(
+                &self.session.0,
+                kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+                None,
+                (&raw mut raw).cast(),
+            );
+            if status != 0 {
+                return None;
+            }
+            let value = CFRetained::from_raw(NonNull::new(raw)?);
+            Some(value.downcast::<CFBoolean>().ok()?.value())
+        }
+    }
+
     fn pixel_buffer(&self, rgba: &[u8]) -> Result<CFRetained<CVPixelBuffer>> {
         let (w, h) = (self.width, self.height);
         if rgba.len() != 4 * w * h {
