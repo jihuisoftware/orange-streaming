@@ -82,6 +82,7 @@ pub(super) fn exercise(
         "商品 · cup · 试播杯",
         "复制选中卡",
         "青绿",
+        "向右滚动",
         "上方",
         "保存本房间卡组",
     ] {
@@ -93,6 +94,10 @@ pub(super) fn exercise(
     let mut saved = saved.unwrap();
     assert_eq!(saved.cards.len(), 2);
     assert_eq!(saved.cards[0].title, "试播杯");
+    assert_eq!(
+        saved.cards[1].scroll,
+        Some(orange_program::scene::ticker::Direction::Right)
+    );
     assert_eq!(saved.cards[1].position, Position::Upper);
     // Apply a short timed draft from a second editor, then reopen.
     saved.rounds = 2;
@@ -146,6 +151,7 @@ pub(super) fn exercise(
     pump(d, r, |s| s.card["rotation"]["paused"] == false);
     d.click(r, "提前切到下一张");
     let next = pump(d, r, |s| s.card["rotation"]["index"] == 2);
+    assert_eq!(next.card["ticker"], "right");
     let skipped = through(&next);
     pump(d, r, |s| through(s) > skipped + 38400);
     d.click(r, "立即撤下");
@@ -222,6 +228,11 @@ pub(super) fn exercise(
     assert!(events.iter().any(
         |e| e.contains("信息卡轮播结束") && e.ends_with(&format!("{} ms", start / 48 + 15000))
     ));
+    assert!(
+        events
+            .iter()
+            .any(|e| e.contains("向右滚动") && e.contains("第 2/2 张"))
+    );
     let mut bytes = Vec::new();
     orange_sessions::export(&db, 1, &id, &mut bytes).unwrap();
     let exported = String::from_utf8(bytes).unwrap();

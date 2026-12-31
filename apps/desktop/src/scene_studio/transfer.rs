@@ -563,19 +563,27 @@ impl Outgoing {
     }
 }
 fn describe_cards(ui: &mut egui::Ui, deck: &CardDeck, list: Option<&Preset>) {
-    let minimum = list.map_or("0.2.103", Preset::minimum_with_cards);
+    let minimum = if deck.cards.iter().any(|card| card.scroll.is_some()) {
+        "支持卡组滚动字幕条的版本".to_owned()
+    } else {
+        format!(
+            "{} 或更新版本",
+            list.map_or("0.2.103", Preset::minimum_with_cards)
+        )
+    };
     ui.label(format!(
-        "含 {} 张信息卡原文，需用 {minimum} 或更新版本打开。导入不会启动轮播。",
+        "含 {} 张信息卡原文，需用 {minimum} 打开。导入不会启动轮播。",
         deck.cards.len()
     ));
     ui.collapsing("核对卡组文字与时长", |ui| {
         for (i, card) in deck.cards.iter().enumerate() {
             ui.label(format!(
-                "{}. {} {} · {} 秒",
+                "{}. {} {} · {} 秒{}",
                 i + 1,
                 card.title,
                 card.text,
-                card.seconds
+                card.seconds,
+                card.motion_label()
             ));
         }
         let repeat = if deck.rounds == 0 {

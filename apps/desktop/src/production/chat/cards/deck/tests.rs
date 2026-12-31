@@ -112,5 +112,46 @@ fn inspection_never_arms_a_show_and_confirmation_requires_the_same_deck_and_all_
     assert!(r.command(&edited, &s, &token).is_err());
 }
 
+#[test]
+#[cfg(any(windows, target_os = "macos"))]
+fn saved_tickers_preview_both_shapes_and_require_a_capable_worker() {
+    use orange_program::scene::ticker::Direction;
+    let mut d = sample();
+    d.cards[1].scroll = Some(Direction::Left);
+    let ctx = egui::Context::default();
+    let mut s = state();
+    let review =
+        |index, mode, s: &Value| Review::new(&ctx, &d, index, Resolution::P720, mode, Some(s));
+    assert!(review(0, Mode::Single, &s).is_ok());
+    assert!(review(1, Mode::Single, &s).is_err());
+    assert!(review(0, Mode::Rotation, &s).is_err());
+    let mut preview = review(1, Mode::Inspect, &s).unwrap();
+    assert_eq!(
+        preview.image.motion.as_ref().unwrap().direction,
+        Direction::Left
+    );
+    preview.page(&ctx, 0).unwrap();
+    assert!(preview.image.motion.is_none());
+    s["card"]["deck_tickers"] = true.into();
+    let single = review(1, Mode::Single, &s).unwrap();
+    let token = "b".repeat(32);
+    let cmd = single.command(&d, &s, &token).unwrap();
+    assert_eq!(cmd["edit"]["spec"]["scroll"], "left");
+    assert!(cmd["edit"]["origin"].is_null());
+    assert!(single.command(&d, &state(), &token).is_err());
+    let mut rotation = review(0, Mode::Rotation, &s).unwrap();
+    for i in 1..d.cards.len() {
+        rotation.page(&ctx, i).unwrap();
+    }
+    assert_eq!(
+        rotation.command(&d, &s, &token).unwrap()["edit"]["spec"],
+        json!(d)
+    );
+    assert!(rotation.command(&d, &state(), &token).is_err());
+    let mut changed = d.clone();
+    changed.cards[1].scroll = Some(Direction::Right);
+    assert!(rotation.command(&changed, &s, &token).is_err());
+}
+
 #[cfg(any(windows, target_os = "macos"))]
 mod output;

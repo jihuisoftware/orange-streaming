@@ -16,6 +16,9 @@ pub struct Ticker {
 
 impl Ticker {
     pub fn validate(&self, origin: Option<Origin>) -> Result<(), &'static str> {
+        if self.spec.scroll.is_some() {
+            return Err("请只选择一个滚动方向");
+        }
         if self.spec.seconds == 0 {
             return Err("滚动字幕条需要设置显示时长");
         }
@@ -36,8 +39,12 @@ pub(super) struct Strip {
 }
 
 impl Strip {
-    fn offset(&self, elapsed: u64) -> isize {
-        let span = self.duration - 2 * FADE_SAMPLES;
+    fn offset(&self, elapsed: u64, duration: Option<u64>) -> isize {
+        // A linked narration can extend the approved display time.
+        let span = duration
+            .unwrap_or(self.duration)
+            .saturating_sub(2 * FADE_SAMPLES)
+            .max(1);
         let at = elapsed.saturating_sub(FADE_SAMPLES).min(span);
         let travel = (self.width as u64 + u64::from(self.body.width())) * at / span;
         match self.direction {
@@ -45,8 +52,16 @@ impl Strip {
             Direction::Right => travel as isize - self.body.width() as isize,
         }
     }
-    pub(super) fn paint(&self, rgba: &mut [u8], stride: usize, x: usize, y: usize, elapsed: u64) {
-        let offset = self.offset(elapsed);
+    pub(super) fn paint(
+        &self,
+        rgba: &mut [u8],
+        stride: usize,
+        x: usize,
+        y: usize,
+        elapsed: u64,
+        duration: Option<u64>,
+    ) {
+        let offset = self.offset(elapsed, duration);
         let from = (-offset).max(0) as usize;
         let to = offset.max(0) as usize;
         let width = self.body.width() as usize;
@@ -145,7 +160,7 @@ impl Graphic {
         let strip = self.strip.as_ref()?;
         let mut image = self.image.clone();
         let stride = image.width() as usize * 4;
-        strip.paint(image.as_mut(), stride, 0, 0, elapsed);
+        strip.paint(image.as_mut(), stride, 0, 0, elapsed, None);
         let fade = super::gain(elapsed, Some(strip.duration));
         if fade != 256 {
             for p in image.pixels_mut() {

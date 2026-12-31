@@ -296,6 +296,17 @@ struct Entry {
     bytes: Option<u64>,
     note: Option<(String, String)>,
 }
+fn ticker_label(msg: &Value) -> Option<&'static str> {
+    match msg.get("ticker") {
+        None | Some(Value::Null) => Some(""),
+        Some(t) => match t.as_str()? {
+            "left" => Some(" · 向左滚动"),
+            "right" => Some(" · 向右滚动"),
+            _ => None,
+        },
+    }
+}
+
 impl Entry {
     fn from_signal(v: &Value, elapsed: u64) -> Option<Self> {
         let at = now();
@@ -309,6 +320,7 @@ impl Entry {
         let note = if let Some(source) = v["source"].as_str() {
             Some(("source".into(), source.into()))
         } else if let Some(msg) = v.get("scene_card_event") {
+            let ticker = ticker_label(msg)?;
             let action = match msg["action"].as_str()? {
                 "armed" => "已安排",
                 "narration_started" => "开始朗读",
@@ -329,7 +341,7 @@ impl Entry {
             Some((
                 "scene_card".into(),
                 format!(
-                    "轮播 #{} · 第 {} 轮 · 第 {} 项 · {action} · {} ms",
+                    "轮播 #{} · 第 {} 轮 · 第 {} 项 · {action}{ticker} · {} ms",
                     msg["run"].as_u64()?,
                     msg["round"].as_u64()?,
                     msg["index"].as_u64()?,
@@ -354,17 +366,14 @@ impl Entry {
                 "complete" => "信息卡轮播结束",
                 _ => return None,
             };
-            let ticker = match msg.get("ticker") {
-                None | Some(Value::Null) => "",
-                Some(value) if msg["poll"].is_null() && msg["item"].is_null() => {
-                    match value.as_str()? {
-                        "left" => " · 向左滚动",
-                        "right" => " · 向右滚动",
-                        _ => return None,
-                    }
-                }
-                _ => return None,
-            };
+            if !msg["ticker"].is_null()
+                && (!msg["poll"].is_null()
+                    || !msg["item"].is_null()
+                        && (!msg["item"]["index"].is_u64() || !msg["origin"].is_null()))
+            {
+                return None;
+            }
+            let ticker = ticker_label(msg)?;
             let reply = msg.get("reply").map_or(Some(false), Value::as_bool)?;
             if reply
                 && (msg["origin"].is_null() || !msg["item"].is_null() || !msg["poll"].is_null())

@@ -66,6 +66,11 @@ pub(crate) struct Images {
     tall: Graphic,
     pub(crate) duration: Option<u64>,
 }
+impl Images {
+    pub(crate) fn ticker_direction(&self) -> Option<orange_program::scene::ticker::Direction> {
+        self.wide.ticker_direction()
+    }
+}
 pub struct Frame {
     pub(crate) images: Arc<Images>,
     pub(crate) elapsed: u64,
@@ -139,7 +144,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"ticker":card.images.wide.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"ticker":card.images.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -201,12 +206,19 @@ impl Controller {
         value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
+        value["deck_tickers"] = json!(true);
         value["ticker_version"] = json!(1);
         value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
-            if let Some(direction) = c.images.wide.ticker_direction() {
+            if let Some(direction) = c.images.ticker_direction()
+                && !c
+                    .rotation
+                    .as_ref()
+                    .and_then(|r| r.clock.cursor())
+                    .is_some_and(|cur| cur.gap)
+            {
                 value["ticker"] = json!(direction);
             }
             value["origin"] = json!(c.origin);
@@ -513,7 +525,12 @@ impl Controller {
                 r.revision += 1;
                 c.images = r.slides[cur.index].clone();
             }
-            at = r.clock.paint_elapsed(&cur);
+            // Keep moving glyphs exactly where the operator paused.
+            at = if c.images.ticker_direction().is_some() {
+                cur.elapsed
+            } else {
+                r.clock.paint_elapsed(&cur)
+            };
             in_gap = cur.gap;
         }
         let images = Arc::clone(&c.images);

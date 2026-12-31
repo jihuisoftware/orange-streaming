@@ -233,6 +233,7 @@ impl Board {
         let spec = Spec {
             title: self.question.clone(),
             text: format!("{prefix}  {}", fields.join("  ")),
+            scroll: None,
             seconds: self.seconds,
             accent,
             position,

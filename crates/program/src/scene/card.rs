@@ -71,6 +71,9 @@ pub struct Spec {
     pub text: String,
     pub accent: Accent,
     pub position: Position,
+    /// Saved operator cards only. Moderated live tickers carry a separate approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll: Option<super::ticker::Direction>,
     pub seconds: u16,
 }
 impl Default for Spec {
@@ -80,6 +83,7 @@ impl Default for Spec {
             text: String::new(),
             accent: Accent::default(),
             position: Position::default(),
+            scroll: None,
             seconds: 10,
         }
     }
@@ -101,6 +105,9 @@ impl Spec {
             '\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{2028}'..='\u{202e}'|'\u{2060}'..='\u{206f}'|'\u{feff}')){
             return Err("请移除换行、方向控制或不可见字符");
         }
+        if self.scroll.is_some() && (origin.is_some() || self.seconds == 0) {
+            return Err("卡组滚动字幕条仅允许定时公告");
+        }
         if self.seconds != 0 && !(3..=120).contains(&self.seconds) {
             return Err("显示时长应为 3 至 120 秒");
         }
@@ -117,12 +124,21 @@ impl Spec {
     /// question cannot silently change its heading into a host endorsement.
     pub fn validate_reply(&self, origin: Option<Origin>) -> Result<(), &'static str> {
         self.validate(None)?;
-        if !(3..=30).contains(&self.seconds)
+        if self.scroll.is_some()
+            || !(3..=30).contains(&self.seconds)
             || !origin.is_some_and(|o| (o.valid() || o.practice()) && self.title == o.reply_title())
         {
             return Err("请重新选择评论，以固定标题回复 3 至 30 秒");
         }
         Ok(())
+    }
+
+    pub fn motion_label(&self) -> &'static str {
+        match self.scroll {
+            Some(super::ticker::Direction::Left) => " · 向左滚动",
+            Some(super::ticker::Direction::Right) => " · 向右滚动",
+            None => "",
+        }
     }
 
     pub fn duration(&self) -> Option<u64> {
@@ -198,6 +214,9 @@ impl Graphic {
         resolution: Resolution,
     ) -> Result<Self, &'static str> {
         spec.validate(None)?;
+        if let Some(direction) = spec.scroll {
+            return Self::build_ticker(spec, direction, canvas, resolution);
+        }
         let (width, height) = resolution.size(canvas);
         let px = |n: u32| (n * resolution.short_edge() + 360) / 720;
         let pad = px(20);
@@ -295,7 +314,7 @@ impl Graphic {
         if fade == 256
             && let Some(strip) = &self.strip
         {
-            strip.paint(rgba, stride, self.x as usize, top, elapsed);
+            strip.paint(rgba, stride, self.x as usize, top, elapsed, duration);
         }
     }
 }

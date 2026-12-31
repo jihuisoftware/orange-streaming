@@ -634,6 +634,25 @@ fn linked() -> (
 }
 
 #[test]
+fn changing_only_a_ticker_direction_breaks_the_scene_link() {
+    use orange_program::scene::ticker::Direction;
+    let (mut p, scenes, mut cards, mut s) = linked();
+    cards[1].scroll = Some(Direction::Right);
+    p.sync_cards(&cards);
+    assert!(p.freeze(&scenes, &s).is_err());
+    p.entries[1].cue.as_mut().unwrap().digest = cue::digest(&cards[1]);
+    assert!(p.freeze(&scenes, &s).is_err());
+    s["card"]["deck_tickers"] = true.into();
+    let review = p.freeze(&scenes, &s).unwrap();
+    assert_eq!(review.payload["playlist"]["cards"][1]["scroll"], "right");
+    p.review = Some(review);
+    p.text_confirmed = true;
+    cards[1].scroll = Some(Direction::Left);
+    p.sync_cards(&cards);
+    assert!(p.submit(&scenes, &s, |_| panic!("changed ticker")).is_err());
+}
+
+#[test]
 fn linked_cards_require_consent_and_only_approved_used_text_reaches_the_worker() {
     let (mut p, scenes, mut cards, s) = linked();
     let review = p.freeze(&scenes, &s).unwrap();

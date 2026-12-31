@@ -292,6 +292,8 @@ During a local scene show, open **观众投票 → 从题单选题…** and choo
 
 For a single moving line, choose **向左滚动** or **向右滚动**. The title stays fixed while the text crosses each canvas once. Select a longer duration for longer text. **预览横竖屏** shows the selected direction on both layouts. Pause, scrub or replay the preview before approving. Use **返回修改** to change direction or wording.
 
+To reuse an announcement open **信息卡编排**. Choose **信息卡**, **向左滚动** or **向右滚动** per card. Preview both layouts before saving. Use **核对整组轮播…** to review every page, or select a saved card for a scene in **场景轮播**. A change of direction requires you to select the card again in the playlist. Share a moving deck only with a version supporting saved tickers.
+
 A selected comment or reply still requires an active, reviewed source and lasts 3–30 seconds. A manual notice can run for 3–120 seconds. **立即撤下** removes it early. The ticker appears in normal recordings and streams. A clean recording omits it.
 
 使用本机场景开始录制或推流后，在独立工作台的「节目监看」下方或 Windows 房间的「直播中控」中点「编辑上屏文字…」。普通公告、商品提示和观众提问都不需要启用虚拟主持、模型或麦克风。外部 RTMP 直转不叠加信息卡。

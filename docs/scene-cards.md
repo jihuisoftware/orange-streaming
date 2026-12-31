@@ -4,6 +4,8 @@ In a [Windows room](room-playlists.md), leaving the desk keeps the approved play
 
 A playlist item can show a saved card when its scene reaches the programme. A host can introduce a guest, put a question over a particular shot or display a product note after a demo starts. Each appearance has its own timing. The same scene can return with a different card.
 
+To schedule a scrolling line, set the direction in **信息卡编排**, preview both layouts and save the [deck](card-decks.md). Select the moving card in the playlist and check its direction and delay. A take or override can cut the line short. Allow enough time for the pass. When an approved narration extends the card, the line moves more slowly to finish with the reading.
+
 ## Try the room
 
 In 0.2.184 or later, choose **房间管理 → 从示例新建… → 宠物街 · 午后散步** in the independent studio. [Preview and create a new room](starter-rooms.md) without a download. The built-in version adds six draft entries for rehearsal. The file-based route below is still supported.
@@ -42,7 +44,7 @@ In 0.2.105 or later, try the [Pet Street poll](audience-polls.md#rehearse-in-pet
 
 - In **信息卡编排**, [prepare and save a deck](card-decks.md#prepare-a-show). A card lasts 3 to 120 seconds. Review the text and both layouts with **预览选中卡**. Viewer comments stay in the [live moderation flow](live-cards.md).
 - In **场景轮播**, select **随场信息卡** on the desired item and set a delay from 0 to 3,600 seconds. For timed holds, choose a delay shorter than the hold. The final item in a single round may use a longer delay only when [automatic shutdown](playlist-end.md) is off. A clip may end before a delayed card appears.
-- Choose **保存本房间轮播**. The saved deck supplies the content. Reordering cards preserves links. Changing a card's words, colour, position or duration invalidates links to that version unless an identical copy remains. Select a replacement or **不显示** and save again. Changing the scene on an item clears its link.
+- Choose **保存本房间轮播**. The saved deck supplies the content. Reordering cards preserves links. Changing a card's words, colour, position, direction or duration invalidates links to that version unless an identical copy remains. Select a replacement or **不显示** and save again. Changing the scene on an item clears its link.
 - Check all linked text at confirmation. Only cards referenced by the playlist go to the worker. Later edits cannot change the confirmed show. The independent deck's gaps and round count have no effect on these timings.
 
 For a [slideshow end condition](slideshow-automation.md), allow enough time for both the incoming transition and the card delay. Advancing pictures manually can shorten the time available for a delayed card.

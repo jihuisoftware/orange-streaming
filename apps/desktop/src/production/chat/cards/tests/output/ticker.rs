@@ -95,12 +95,81 @@ fn inspect(
     json!({"portrait":portrait,"clean":clean,"frames":count,"centres_px":marks,"width":w,"clear_after":after})
 }
 
-fn trial(rate: Rate, disconnect: bool) -> Value {
-    let (dir, _, mut panel) = prepare(&format!("live-ticker-{disconnect}-{}", rate.fps()));
+enum Scenario {
+    Moderated,
+    Disconnect,
+    Saved,
+}
+
+// Reuse the same card in two programmes. First run it in a mixed deck,
+// then take a scene with a delayed copy moving in the other direction.
+fn saved_passes(run: &Run, scene: &orange_program::scene::Scene) -> ([u64; 2], u64) {
+    use orange_program::scene::{card::deck::Deck as Cards, transition::Transition};
+    let s = run.state().snapshot;
+    assert_eq!(s["card"]["deck_tickers"], true);
+    let stamp = Stamp::read(&s).unwrap();
+    let mut spec = Spec {
+        title: "公告".into(),
+        text: "MMMMMM".into(),
+        accent: Accent::Jade,
+        seconds: 4,
+        scroll: Some(Direction::Left),
+        ..Default::default()
+    };
+    let cards = Cards {
+        cards: vec![
+            spec.clone(),
+            Spec {
+                text: "Private still".into(),
+                seconds: 3,
+                ..Default::default()
+            },
+        ],
+        gap_seconds: 1,
+        ..Default::default()
+    };
+    let wire = serde_json::to_vec(&cards).unwrap();
+    let deck = Cards::from_json(&wire).unwrap();
+    run.fixture_command(json!({"command":"show_card","edit":{
+        "id":nonce().unwrap(),"scene":stamp.scene,"gate":stamp.gate,"expected":stamp.version,
+        "issued_ms":s["card"]["now_ms"],"origin":null,"spec":deck}}))
+        .unwrap();
+    let first = shown(run, 1);
+    assert_eq!(first["card"]["ticker"], "left");
+    let start = first["card"]["start_sample_48k"].as_u64().unwrap();
+    let gap = wait(run, |s| s["card"]["rotation"]["gap"] == true);
+    assert!(gap["card"]["ticker"].is_null());
+    let still = wait(run, |s| s["card"]["rotation"]["index"] == 2);
+    assert!(still["card"]["ticker"].is_null());
+    let s = wait(run, |s| s["card"]["last"] == "complete");
+    spec.scroll = Some(Direction::Right);
+    let item = json!({"scene":scene,"captures":scene.bindings(),"transition":Transition::default(),
+        "hold":{"kind":"seconds","seconds":7},"cue":{"card":1,"delay_seconds":1}});
+    run.fixture_command(json!({"command":"start_playlist","playlist":{
+        "items":[item],"rounds":1,"expected":s["scene"]["version"],"gate":s["standby"]["revision"],
+        "prior":0,"automatic":0,"cards":[spec],"card_epoch":s["scene"]["card_sync"]["epoch"]}}))
+        .unwrap();
+    let active = wait(run, |s| s["scene"]["playlist"]["card"]["visible"] == true);
+    let cue = &active["scene"]["playlist"]["card"];
+    assert_eq!(cue["ticker"], "right");
+    let due = cue["due_sample_48k"].as_u64().unwrap();
+    let off = due + 4 * 48000;
+    wait(run, |s| {
+        s["scene"]["playlist"]["card"].is_null()
+            && s["mix"]["input_mute"]["through_48k"].as_u64().unwrap_or(0) >= off
+    });
+    ([start, due], off)
+}
+
+fn trial(rate: Rate, scenario: Scenario) -> Value {
+    let disconnect = matches!(scenario, Scenario::Disconnect);
+    let saved = matches!(scenario, Scenario::Saved);
+    let (dir, _, mut panel) = prepare(&format!("live-ticker-{disconnect}-{saved}-{}", rate.fps()));
     let mut deck = Deck::default();
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
     deck.scenes[0].background = [6, 7, 9];
+    let scene = deck.scenes[0].clone();
     let editor = Editor::with_assets(deck, Ok(ImageStore::new(&dir))).independent();
     let sockets = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
     let [a, b] = sockets
@@ -128,8 +197,7 @@ fn trial(rate: Rate, disconnect: bool) -> Value {
     let id = initial["session_id"].as_str().unwrap().to_owned();
     let ctx = egui::Context::default();
     let desk = &mut panel.chat;
-    let _one = connect(desk, 1);
-    let _two = connect(desk, 2);
+    let _connections = (!saved).then(|| [connect(desk, 1), connect(desk, 2)]);
     assert_eq!(initial["card"]["ticker_version"], 1);
     if disconnect {
         desk.cards
@@ -176,52 +244,57 @@ fn trial(rate: Rate, disconnect: bool) -> Value {
         return json!({"reason":"source_lost","healthy_connection_preserved":true,
             "start_48k":start,"hidden_by_48k":at,"clear_pixels_checked":true});
     }
-    let mut marks = [0; 2];
-    for (i, direction) in [Direction::Left, Direction::Right].into_iter().enumerate() {
-        let s = run.state().snapshot;
-        if i == 0 {
-            manual(desk, 4);
-        } else {
-            desk.cards
-                .reply(
-                    &desk.sources,
-                    &s,
-                    RowId {
-                        target: 1,
-                        serial: 0,
-                    },
-                )
-                .unwrap();
+    let (marks, off) = if saved {
+        saved_passes(run, &scene)
+    } else {
+        let mut marks = [0; 2];
+        for (i, direction) in [Direction::Left, Direction::Right].into_iter().enumerate() {
+            let s = run.state().snapshot;
+            if i == 0 {
+                manual(desk, 4);
+            } else {
+                desk.cards
+                    .reply(
+                        &desk.sources,
+                        &s,
+                        RowId {
+                            target: 1,
+                            serial: 0,
+                        },
+                    )
+                    .unwrap();
+            }
+            let draft = desk.cards.draft.as_mut().unwrap();
+            draft.spec.text = "MMMMMM".into();
+            draft.spec.seconds = 4;
+            draft.spec.accent = Accent::Jade;
+            draft.direction = Some(direction);
+            let cmd = confirm(desk, &s, &ctx, run);
+            assert!(!cmd.to_string().contains("private-"));
+            let on = shown(run, 1 + 2 * i as u64);
+            assert_eq!(on["card"]["ticker"], json!(direction));
+            assert_eq!(on["card"]["reply"] == true, i == 1);
+            assert!(!on.to_string().contains("MMMMMM"));
+            marks[i] = on["card"]["start_sample_48k"].as_u64().unwrap();
+            desk.tick(&on, run);
+            if i == 0 {
+                wait(run, |v| v["card"]["last"] == "expired");
+            } else {
+                pump_for(desk, run, 3300);
+                assert_eq!(run.state().snapshot["card"]["id"], cmd["edit"]["id"]);
+                desk.sources.get_mut(&1).unwrap().inbox.apply(
+                    vec![Event::Remove("fixture-id".into())],
+                    0,
+                    now(),
+                );
+                desk.tick(&run.state().snapshot, run);
+            }
         }
-        let draft = desk.cards.draft.as_mut().unwrap();
-        draft.spec.text = "MMMMMM".into();
-        draft.spec.seconds = 4;
-        draft.spec.accent = Accent::Jade;
-        draft.direction = Some(direction);
-        let cmd = confirm(desk, &s, &ctx, run);
-        assert!(!cmd.to_string().contains("private-"));
-        let on = shown(run, 1 + 2 * i as u64);
-        assert_eq!(on["card"]["ticker"], json!(direction));
-        assert_eq!(on["card"]["reply"] == true, i == 1);
-        assert!(!on.to_string().contains("MMMMMM"));
-        marks[i] = on["card"]["start_sample_48k"].as_u64().unwrap();
-        desk.tick(&on, run);
-        if i == 0 {
-            wait(run, |v| v["card"]["last"] == "expired");
-        } else {
-            pump_for(desk, run, 3300);
-            assert_eq!(run.state().snapshot["card"]["id"], cmd["edit"]["id"]);
-            desk.sources.get_mut(&1).unwrap().inbox.apply(
-                vec![Event::Remove("fixture-id".into())],
-                0,
-                now(),
-            );
-            desk.tick(&run.state().snapshot, run);
-        }
-    }
-    let hidden = wait(run, |s| s["card"]["last"] == "hidden");
-    let off = hidden["mix"]["input_mute"]["through_48k"].as_u64().unwrap();
-    assert!(off < marks[1] + 4 * 48000);
+        let hidden = wait(run, |s| s["card"]["last"] == "hidden");
+        let off = hidden["mix"]["input_mute"]["through_48k"].as_u64().unwrap();
+        assert!(off < marks[1] + 4 * 48000);
+        (marks, off)
+    };
     pump_for(desk, run, 830);
     let done = run.state().snapshot;
     for i in 0..2 {
@@ -274,6 +347,7 @@ fn trial(rate: Rate, disconnect: bool) -> Value {
     for private in [
         "private-",
         "MMMMMM",
+        "Private still",
         "fixture-id",
         "studio-check",
         "127.0.0.1",
@@ -281,12 +355,14 @@ fn trial(rate: Rate, disconnect: bool) -> Value {
         assert!(!report.contains(private));
     }
     for label in ["向左滚动", "向右滚动"] {
+        let linked = saved && label == "向右滚动";
+        let kind = if linked { "scene_card" } else { "live_card" };
         assert_eq!(
             log.events
                 .iter()
-                .filter(|e| e.2 == "live_card" && e.3.contains(label))
+                .filter(|e| e.2 == kind && e.3.contains(label))
                 .count(),
-            2
+            if linked { 3 } else { 2 }
         );
     }
     json!({"fps":rate.fps(),"outputs":outputs,"start_48k":marks,"hidden_by_48k":off,
@@ -294,15 +370,30 @@ fn trial(rate: Rate, disconnect: bool) -> Value {
 }
 
 #[test]
+#[ignore = "packaged worker, local receivers and FFmpeg"]
+fn saved_tickers_rotate_and_follow_a_scene_on_both_outputs() {
+    println!(
+        "Saved ticker evidence {}",
+        trial(Rate::Fps25, Scenario::Saved)
+    );
+}
+
+#[test]
 #[ignore = "packaged worker, local receivers, simulated chat and FFmpeg"]
 fn live_ticker_runs_both_directions_and_withdraws_a_moderated_reply() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        println!("Ticker output evidence {}", trial(rate, false));
+        println!(
+            "Ticker output evidence {}",
+            trial(rate, Scenario::Moderated)
+        );
     }
 }
 
 #[test]
 #[ignore = "packaged worker, local receivers, simulated chat and FFmpeg"]
 fn live_ticker_leaves_both_canvases_when_its_source_disconnects() {
-    println!("Ticker disconnect evidence {}", trial(Rate::Fps25, true));
+    println!(
+        "Ticker disconnect evidence {}",
+        trial(Rate::Fps25, Scenario::Disconnect)
+    );
 }

@@ -85,7 +85,7 @@ struct Preview {
 }
 impl Preview {
     fn prepare(ctx: &egui::Context, stamp: Stamp, spec: &Spec) -> Result<Self> {
-        Self::build(ctx, stamp, spec, None)
+        Self::build(ctx, stamp, spec, spec.scroll)
     }
     fn build(
         ctx: &egui::Context,
@@ -127,6 +127,12 @@ impl Preview {
             motion,
             textures,
         })
+    }
+    fn draw_animated(&mut self, ui: &mut egui::Ui) {
+        if let Some(motion) = &mut self.motion {
+            motion.update(ui, &mut self.textures, self.stamp.resolution);
+        }
+        self.draw(ui);
     }
     fn draw(&self, ui: &mut egui::Ui) {
         let area = (ui.available_width() - ui.spacing().item_spacing.x).clamp(1., 720.);
@@ -607,10 +613,7 @@ impl Panel {
                     });
                 }
                 if let Some(preview) = &mut d.preview {
-                    if let Some(motion) = &mut preview.motion {
-                        motion.update(ui, &mut preview.textures, preview.stamp.resolution);
-                    }
-                    preview.draw(ui);
+                    preview.draw_animated(ui);
                     ui.label(format!("{}  {}", d.spec.title, d.spec.text));
                     let duration = if d.spec.seconds == 0 {
                         "保持到手动撤下".to_string()

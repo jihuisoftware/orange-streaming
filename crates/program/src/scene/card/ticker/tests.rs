@@ -51,7 +51,12 @@ fn live_ticker_preview_and_output_match_frame_for_frame_in_both_directions() {
             let card = Graphic::build_ticker(&spec, direction, canvas, Resolution::P540).unwrap();
             let strip = card.strip.as_ref().unwrap();
             let total = spec.duration().unwrap();
-            let edges = [strip.offset(0), strip.offset(total)];
+            // A longer narration keeps the letters moving through its tail.
+            assert_eq!(
+                strip.offset(total, Some(2 * total)),
+                strip.offset(total / 2, None)
+            );
+            let edges = [strip.offset(0, None), strip.offset(total, None)];
             let expected = [strip.width as isize, -(strip.body.width() as isize)];
             assert_eq!(
                 edges,
@@ -62,11 +67,11 @@ fn live_ticker_preview_and_output_match_frame_for_frame_in_both_directions() {
                 }
             );
             let mut pixels = vec![0; card.width as usize * card.height as usize * 4];
-            let mut last = strip.offset(0);
+            let mut last = strip.offset(0, None);
             let mut seen = false;
             for ms in (0..=3000).step_by(40) {
                 let at = ms * 48;
-                let now = strip.offset(at);
+                let now = strip.offset(at, None);
                 assert!(if direction == Direction::Left {
                     now <= last
                 } else {

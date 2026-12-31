@@ -8,20 +8,22 @@ Save [PetStreet.orange-cards](../assets/templates/PetStreet.orange-cards) to you
 
 The sample alternates upper and lower cards in four colors. Two rounds last 93 seconds, including seven three-second gaps. The text invites participation. It does not connect to chat, send a reply or trigger an avatar.
 
+For a shorter run import [PetStreetTicker.orange-cards](../assets/templates/PetStreetTicker.orange-cards). The opening card stays still for eight seconds. An upper question moves left for ten seconds and a lower invitation moves right for ten seconds. Two one-second gaps bring the total to 30 seconds. These are operator-written prompts.
+
 ## Prepare a show
 
 1. Add, copy, move or remove cards. Enter a title and body or fill them from an approved room product or knowledge item. This copies text into the editor. Changes to the catalogue do not rewrite an existing card.
-2. Set each display duration between 3 and 120 seconds. Choose a gap of 0 to 3,600 seconds. Set 1 to 999 rounds or select continuous rotation. A gap separates consecutive items, including the last card of one round and the first of the next. There is no gap after the final card.
-3. Choose **预览选中卡** to inspect both orientations. This preview cannot start an output. Unsupported characters must be corrected before going on air.
+2. Choose **信息卡** for a still, **向左滚动** or **向右滚动** for one pass with a fixed title. Set each display duration between 3 and 120 seconds. Choose a gap of 0 to 3,600 seconds. Set 1 to 999 rounds or select continuous rotation. A gap separates consecutive items, including the last card of one round and the first of the next. There is no gap after the final card.
+3. Choose **预览选中卡** to inspect both orientations. For a moving message pause, scrub or replay the [shared preview](live-ticker.md) to check the reading speed. This preview cannot start an output. Unsupported characters must be corrected before going on air.
 4. Save the room list or export a new `.orange-cards` file. The file includes the complete title and body of every card. It carries no viewer identities, platform credentials, device bindings or launch state. A live chat selection cannot be saved directly as a deck entry.
 5. Start recording or publishing. For a single item choose **核对单张上屏…**. For rotation choose **核对整组轮播…**, check each layout using the page controls, then confirm. Rotation starts at the first item. Confirmation replaces the current graphic on all destinations and ordinary recordings. Clean recordings omit the cards. Editing the room list afterward does not alter the running version.
 
 ## During rotation
 
-- **暂停信息卡** holds the card at full opacity or keeps an empty gap blank. Pausing during a fade skips the rest of that fade when resumed. Recording, scene playback and audio continue. **继续信息卡** resumes the same position.
+- **暂停信息卡** freezes a moving card exactly where it is, including during entry or exit. A still card stays fully visible during a pause and skips the rest of its current fade on resume. A gap stays blank. Recording, scene playback and audio continue. **继续信息卡** resumes the same position.
 - **提前切到下一张** advances once and skips any remaining gap. On the final item of a finite list this ends the rotation.
 - **立即撤下** ends the entire list. The show continues. A newly confirmed announcement or viewer question also replaces the rotation. Emergency cover and background handoff clear the whole list. Switching scenes keeps it running.
-- Session history records the card number, round, action and programme time. The diagnostic log excludes the text. Recorded video and platform caches can contain what viewers saw.
+- Session history records the card number, round, scroll direction when present, action and programme time. The diagnostic log excludes the text. Recorded video and platform caches can contain what viewers saw.
 
 ## Storage and transfer
 
@@ -29,11 +31,11 @@ Windows rooms use [a separate SQLite row per room](../apps/desktop/src/room/card
 
 The [storage layer](../apps/desktop/src/production/chat/cards/deck/storage.rs) reads bounded files, validates each item and uses a temporary file for atomic replacement. Reopening, restoring and importing do not arm a show. Unsaved changes block a room switch and prompt before closing. An unreadable original or concurrent edit prevents replacement. Export the draft to a new file and reopen the room to reconcile the changes.
 
-Profile backups include saved decks. The restore preview shows counts without revealing text. A room handoff excludes the deck by default. Select **同时移交已保存的卡组和文字原文** to include a snapshot of the saved text. The recipient can inspect the list before import. Files containing a deck require version 0.2.103 or later. Files with scene card links require 0.2.104 or later. Without a deck the exporter retains the previous room format. No deck is embedded in a single scene file.
+Profile backups include saved decks. The restore preview shows counts without revealing text. A room handoff excludes the deck by default. Select **同时移交已保存的卡组和文字原文** to include a snapshot of the saved text. The recipient can inspect the list before import. For still cards, a room with a deck requires 0.2.103 or later and scene card links require 0.2.104 or later. Moving cards require a reader and worker that support saved tickers. Older strict readers reject the extra field. Check the receiving computer before transferring a show. Without a deck the exporter retains the previous room format. No deck is embedded in a single scene file.
 
 ## Implementation and local checks
 
-The [portable model](../crates/program/src/scene/card/deck.rs) uses a versioned list of timed cards and rejects extra fields. The [worker](../apps/media-worker/src/cards.rs) prepares both images for every card before replacing the current graphic. A single preparation permit bounds the number of concurrent builds. Text is dropped after rasterization. The [rotation clock](../apps/media-worker/src/cards/rotation.rs) uses 48 kHz programme samples. Commands carry the active deck ID and a step revision so that a late click cannot affect a later card. The deck identity stays stable across steps.
+The [portable model](../crates/program/src/scene/card/deck.rs) uses a versioned list of timed cards and rejects unknown fields. Version 1 cards can include `"scroll": "left"` or `"scroll": "right"`. A still card omits the field so its existing scene links remain valid. The desk checks the worker's `card.deck_tickers` capability before it sends a moving card. The [worker](../apps/media-worker/src/cards.rs) prepares both images for every card before replacing the current graphic. A single preparation permit bounds the number of concurrent builds. Text is dropped after rasterization. The [rotation clock](../apps/media-worker/src/cards/rotation.rs) uses 48 kHz programme samples. Commands carry the active deck ID and a step revision so that a late click cannot affect a later card. The deck identity stays stable across steps.
 
 ```sh
 cargo test --locked --workspace --lib -- scene::card::deck::
@@ -47,7 +49,7 @@ The optional Windows test exercises the packaged worker, synthetic messages, an 
 $env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path -LiteralPath target/portable-0.2.182/orange-media-worker.exe).Path
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path target/interop/card-deck-103).FullName
 $env:FFMPEG_BIN = (Resolve-Path -LiteralPath target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path
-cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::deck::tests:: --include-ignored --test-threads=1 --nocapture
+cargo test --workspace --locked --bin orange-streaming -- production::chat::cards::deck::tests:: saved_tickers_rotate_and_follow_a_scene --include-ignored --test-threads=1 --nocapture
 ```
 
 The fixture measures two timed rounds at 30 fps, checks the card positions and blank intervals in all three decoded files, then pauses, resumes, advances and covers a continuous rotation. It uses no public channel and makes no claim about actual platform delay.

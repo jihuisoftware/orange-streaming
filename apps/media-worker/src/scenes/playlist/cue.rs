@@ -108,7 +108,7 @@ impl Live {
     fn status(&self, sample: u64) -> Value {
         let elapsed = sample.saturating_sub(self.due);
         json!({"run":self.run,"round":self.round,"index":self.index,"version":self.version,
-        "visible":self.visible,"due_sample_48k":self.due,
+        "ticker":self.images.ticker_direction(),"visible":self.visible,"due_sample_48k":self.due,
         "reading":self.reading.as_ref().map(|r|json!({"started":r.started(),"remaining_ms":r.remaining().div_ceil(48)})),
         "remaining_ms":if sample<self.due{(self.due-sample).div_ceil(48)}else{
             self.duration.saturating_sub(elapsed).div_ceil(48)
@@ -121,7 +121,7 @@ impl Playlist {
         if let (Some(c), Some(writer)) = (&self.cue, reporter) {
             writer.observe(
                 &json!({"scene_card_event":{"run":c.run,"round":c.round,"index":c.index,
-                "version":c.version,"action":action,"sample_48k":sample}}),
+                "ticker":c.images.ticker_direction(),"version":c.version,"action":action,"sample_48k":sample}}),
             );
         }
     }

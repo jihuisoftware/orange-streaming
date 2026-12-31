@@ -20,7 +20,7 @@ A manual ticker lasts 3–120 seconds. A selected question or reply lasts 3–30
 - The ticker shares the [live card](live-cards.md) slot. Replacing an open poll can cancel voting. Entering standby withdraws the message. A card already visible can continue across a scene change.
 - The body is limited to 72 characters. The worker validates the source and reply type, prepares both layouts off the frame thread and advances them with the 48 kHz programme clock. It never writes a message to a platform or triggers speech.
 - Moderation and renewal checks remain active. A withdrawn message, a lost source or an expired controller lease can remove a viewer-linked ticker early. A room also requires renewal for a manual notice. Session history identifies the source class, direction and action. The live card event excludes the words, viewer name and platform message ID.
-- Normal recordings and all public layouts contain the ticker. A [clean recording](clean-recording.md) excludes it. External packet relays, polls and saved card decks keep their existing behavior. Use a matching worker to enable scrolling. For a persistent scene layer see [scrolling text](scrolling-text.md).
+- Normal recordings and all public layouts contain the ticker. A [clean recording](clean-recording.md) excludes it. To reuse an operator announcement, prepare it in a [saved deck](card-decks.md) and optionally [link it to a scene](scene-cards.md). Moderated questions and replies stay in the live editor. External packet relays and polls keep their existing behavior. Use a matching worker to enable scrolling. For a persistent scene layer see [scrolling text](scrolling-text.md).
 
 ## Verify locally
 

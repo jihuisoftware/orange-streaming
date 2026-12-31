@@ -18,8 +18,10 @@ For [a single scrolling notice, question or reply](live-ticker.md), choose the d
 
 From 0.2.160, choose **直播中控 → 场景制作** and open **信息卡编排** before or during a show. Write an announcement, copy facts from an approved product or import the [Pet Street example](../assets/templates/PetStreet.orange-cards). Review it and save it to the room. A deck holds up to 12 timed cards. Choose one card or check every page before starting the rotation. [Card decks](card-decks.md) covers timing, gaps and repeats.
 
+Mix **信息卡**, **向左滚动** and **向右滚动** in one list. Review the title and the moving line on both layouts. You can also save a moving card and select it on a scene playlist item.
+
 - The active list is a snapshot. Saving a new draft or clearing the saved list leaves the current display running. **立即撤下** removes it. Confirming a separate question, poll or result replaces it.
-- **暂停信息卡** stops the card timer while the programme continues. Text stays fully visible even if paused during a fade. Pausing during a gap keeps the screen clear. Resume or advance from the desk that started the rotation. Returning to a room does not restart a list.
+- **暂停信息卡** stops the card timer while the programme continues. A moving card freezes in place. A still card stays fully visible even if paused during a fade. Pausing during a gap keeps the screen clear. Resume or advance from the desk that started the rotation. Returning to a room does not restart a list.
 - Profile backups contain saved text. The export window offers the saved version when you explicitly opt in. The independent studio can import the resulting room package. A single scene file and the default room export omit the deck.
 
 ## Reply to a comment on screen

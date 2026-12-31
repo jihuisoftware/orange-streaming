@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "rounds": 1,
+  "gap_seconds": 1,
+  "cards": [
+    {
+      "title": "宠物街",
+      "text": "欢迎来到宠物街！今天想认识哪位小邻居？",
+      "accent": "orange",
+      "position": "lower",
+      "seconds": 8
+    },
+    {
+      "title": "街角小问题",
+      "text": "猫咪晒太阳，狗狗在等球。你会先去陪谁玩？",
+      "accent": "jade",
+      "position": "upper",
+      "seconds": 10,
+      "scroll": "left"
+    },
+    {
+      "title": "给小家伙起个名字",
+      "text": "把你喜欢的名字留在评论里，我们会挑几条念给大家听。",
+      "accent": "blue",
+      "position": "lower",
+      "seconds": 10,
+      "scroll": "right"
+    }
+  ]
+}

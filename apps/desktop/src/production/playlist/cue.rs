@@ -61,10 +61,11 @@ fn name(i: usize, card: &Spec) -> String {
         &card.title
     };
     format!(
-        "{}. {} · {} 秒",
+        "{}. {} · {} 秒{}",
         i + 1,
         display.chars().take(16).collect::<String>(),
-        card.seconds
+        card.seconds,
+        card.motion_label()
     )
 }
 impl Library {
@@ -141,8 +142,10 @@ impl Library {
                 _ => "下方",
             };
             ui.label(format!(
-                "切入后 {} 秒 · {position} · 最长 {} 秒",
-                link.delay_seconds, c.seconds
+                "切入后 {} 秒 · {position} · 设定 {} 秒{}",
+                link.delay_seconds,
+                c.seconds,
+                c.motion_label()
             ));
             if !c.title.is_empty() {
                 ui.strong(&c.title);
@@ -208,6 +211,9 @@ impl Panel {
         for (i, entry) in self.entries.iter().enumerate() {
             let Some(link) = entry.cue else { continue };
             let (_, card) = self.cards.get(link).ok_or("请重新核对信息卡")?;
+            if card.scroll.is_some() && s["card"]["deck_tickers"] != true {
+                return Err("请使用支持卡组滚动字幕条的媒体进程");
+            }
             let index = match frozen.iter().position(|c| *c == card) {
                 Some(n) => n,
                 None => {
@@ -239,8 +245,13 @@ pub(super) fn live(ui: &mut egui::Ui, s: &Value, run: &mut super::Control<'_>) {
             } else {
                 "即将显示"
             };
+            let motion = match cue["ticker"].as_str() {
+                Some("left") => " · 向左滚动",
+                Some("right") => " · 向右滚动",
+                _ => "",
+            };
             ui.label(format!(
-                "第 {index} 项随场卡 · {state} {} 秒",
+                "第 {index} 项随场卡{motion} · {state} {} 秒",
                 ms.div_ceil(1000)
             ));
             if ui

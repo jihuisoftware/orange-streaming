@@ -820,6 +820,8 @@ Windows 房间也可以在场景制作中[展示审核过的评论、发起投�
 
 Open **直播信息卡** and choose **编辑上屏文字…**, or select a question or visual reply in the inbox. Choose [向左滚动 or 向右滚动](live-ticker.md). Preview both orientations and confirm the exact wording. The audio mix stays unchanged.
 
+For reusable notices choose **信息卡编排**. Mix still and scrolling cards, preview each page, then confirm a single card or a [timed rotation](card-decks.md). A saved announcement can also [follow a scene](scene-cards.md).
+
 ## 评论选答与观看核验
 
 对具体评论选[回复上屏](live-cards.md#reply-on-screen-without-speech)，可手写答复或填入已审事实。核对两种画幅后再确认。原问题只供中控核对，操作不会发消息到聊天室。

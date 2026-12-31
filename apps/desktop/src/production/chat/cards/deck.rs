@@ -54,6 +54,15 @@ struct Review {
     image: Preview,
 }
 impl Review {
+    fn supported(deck: &Deck, index: usize, mode: Mode, s: &Value) -> bool {
+        s["card"]["deck_version"] == 1
+            && (s["card"]["deck_tickers"] == true
+                || match mode {
+                    Mode::Rotation => deck.cards.iter().all(|c| c.scroll.is_none()),
+                    Mode::Single => deck.cards.get(index).is_some_and(|c| c.scroll.is_none()),
+                    Mode::Inspect => true,
+                })
+    }
     fn new(
         ctx: &egui::Context,
         deck: &Deck,
@@ -72,7 +81,7 @@ impl Review {
             }
         } else {
             let state = live.ok_or("请先开始本场录制或推流")?;
-            if state["card"]["deck_version"] != 1 {
+            if !Self::supported(deck, selected, mode, state) {
                 return Err("请使用新版媒体进程");
             }
             Stamp::read(state).ok_or("请等待场景就绪并退出备用")?
@@ -108,7 +117,7 @@ impl Review {
                 resolution == self.image.stamp.resolution
             } else {
                 live.is_some_and(|s| {
-                    s["card"]["deck_version"] == 1
+                    Self::supported(deck, self.index, self.mode, s)
                         && Stamp::read(s).as_ref() == Some(&self.image.stamp)
                 })
             }
@@ -294,7 +303,13 @@ impl Panel {
             .id_salt("card-deck-rows")
             .show(ui, |ui| {
                 for (i, card) in self.deck.cards.iter().enumerate() {
-                    let text = format!("{}. {} · {} 秒", i + 1, title(card), card.seconds);
+                    let text = format!(
+                        "{}. {} · {} 秒{}",
+                        i + 1,
+                        title(card),
+                        card.seconds,
+                        card.motion_label()
+                    );
                     let row = ui.selectable_value(&mut self.selected, i, text);
                     if self.selected == i && count != self.deck.cards.len() {
                         row.scroll_to_me(None);
@@ -329,7 +344,10 @@ impl Panel {
         };
         ui.push_id(("card-editor", self.selected), |ui| {
             let mut draft = Draft::new(card.clone(), None);
+            draft.direction = card.scroll;
+            super::ticker::controls(ui, &mut draft);
             draft.edit(ui, materials, true);
+            draft.spec.scroll = draft.direction;
             *card = draft.spec;
         });
         ui.horizontal_wrapped(|ui| {
@@ -423,6 +441,9 @@ impl Panel {
                 self.clearing = true;
             }
         });
+        if self.deck.cards.iter().any(|card| card.scroll.is_some()) {
+            ui.weak("此卡组需用支持滚动字幕条的版本打开。");
+        }
         ui.weak("保存、备份和导出的卡组包含文字原文，分享前请核对。房间移交默认不含卡组。");
     }
 
@@ -542,7 +563,7 @@ impl Panel {
                 let spec=&review.image.spec;
                 ui.strong(format!("第 {} / {count} 张 · {} 秒",review.index+1,spec.seconds));
                 ui.label(format!("{}  {}",spec.title,spec.text));
-                review.image.draw(ui);
+                review.image.draw_animated(ui);
                 if review.mode!=Mode::Single{
                     let mut page=review.index;
                     ui.horizontal_wrapped(|ui|{

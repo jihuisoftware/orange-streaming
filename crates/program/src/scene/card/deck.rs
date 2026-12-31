@@ -91,6 +91,50 @@ mod tests {
     }
 
     #[test]
+    fn saved_motion_is_optional_timed_and_never_moderated() {
+        use crate::scene::{
+            card::{Origin, QUESTION, ticker::Ticker},
+            ticker::Direction,
+        };
+        let mut d = Deck::from_json(include_bytes!(
+            "../../../../../assets/templates/PetStreetTicker.orange-cards"
+        ))
+        .unwrap();
+        assert_eq!(d.total_seconds(), Some(30));
+        let wire = json!(d);
+        assert!(wire["cards"][0].get("scroll").is_none());
+        assert_eq!(wire["cards"][1]["scroll"], "left");
+        assert_eq!(wire["cards"][2]["scroll"], "right");
+        assert_eq!(
+            Deck::from_json(&serde_json::to_vec(&d).unwrap()).unwrap(),
+            d
+        );
+        let mut bad = wire;
+        bad["cards"][2]["scroll"] = json!("unknown");
+        assert!(serde_json::from_value::<Deck>(bad).is_err());
+        let origin = Some(Origin {
+            target: 1,
+            connection: 2,
+        });
+        let spec = &mut d.cards[1];
+        spec.title = QUESTION.into();
+        assert!(spec.validate(origin).is_err());
+        spec.title = "主播回复".into();
+        assert!(spec.validate_reply(origin).is_err());
+        assert!(
+            Ticker {
+                spec: spec.clone(),
+                direction: Direction::Right,
+                reply: false
+            }
+            .validate(None)
+            .is_err()
+        );
+        spec.seconds = 0;
+        assert!(spec.validate(None).is_err());
+    }
+
+    #[test]
     fn reject_unbounded_or_ambiguous_decks() {
         let mut d = Deck::default();
         assert!(d.validate().is_err());
@@ -122,6 +166,7 @@ mod tests {
         let d = Deck {
             cards: vec![
                 Spec {
+                    scroll: Some(crate::scene::ticker::Direction::Right),
                     title: "🟠".repeat(16),
                     text: "🟠".repeat(72),
                     seconds: 120,
