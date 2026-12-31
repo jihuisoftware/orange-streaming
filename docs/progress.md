@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Recording deadlines and late encoder errors (0.2.188 development preview)
+
+[Worker 7dc0470a](https://github.com/jihuisoftware/orange-streaming/commit/7dc0470a26ac9de914ea3d970c1ffbf92d64db69) · [Timer checks](native-playlists.md#session-and-recording-deadlines) · [Operator guide](recording-timer.md) · [Measurements](evidence/windows-timer-guards-0.2.188.json)
+
+Three tests reproduced incorrect results before the fix. A manual stop could hide an expired countdown, an expired window could close as an operator stop and a late private AAC error could mark a stopped recording as failed. Controls now check the deadline under the recorder lock. A private encoder failure can only affect its own open run.
+
+The Windows studio triggered a three-second recording start after 3,013 ms and a four-second stop after 4,003 ms. Both publishers kept their connections. During a separate unattended session the six-second timer elapsed after 6,010 ms. Both receivers retained 205 frames and 385 AAC packets. Every landscape video packet and both sets of audio packets matched the recording. The new gate rejected a deliberately shortened portrait capture in a separate trial.
+
+The workspace passed 1,317 tests with 455 ignored. Another 18 packaged tests and 21 Node tests passed. Strict Clippy passed on Windows and both Apple targets. The unsigned preview is at `target/portable-0.2.188-timer-guards`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52935297632) was queued when checked. The previous Intel Mac timer failure still needs a native diagnosis. Real device, account and endurance trials remain open.
+
 ## 2026-12-31 · Instant replay with post-roll (0.2.188 development preview)
 
 [Source eaa17eed](https://github.com/jihuisoftware/orange-streaming/commit/eaa17eed2e640825059a79a3511d16582149ada8) · [Operator guide](replay-postroll.md) · [Measurements](evidence/windows-postroll-0.2.188.json)

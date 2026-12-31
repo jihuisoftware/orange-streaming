@@ -1,0 +1,404 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "7dc0470a26ac9de914ea3d970c1ffbf92d64db69",
+  "diagnostics_revision": "c6a6d1f4e6b24264732af08a3fcd58248c9f86bd",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-timer-guards",
+  "sha256": {
+    "orange-avatar-worker.exe": "7e76d83b44abe532bf2d1bd420877cc75681d7f46def9cd92dbc8feb0b673fdf",
+    "orange-media-worker.exe": "f8bb8eb7370824c2089409f886f6b38011e017e5e51e84357fc610f43407a0c5",
+    "orange-streaming.exe": "b6ba89546b59bb8b270a0a87efcd41de4af62baaf98be3b0ed06301cd00bfcc7",
+    "orange-team-server.exe": "3ff4f71bdd7acb5a065f45696b598a6625efa9c1d10dc003ccc634a8a4fb7a2e",
+    "portable.json": "3574ef55eab1b1b869fc2692fc6069c70542ec475f86a65977a8ab6abf4ed267",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1317,
+      "failed": 0,
+      "ignored": 455,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "node_tests": 21,
+    "packaged_tests": 18,
+    "additional_tests": [
+      "production::tests::clean::replay::postroll::postroll_save_spans_segments_and_keeps_clean_sound_private",
+      "production::tests::timed::an_idle_external_input_expires_without_creating_a_recording",
+      "production::tests::timed::cancelling_the_live_countdown_keeps_recording_until_manual_stop",
+      "production::tests::timed::detached_scene_seals_recording_and_both_outputs_without_a_desktop",
+      "production::tests::timed::external_input_wait_and_rejoin_use_the_worker_deadline",
+      "production::tests::timed::pause_and_deferred_routes_do_not_suspend_the_countdown",
+      "production::tests::timed::recording::detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+      "production::tests::timed::recording::recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input",
+      "production::tests::timed::start::scheduled_recording_ends_with_the_idle_session_without_starting",
+      "production::tests::timed::start::scheduled_recording_on_relay_waits_for_upstream_headers_after_expiry",
+      "production::tests::timed::start::scheduled_recording_starts_while_detached_without_reconnecting",
+      "production::tests::timed::window::recording_window_late_upstream_cannot_reopen_an_expired_run",
+      "production::tests::timed::window::recording_window_starts_and_seals_without_a_controller",
+      "relay::recording::start_tests::recording_window_keeps_its_deadline_while_paused",
+      "relay::recording::start_tests::scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting",
+      "relay::recording::tests::windows_room_reviews_a_saved_clip_while_recording_is_paused",
+      "relay::recording::tests::windows_room_stops_only_the_current_recording_on_deadline",
+      "relay::standby::tests::desktop_standby_reattaches_and_waits_for_final_recording"
+    ],
+    "failing_before_fix": [
+      "recording::tests::deadline_wins_over_a_delayed_manual_stop_or_resume_before_the_timer_task_wakes",
+      "recording::window::tests::expired_window_keeps_its_reason_when_an_operator_stop_arrives_before_wakeup",
+      "recording::tests::late_private_audio_failure_cannot_change_a_closed_recording"
+    ],
+    "recording_subset": {
+      "passed": 53,
+      "ignored": 8
+    },
+    "native_timer_gate": "passed with the seven Windows receipts"
+  },
+  "method": [
+    "Generated synthetic programmes in disposable Windows profiles. The final run used the packaged worker, local FFmpeg receivers and no account or physical capture device. The packaging output used in these trials and the worker in the verified portable folder have the same SHA-256 digest.",
+    "Before the worker fix, three deterministic tests failed. Manual stop dropped the elapsed event on a paused run, an expired window closed as operator and a late private audio failure changed a stopped run to failed. The regression suite checks these cases plus stale cancellation and a replacement run.",
+    "The controller detached before a six-second session timeout. The packet audit decoded three files, compared all landscape H.264 packets against the local recording and compared every AAC packet on both destinations. The portrait video is encoded separately. The full audit also checked the relay, pause and manual cancellation.",
+    "The other receiver tests verified deadlines while publishing continued, late publishers, scheduled starts and a six-second recording window. Counts and end times came from FFprobe. FFmpeg decoded both tracks.",
+    "A separate Windows trial of the Mac receiver script used the unchanged previous worker. Trimming its portrait capture to 180 of 207 frames made the packet gate fail. This is a Windows test of the shared verification tools."
+  ],
+  "detached": {
+    "version": "0.2.188",
+    "detached": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "wide": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "tall": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "wide_video_matched": 205,
+    "wide_audio_matched": 385,
+    "tall_audio_matched": 385,
+    "decoded_files": 3,
+    "elapsed_ms": 6010
+  },
+  "full_audit": {
+    "version": "0.2.188",
+    "detached": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "wide": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "tall": {
+      "frames": 205,
+      "aac": 385,
+      "peak": 4163,
+      "end_gap_ms": 13.33333333333394
+    },
+    "wide_video_matched": 205,
+    "wide_audio_matched": 385,
+    "tall_audio_matched": 385,
+    "decoded_files": 7,
+    "sender": {
+      "frames": 220,
+      "aac": 413,
+      "peak": 4163,
+      "end_gap_ms": 10.66666666666606
+    },
+    "relay": {
+      "frames": 194,
+      "aac": 361,
+      "peak": 4163,
+      "end_gap_ms": 58.66666666666697
+    },
+    "paused": {
+      "frames": 47,
+      "aac": 89,
+      "peak": 4138,
+      "end_gap_ms": 18.666666666666742
+    },
+    "cancelled": {
+      "frames": 116,
+      "aac": 218,
+      "peak": 4163,
+      "end_gap_ms": 10.66666666666697
+    },
+    "relay_video_matched": 194,
+    "relay_audio_matched": 361
+  },
+  "receivers": {
+    "deadline": {
+      "connections_preserved": true,
+      "detached": true,
+      "elapsed_ms": 4003,
+      "end_timer_preserved": true,
+      "local": {
+        "audio_end_ms": 6443,
+        "audio_packets": 302,
+        "frames": 161,
+        "video_end_ms": 6440
+      },
+      "streams": [
+        {
+          "audio_end_ms": 8042,
+          "audio_packets": 377,
+          "frames": 201,
+          "video_end_ms": 8040
+        },
+        {
+          "audio_end_ms": 8042,
+          "audio_packets": 377,
+          "frames": 201,
+          "video_end_ms": 8040
+        }
+      ],
+      "version": "0.2.188"
+    },
+    "idle_deadline": {
+      "files": 0,
+      "published_after_expiry": true,
+      "receiver": {
+        "audio_end_ms": 3199,
+        "audio_packets": 150,
+        "frames": 80,
+        "video_end_ms": 3200
+      },
+      "version": "0.2.188"
+    },
+    "start": {
+      "connections_preserved": true,
+      "detached": true,
+      "elapsed_ms": 3013,
+      "recording": {
+        "audio_end_ms": 3359,
+        "audio_packets": 157,
+        "frames": 84,
+        "video_end_ms": 3360
+      },
+      "retries": 0,
+      "skips": 0,
+      "streams": [
+        {
+          "audio_end_ms": 7359,
+          "audio_packets": 345,
+          "frames": 184,
+          "video_end_ms": 7360
+        },
+        {
+          "audio_end_ms": 7359,
+          "audio_packets": 345,
+          "frames": 184,
+          "video_end_ms": 7360
+        }
+      ]
+    },
+    "relay": {
+      "idle_files": 0,
+      "local": {
+        "audio_end_ms": 2923,
+        "audio_packets": 137,
+        "frames": 73,
+        "video_end_ms": 2920
+      },
+      "received": {
+        "audio_end_ms": 2922,
+        "audio_packets": 137,
+        "frames": 73,
+        "video_end_ms": 2920
+      }
+    },
+    "window": {
+      "connections_preserved": true,
+      "delay_ms": 12,
+      "detached": true,
+      "held_ms": 5988,
+      "local": {
+        "audio_end_ms": 5922,
+        "audio_packets": 277,
+        "frames": 148,
+        "video_end_ms": 5920
+      },
+      "retries": 0,
+      "sealed": true,
+      "skips": 0,
+      "streams": [
+        {
+          "audio_end_ms": 12159,
+          "audio_packets": 570,
+          "frames": 304,
+          "video_end_ms": 12160
+        },
+        {
+          "audio_end_ms": 12159,
+          "audio_packets": 570,
+          "frames": 304,
+          "video_end_ms": 12160
+        }
+      ],
+      "window_ms": 6000
+    },
+    "late_window": {
+      "expired": true,
+      "files": 0,
+      "live_after_expiry": true,
+      "received": {
+        "audio_end_ms": 3498,
+        "audio_packets": 164,
+        "frames": 87,
+        "video_end_ms": 3480
+      }
+    }
+  },
+  "post_roll": [
+    {
+      "after_ms": 2000,
+      "before_ms": 3760,
+      "cancelled_first": true,
+      "duration_ms": 5808,
+      "fps": 25,
+      "parts": 5,
+      "private": {
+        "frames": 145,
+        "peak": 4434,
+        "samples": 278528
+      },
+      "public": [
+        {
+          "frames": 206,
+          "peak": 0,
+          "samples": 396288
+        },
+        {
+          "frames": 206,
+          "peak": 0,
+          "samples": 396288
+        }
+      ],
+      "retries": 0,
+      "skips": 0,
+      "stale_cancel_rejected": true,
+      "tail_us": 7666
+    },
+    {
+      "after_ms": 2000,
+      "before_ms": 3833,
+      "cancelled_first": true,
+      "duration_ms": 5872,
+      "fps": 30,
+      "parts": 5,
+      "private": {
+        "frames": 176,
+        "peak": 4434,
+        "samples": 281600
+      },
+      "public": [
+        {
+          "frames": 249,
+          "peak": 0,
+          "samples": 399360
+        },
+        {
+          "frames": 249,
+          "peak": 0,
+          "samples": 399360
+        }
+      ],
+      "retries": 0,
+      "skips": 0,
+      "stale_cancel_rejected": true,
+      "tail_us": 5000
+    }
+  ],
+  "previous_worker_negative_control": {
+    "expected_frames": 207,
+    "received_frames": 180,
+    "accepted": false,
+    "stage": "timer packet match",
+    "worker_sha256": "1a44229959df1c80d43496845d7a1db9970c230401801a067f704fb9a7c00649"
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52935297632",
+  "limits": [
+    "The previous Intel Mac failure reported only a process exit. These Windows regressions do not establish the cause of that failure. Native execution of this revision on both Mac architectures remains unverified.",
+    "No public broadcast, long-duration run, release signing or device trial."
+  ],
+  "room": {
+    "timer": {
+      "connections_kept": true,
+      "duplicate_rejected": true,
+      "sealed_ms": [
+        1237,
+        952
+      ],
+      "stale_run_rejected": true,
+      "stopped_while_paused": true,
+      "version": "0.2.188"
+    },
+    "window": {
+      "cancelled": true,
+      "connections_preserved": true,
+      "parts_sealed": 2,
+      "portrait": true,
+      "runs": 2
+    },
+    "schedule": {
+      "cancelled": true,
+      "connections_preserved": true,
+      "parts_sealed": 2,
+      "portrait": true,
+      "runs": 2
+    },
+    "replay": {
+      "connections_kept": true,
+      "observed": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": false,
+        "peak": 4907,
+        "rgb": [
+          240,
+          49,
+          229,
+          255
+        ],
+        "sample": 8364,
+        "waveform": null
+      },
+      "paused_ms": 4266,
+      "postroll_cancelled_on_pause": true,
+      "replay_frames": 55,
+      "sealed_parts": 2
+    }
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.05,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  }
+}
