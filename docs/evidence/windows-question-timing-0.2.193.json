@@ -1,0 +1,1709 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.193",
+  "revision": "5a4984b23382dbe17e3e58d1566540a57c8ae306",
+  "analysis_revision": "513e07486ffdc48b878f94c380828776e92e222f",
+  "system": "Windows x64, build 26300",
+  "cpu": "Intel Core Ultra 5 135H, 18 logical processors",
+  "model": "gemma4:26b",
+  "model_threads": 12,
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.193-question-timing",
+  "sha256": {
+    "orange-avatar-worker.exe": "dda655f7c704991a893b35f272b29c89bff04478fd70758a656060cf71f5c9f8",
+    "orange-media-worker.exe": "712af35f586d4f0726e42429b7340df1ddd990336470583a2655bd4f61695789",
+    "orange-streaming.exe": "4da5a2ed69488d2cf0e83ddad11551bfc72d25b96e2b4ddc97400c0fe18eecdb",
+    "orange-team-server.exe": "df411baa62293e4a4fc93c94bcdafaa48ea4d24daae4fd003068a2611a6d7613",
+    "portable.json": "d907b6cca35193b740efb66ee45be16a7ab284127797e6c49bc1687e8d6189d6",
+    "studio.md": "aa3d68614b3f59119bb77b252e962d6f56bfc3021a7284bcfe64972ba02ee0af",
+    "team-service.md": "8552d791eb989d9d0fef230c4b575de7e9effafea14a6b02516d4fef6d29178a"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 28,
+  "tests": {
+    "rust": {
+      "bins": 39,
+      "passed": 1447,
+      "failed": 0,
+      "ignored": 483,
+      "threads": 2
+    },
+    "workflow_defaults": {
+      "bins": 39,
+      "passed": 1447,
+      "failed": 0,
+      "ignored": 483,
+      "threads": "default"
+    },
+    "node": {
+      "passed": 45,
+      "failed": 0
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, team server, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "local_workspace_with_pet_street_checked": true,
+    "additional_tests": [
+      "production::tests::host::typed::operator_questions_measure_only_delivered_text_answers",
+      "production::tests::host::push_to_talk::release_dispatches_once_and_review_stays_mandatory"
+    ]
+  },
+  "method": [
+    "Use local Ollama with cloud access disabled, generated Mandarin, built-in assets and FFmpeg. No hardware capture or platform account. For each series, warm the installed model for each presenter and issue the same ten short repetition requests three times in order, followed by one reviewed answer. Keep the six-turn history. Repeat each request ID after playback and check that neither generation nor timing changes. Clear memory and require the last timing to disappear.",
+    "Start a separate local model service per series. The opening 2D series overlapped compilation and tests in the first run. In the second run, compilation had finished. Both runs used matching workers. Model and prompt caches can be reused by later turns and presenters within each run. Compare stages within a turn, not rendering speed between assets.",
+    "Every typed answer has a non-silent decoded MP4 peak in the 400 ms from its reported programme sample. Each series lists model prompt evaluation token counts and elapsed milliseconds by request, using the local runtime's counters in order. The stage values at onset P95 refer to one actual direct turn. Use tools/test-support/question-timing.mjs on the samples array for one typed series, or one complete speech object.",
+    "After the second text trial, exercise one direct and one reviewed speech answer for each asset using a synthetic push-to-talk question. Verify capture protection and decoded sound in MP4 and loopback RTMP. The single direct sample for each speaker does not establish voice P95."
+  ],
+  "typed": [
+    {
+      "label": "Concurrent build and checks",
+      "inputs": [
+        {
+          "actor": "orange-duck",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9856,
+            7927,
+            29858,
+            25552,
+            21059,
+            24571,
+            9431,
+            17352,
+            26511,
+            21831,
+            9921,
+            7830,
+            30074,
+            25636,
+            20892,
+            24565,
+            9406,
+            17448,
+            26510,
+            21901,
+            9940,
+            7975,
+            29963,
+            25674,
+            20870,
+            24635,
+            9429,
+            17604,
+            26586,
+            21945,
+            29855
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 2212,
+          "p95_ms": 8136,
+          "review_ms": 746,
+          "warm_ms": 53911,
+          "metrics": {
+            "actor": "orange-duck",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 10,
+            "onset_p95_generation": 8,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 1
+              },
+              "first_clause_ms": {
+                "p50": 1959,
+                "p95": 7794,
+                "at_onset_p95": 7794
+              },
+              "synthesis_ms": {
+                "p50": 116,
+                "p95": 182,
+                "at_onset_p95": 160
+              },
+              "playback_ms": {
+                "p50": 160,
+                "p95": 215,
+                "at_onset_p95": 181
+              },
+              "onset_ms": {
+                "p50": 2212,
+                "p95": 8136,
+                "at_onset_p95": 8136
+              }
+            },
+            "reviewed": {
+              "draft_ms": 1335,
+              "review_ms": 746,
+              "resume_ms": 7,
+              "onset_ms": 2320
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            197,
+            199,
+            197,
+            197,
+            194,
+            194,
+            197,
+            198,
+            199,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            53
+          ],
+          "prompt_eval_ms": [
+            2437.93,
+            1593.21,
+            1532.65,
+            1692.84,
+            1591.71,
+            1645.27,
+            1527.46,
+            7338.81,
+            7364.3,
+            7598.14,
+            6852.97,
+            6087.4,
+            6222.37,
+            6263.83,
+            5758.58,
+            6231.12,
+            222.63,
+            235.39,
+            230.52,
+            271.69,
+            216.56,
+            214.95,
+            232.62,
+            229.45,
+            245.92,
+            274.96,
+            210.98,
+            214.97,
+            219.03,
+            216.44,
+            1140.17
+          ],
+          "samples": [
+            {"delivery_ms":1,"direct_turns":1,"draft_ms":null,"first_clause_ms":2941,"generation":1,"onset_ms":4020,"onset_sample_48k":241920,"p50_ms":4020,"p95_ms":4020,"playback_ms":201,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":877,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":2,"draft_ms":null,"first_clause_ms":2027,"generation":2,"onset_ms":2424,"onset_sample_48k":426240,"p50_ms":2424,"p95_ms":4020,"playback_ms":215,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":182,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":3,"draft_ms":null,"first_clause_ms":1963,"generation":3,"onset_ms":2286,"onset_sample_48k":595200,"p50_ms":2424,"p95_ms":4020,"playback_ms":166,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":156,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":4,"draft_ms":null,"first_clause_ms":2103,"generation":4,"onset_ms":2473,"onset_sample_48k":798720,"p50_ms":2424,"p95_ms":4020,"playback_ms":204,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":165,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":5,"draft_ms":null,"first_clause_ms":2014,"generation":5,"onset_ms":2296,"onset_sample_48k":981120,"p50_ms":2424,"p95_ms":4020,"playback_ms":139,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":142,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":6,"draft_ms":null,"first_clause_ms":2073,"generation":6,"onset_ms":2369,"onset_sample_48k":1176960,"p50_ms":2369,"p95_ms":4020,"playback_ms":130,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":165,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":7,"draft_ms":null,"first_clause_ms":1959,"generation":7,"onset_ms":2212,"onset_sample_48k":1350720,"p50_ms":2369,"p95_ms":4020,"playback_ms":106,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":146,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":8,"draft_ms":null,"first_clause_ms":7794,"generation":8,"onset_ms":8136,"onset_sample_48k":1783680,"p50_ms":2369,"p95_ms":8136,"playback_ms":181,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":160,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":9,"draft_ms":null,"first_clause_ms":7788,"generation":9,"onset_ms":8066,"onset_sample_48k":2209920,"p50_ms":2424,"p95_ms":8136,"playback_ms":122,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":155,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":10,"draft_ms":null,"first_clause_ms":8024,"generation":10,"onset_ms":8366,"onset_sample_48k":2634240,"p50_ms":2424,"p95_ms":8366,"playback_ms":160,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":182,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":11,"draft_ms":null,"first_clause_ms":7197,"generation":11,"onset_ms":7515,"onset_sample_48k":3041280,"p50_ms":2473,"p95_ms":8366,"playback_ms":190,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":128,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":1,"direct_turns":12,"draft_ms":null,"first_clause_ms":6390,"generation":12,"onset_ms":6767,"onset_sample_48k":3425280,"p50_ms":2473,"p95_ms":8366,"playback_ms":238,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":138,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":13,"draft_ms":null,"first_clause_ms":6541,"generation":13,"onset_ms":6857,"onset_sample_48k":3813120,"p50_ms":4020,"p95_ms":8366,"playback_ms":171,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":145,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":6535,"generation":14,"onset_ms":6829,"onset_sample_48k":4220160,"p50_ms":4020,"p95_ms":8366,"playback_ms":178,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":116,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":15,"draft_ms":null,"first_clause_ms":6021,"generation":15,"onset_ms":6319,"onset_sample_48k":4596480,"p50_ms":6319,"p95_ms":8366,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":123,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":16,"draft_ms":null,"first_clause_ms":6507,"generation":16,"onset_ms":6760,"onset_sample_48k":5001600,"p50_ms":6319,"p95_ms":8366,"playback_ms":136,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":116,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":17,"draft_ms":null,"first_clause_ms":438,"generation":17,"onset_ms":638,"onset_sample_48k":5104320,"p50_ms":6319,"p95_ms":8366,"playback_ms":111,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":447,"generation":18,"onset_ms":663,"onset_sample_48k":5207040,"p50_ms":4020,"p95_ms":8366,"playback_ms":125,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":91,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":19,"draft_ms":null,"first_clause_ms":477,"generation":19,"onset_ms":738,"onset_sample_48k":5312640,"p50_ms":4020,"p95_ms":8366,"playback_ms":147,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":113,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":20,"draft_ms":null,"first_clause_ms":500,"generation":20,"onset_ms":747,"onset_sample_48k":5427840,"p50_ms":2473,"p95_ms":8136,"playback_ms":143,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":103,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":417,"generation":21,"onset_ms":669,"onset_sample_48k":5527680,"p50_ms":2473,"p95_ms":8136,"playback_ms":171,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":81,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":22,"draft_ms":null,"first_clause_ms":426,"generation":22,"onset_ms":752,"onset_sample_48k":5631360,"p50_ms":2424,"p95_ms":8136,"playback_ms":211,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":115,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":23,"draft_ms":null,"first_clause_ms":439,"generation":23,"onset_ms":707,"onset_sample_48k":5731200,"p50_ms":2424,"p95_ms":8136,"playback_ms":171,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":96,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":24,"draft_ms":null,"first_clause_ms":487,"generation":24,"onset_ms":763,"onset_sample_48k":5848320,"p50_ms":2369,"p95_ms":8136,"playback_ms":190,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":25,"draft_ms":null,"first_clause_ms":476,"generation":25,"onset_ms":729,"onset_sample_48k":5961600,"p50_ms":2369,"p95_ms":8136,"playback_ms":157,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":96,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":26,"draft_ms":null,"first_clause_ms":523,"generation":26,"onset_ms":786,"onset_sample_48k":6078720,"p50_ms":2296,"p95_ms":8136,"playback_ms":160,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":103,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":27,"draft_ms":null,"first_clause_ms":404,"generation":27,"onset_ms":601,"onset_sample_48k":6175680,"p50_ms":2296,"p95_ms":8136,"playback_ms":107,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":28,"draft_ms":null,"first_clause_ms":416,"generation":28,"onset_ms":641,"onset_sample_48k":6276480,"p50_ms":2286,"p95_ms":8136,"playback_ms":135,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":29,"draft_ms":null,"first_clause_ms":424,"generation":29,"onset_ms":671,"onset_sample_48k":6380160,"p50_ms":2286,"p95_ms":8136,"playback_ms":164,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":null,"first_clause_ms":413,"generation":30,"onset_ms":657,"onset_sample_48k":6481920,"p50_ms":2212,"p95_ms":8136,"playback_ms":155,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":30,"draft_ms":1335,"first_clause_ms":2088,"generation":31,"onset_ms":2320,"onset_sample_48k":6664320,"p50_ms":2212,"p95_ms":8136,"playback_ms":182,"resume_ms":7,"review_ms":746,"reviewed":true,"synthesis_ms":49,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        },
+        {
+          "actor": "studio-fox",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9882,
+            7890,
+            29895,
+            25564,
+            20740,
+            24602,
+            9385,
+            17456,
+            26534,
+            21838,
+            9940,
+            7960,
+            29895,
+            25607,
+            20827,
+            24574,
+            9410,
+            17358,
+            26412,
+            21836,
+            9984,
+            7942,
+            29895,
+            25552,
+            20740,
+            24650,
+            9471,
+            17347,
+            26413,
+            21831,
+            29892
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 697,
+          "p95_ms": 1534,
+          "review_ms": 615,
+          "warm_ms": 25,
+          "metrics": {
+            "actor": "studio-fox",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 0,
+            "onset_p95_generation": 2,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 1
+              },
+              "first_clause_ms": {
+                "p50": 439,
+                "p95": 1182,
+                "at_onset_p95": 1182
+              },
+              "synthesis_ms": {
+                "p50": 87,
+                "p95": 127,
+                "at_onset_p95": 127
+              },
+              "playback_ms": {
+                "p50": 161,
+                "p95": 224,
+                "at_onset_p95": 224
+              },
+              "onset_ms": {
+                "p50": 697,
+                "p95": 1534,
+                "at_onset_p95": 1534
+              }
+            },
+            "reviewed": {
+              "draft_ms": 393,
+              "review_ms": 615,
+              "resume_ms": 15,
+              "onset_ms": 1253
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "prompt_eval_ms": [
+            1107.59,
+            850.9,
+            679.24,
+            734.95,
+            754.12,
+            805.57,
+            708.5,
+            223.67,
+            215.61,
+            213,
+            238.2,
+            226.73,
+            242.43,
+            232.35,
+            216.69,
+            218.36,
+            209.79,
+            220.73,
+            217.2,
+            211.49,
+            219.98,
+            214.91,
+            221.61,
+            213.51,
+            227.85,
+            210.24,
+            220.16,
+            214.72,
+            214.53,
+            265.79,
+            194.58
+          ],
+          "samples": [
+            {"delivery_ms":0,"direct_turns":1,"draft_ms":null,"first_clause_ms":1360,"generation":1,"onset_ms":1771,"onset_sample_48k":138240,"p50_ms":1771,"p95_ms":1771,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":236,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":2,"draft_ms":null,"first_clause_ms":1182,"generation":2,"onset_ms":1534,"onset_sample_48k":278400,"p50_ms":1534,"p95_ms":1771,"playback_ms":224,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":127,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":3,"draft_ms":null,"first_clause_ms":860,"generation":3,"onset_ms":1109,"onset_sample_48k":399360,"p50_ms":1534,"p95_ms":1771,"playback_ms":163,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":4,"draft_ms":null,"first_clause_ms":948,"generation":4,"onset_ms":1216,"onset_sample_48k":545280,"p50_ms":1216,"p95_ms":1771,"playback_ms":161,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":107,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":5,"draft_ms":null,"first_clause_ms":947,"generation":5,"onset_ms":1200,"onset_sample_48k":685440,"p50_ms":1216,"p95_ms":1771,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":90,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":6,"draft_ms":null,"first_clause_ms":1049,"generation":6,"onset_ms":1292,"onset_sample_48k":829440,"p50_ms":1216,"p95_ms":1771,"playback_ms":132,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":111,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":7,"draft_ms":null,"first_clause_ms":916,"generation":7,"onset_ms":1143,"onset_sample_48k":949440,"p50_ms":1216,"p95_ms":1771,"playback_ms":123,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":104,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":8,"draft_ms":null,"first_clause_ms":446,"generation":8,"onset_ms":698,"onset_sample_48k":1056000,"p50_ms":1200,"p95_ms":1771,"playback_ms":167,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":9,"draft_ms":null,"first_clause_ms":415,"generation":9,"onset_ms":636,"onset_sample_48k":1155840,"p50_ms":1200,"p95_ms":1771,"playback_ms":132,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":10,"draft_ms":null,"first_clause_ms":405,"generation":10,"onset_ms":634,"onset_sample_48k":1255680,"p50_ms":1143,"p95_ms":1771,"playback_ms":144,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":11,"draft_ms":null,"first_clause_ms":470,"generation":11,"onset_ms":783,"onset_sample_48k":1365120,"p50_ms":1143,"p95_ms":1771,"playback_ms":205,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":108,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":12,"draft_ms":null,"first_clause_ms":450,"generation":12,"onset_ms":771,"onset_sample_48k":1466880,"p50_ms":1109,"p95_ms":1771,"playback_ms":219,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":102,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":13,"draft_ms":null,"first_clause_ms":444,"generation":13,"onset_ms":720,"onset_sample_48k":1566720,"p50_ms":1109,"p95_ms":1771,"playback_ms":177,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":99,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":439,"generation":14,"onset_ms":697,"onset_sample_48k":1678080,"p50_ms":783,"p95_ms":1771,"playback_ms":187,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":71,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":15,"draft_ms":null,"first_clause_ms":418,"generation":15,"onset_ms":669,"onset_sample_48k":1793280,"p50_ms":783,"p95_ms":1771,"playback_ms":165,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":16,"draft_ms":null,"first_clause_ms":421,"generation":16,"onset_ms":640,"onset_sample_48k":1906560,"p50_ms":771,"p95_ms":1771,"playback_ms":131,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":17,"draft_ms":null,"first_clause_ms":424,"generation":17,"onset_ms":604,"onset_sample_48k":2005440,"p50_ms":771,"p95_ms":1771,"playback_ms":95,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":426,"generation":18,"onset_ms":666,"onset_sample_48k":2110080,"p50_ms":720,"p95_ms":1771,"playback_ms":155,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":19,"draft_ms":null,"first_clause_ms":414,"generation":19,"onset_ms":661,"onset_sample_48k":2211840,"p50_ms":720,"p95_ms":1771,"playback_ms":160,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":20,"draft_ms":null,"first_clause_ms":418,"generation":20,"onset_ms":657,"onset_sample_48k":2313600,"p50_ms":698,"p95_ms":1534,"playback_ms":154,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":425,"generation":21,"onset_ms":679,"onset_sample_48k":2417280,"p50_ms":698,"p95_ms":1534,"playback_ms":172,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":82,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":22,"draft_ms":null,"first_clause_ms":478,"generation":22,"onset_ms":795,"onset_sample_48k":2524800,"p50_ms":698,"p95_ms":1534,"playback_ms":234,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":23,"draft_ms":null,"first_clause_ms":501,"generation":23,"onset_ms":775,"onset_sample_48k":2626560,"p50_ms":720,"p95_ms":1534,"playback_ms":186,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":24,"draft_ms":null,"first_clause_ms":414,"generation":24,"onset_ms":702,"onset_sample_48k":2749440,"p50_ms":702,"p95_ms":1534,"playback_ms":205,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":25,"draft_ms":null,"first_clause_ms":482,"generation":25,"onset_ms":716,"onset_sample_48k":2866560,"p50_ms":716,"p95_ms":1534,"playback_ms":142,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":91,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":26,"draft_ms":null,"first_clause_ms":407,"generation":26,"onset_ms":661,"onset_sample_48k":2977920,"p50_ms":702,"p95_ms":1534,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":78,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":27,"draft_ms":null,"first_clause_ms":427,"generation":27,"onset_ms":598,"onset_sample_48k":3078720,"p50_ms":702,"p95_ms":1534,"playback_ms":90,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":80,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":28,"draft_ms":null,"first_clause_ms":438,"generation":28,"onset_ms":684,"onset_sample_48k":3181440,"p50_ms":698,"p95_ms":1534,"playback_ms":158,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":29,"draft_ms":null,"first_clause_ms":426,"generation":29,"onset_ms":674,"onset_sample_48k":3283200,"p50_ms":698,"p95_ms":1534,"playback_ms":160,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":null,"first_clause_ms":476,"generation":30,"onset_ms":692,"onset_sample_48k":3386880,"p50_ms":697,"p95_ms":1534,"playback_ms":138,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":78,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":393,"first_clause_ms":1023,"generation":31,"onset_ms":1253,"onset_sample_48k":3515520,"p50_ms":697,"p95_ms":1534,"playback_ms":179,"resume_ms":15,"review_ms":615,"reviewed":true,"synthesis_ms":51,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        },
+        {
+          "actor": "seed-san",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9864,
+            7890,
+            29858,
+            25406,
+            20802,
+            24606,
+            9406,
+            17370,
+            26498,
+            21818,
+            9991,
+            7911,
+            29924,
+            25523,
+            20892,
+            24635,
+            9316,
+            17398,
+            26498,
+            21831,
+            9984,
+            7902,
+            30074,
+            25512,
+            20820,
+            24566,
+            9316,
+            17456,
+            26394,
+            21945,
+            29750
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 677,
+          "p95_ms": 1300,
+          "review_ms": 666,
+          "warm_ms": 25,
+          "metrics": {
+            "actor": "seed-san",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 0,
+            "onset_p95_generation": 4,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 1
+              },
+              "first_clause_ms": {
+                "p50": 430,
+                "p95": 989,
+                "at_onset_p95": 989
+              },
+              "synthesis_ms": {
+                "p50": 85,
+                "p95": 125,
+                "at_onset_p95": 113
+              },
+              "playback_ms": {
+                "p50": 161,
+                "p95": 226,
+                "at_onset_p95": 197
+              },
+              "onset_ms": {
+                "p50": 677,
+                "p95": 1300,
+                "at_onset_p95": 1300
+              }
+            },
+            "reviewed": {
+              "draft_ms": 394,
+              "review_ms": 666,
+              "resume_ms": 4,
+              "onset_ms": 1298
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "prompt_eval_ms": [
+            1020.75,
+            667.11,
+            712.53,
+            760.6,
+            746.27,
+            735.87,
+            704.17,
+            222.93,
+            212,
+            212.57,
+            214.58,
+            211.45,
+            231.92,
+            217.42,
+            228.87,
+            215.35,
+            212.73,
+            211.77,
+            223.46,
+            283.21,
+            244.56,
+            218.25,
+            213.9,
+            209.2,
+            214.46,
+            214.48,
+            240.02,
+            212.13,
+            215.95,
+            214.74,
+            188.98
+          ],
+          "samples": [
+            {"delivery_ms":0,"direct_turns":1,"draft_ms":null,"first_clause_ms":1201,"generation":1,"onset_ms":1521,"onset_sample_48k":124800,"p50_ms":1521,"p95_ms":1521,"playback_ms":181,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":139,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":2,"draft_ms":null,"first_clause_ms":852,"generation":2,"onset_ms":1142,"onset_sample_48k":245760,"p50_ms":1142,"p95_ms":1521,"playback_ms":226,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":64,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":3,"draft_ms":null,"first_clause_ms":926,"generation":3,"onset_ms":1232,"onset_sample_48k":364800,"p50_ms":1232,"p95_ms":1521,"playback_ms":201,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":105,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":4,"draft_ms":null,"first_clause_ms":989,"generation":4,"onset_ms":1300,"onset_sample_48k":508800,"p50_ms":1232,"p95_ms":1521,"playback_ms":197,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":113,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":5,"draft_ms":null,"first_clause_ms":939,"generation":5,"onset_ms":1187,"onset_sample_48k":645120,"p50_ms":1232,"p95_ms":1521,"playback_ms":156,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":92,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":6,"draft_ms":null,"first_clause_ms":961,"generation":6,"onset_ms":1245,"onset_sample_48k":789120,"p50_ms":1232,"p95_ms":1521,"playback_ms":159,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":125,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":7,"draft_ms":null,"first_clause_ms":912,"generation":7,"onset_ms":1121,"onset_sample_48k":911040,"p50_ms":1232,"p95_ms":1521,"playback_ms":106,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":103,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":8,"draft_ms":null,"first_clause_ms":435,"generation":8,"onset_ms":677,"onset_sample_48k":1017600,"p50_ms":1187,"p95_ms":1521,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":80,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":9,"draft_ms":null,"first_clause_ms":408,"generation":9,"onset_ms":642,"onset_sample_48k":1115520,"p50_ms":1187,"p95_ms":1521,"playback_ms":144,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":10,"draft_ms":null,"first_clause_ms":425,"generation":10,"onset_ms":663,"onset_sample_48k":1221120,"p50_ms":1142,"p95_ms":1521,"playback_ms":158,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":80,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":11,"draft_ms":null,"first_clause_ms":416,"generation":11,"onset_ms":684,"onset_sample_48k":1324800,"p50_ms":1142,"p95_ms":1521,"playback_ms":178,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":90,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":12,"draft_ms":null,"first_clause_ms":414,"generation":12,"onset_ms":728,"onset_sample_48k":1426560,"p50_ms":1121,"p95_ms":1521,"playback_ms":226,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":13,"draft_ms":null,"first_clause_ms":430,"generation":13,"onset_ms":715,"onset_sample_48k":1528320,"p50_ms":1121,"p95_ms":1521,"playback_ms":201,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":418,"generation":14,"onset_ms":685,"onset_sample_48k":1641600,"p50_ms":728,"p95_ms":1521,"playback_ms":182,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":15,"draft_ms":null,"first_clause_ms":436,"generation":15,"onset_ms":663,"onset_sample_48k":1754880,"p50_ms":728,"p95_ms":1521,"playback_ms":142,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":16,"draft_ms":null,"first_clause_ms":430,"generation":16,"onset_ms":631,"onset_sample_48k":1870080,"p50_ms":715,"p95_ms":1521,"playback_ms":118,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":17,"draft_ms":null,"first_clause_ms":413,"generation":17,"onset_ms":588,"onset_sample_48k":1968960,"p50_ms":715,"p95_ms":1521,"playback_ms":87,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":415,"generation":18,"onset_ms":614,"onset_sample_48k":2071680,"p50_ms":685,"p95_ms":1521,"playback_ms":128,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":71,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":19,"draft_ms":null,"first_clause_ms":439,"generation":19,"onset_ms":658,"onset_sample_48k":2175360,"p50_ms":685,"p95_ms":1521,"playback_ms":136,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":20,"draft_ms":null,"first_clause_ms":508,"generation":20,"onset_ms":726,"onset_sample_48k":2280960,"p50_ms":685,"p95_ms":1300,"playback_ms":139,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":79,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":535,"generation":21,"onset_ms":787,"onset_sample_48k":2386560,"p50_ms":715,"p95_ms":1300,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":90,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":22,"draft_ms":null,"first_clause_ms":425,"generation":22,"onset_ms":736,"onset_sample_48k":2486400,"p50_ms":715,"p95_ms":1300,"playback_ms":237,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":74,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":23,"draft_ms":null,"first_clause_ms":442,"generation":23,"onset_ms":695,"onset_sample_48k":2584320,"p50_ms":715,"p95_ms":1300,"playback_ms":165,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":24,"draft_ms":null,"first_clause_ms":407,"generation":24,"onset_ms":664,"onset_sample_48k":2697600,"p50_ms":695,"p95_ms":1300,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":81,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":25,"draft_ms":null,"first_clause_ms":415,"generation":25,"onset_ms":647,"onset_sample_48k":2810880,"p50_ms":695,"p95_ms":1300,"playback_ms":170,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":62,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":26,"draft_ms":null,"first_clause_ms":414,"generation":26,"onset_ms":658,"onset_sample_48k":2928000,"p50_ms":685,"p95_ms":1300,"playback_ms":158,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":27,"draft_ms":null,"first_clause_ms":449,"generation":27,"onset_ms":645,"onset_sample_48k":3028800,"p50_ms":685,"p95_ms":1300,"playback_ms":109,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":28,"draft_ms":null,"first_clause_ms":415,"generation":28,"onset_ms":625,"onset_sample_48k":3129600,"p50_ms":684,"p95_ms":1300,"playback_ms":133,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":76,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":29,"draft_ms":null,"first_clause_ms":418,"generation":29,"onset_ms":665,"onset_sample_48k":3233280,"p50_ms":684,"p95_ms":1300,"playback_ms":161,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":null,"first_clause_ms":416,"generation":30,"onset_ms":668,"onset_sample_48k":3333120,"p50_ms":677,"p95_ms":1300,"playback_ms":168,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":394,"first_clause_ms":1064,"generation":31,"onset_ms":1298,"onset_sample_48k":3465600,"p50_ms":677,"p95_ms":1300,"playback_ms":184,"resume_ms":4,"review_ms":666,"reviewed":true,"synthesis_ms":50,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        }
+      ]
+    },
+    {
+      "label": "No concurrent build",
+      "inputs": [
+        {
+          "actor": "orange-duck",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9841,
+            7974,
+            29752,
+            25523,
+            20740,
+            24565,
+            9370,
+            17398,
+            26534,
+            21838,
+            9959,
+            7942,
+            29895,
+            25552,
+            20802,
+            24586,
+            9379,
+            17604,
+            26389,
+            21865,
+            9878,
+            7975,
+            29892,
+            25568,
+            20827,
+            24574,
+            9379,
+            17377,
+            26534,
+            21836,
+            29928
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 1096,
+          "p95_ms": 5439,
+          "review_ms": 748,
+          "warm_ms": 11790,
+          "metrics": {
+            "actor": "orange-duck",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 9,
+            "onset_p95_generation": 12,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 1
+              },
+              "first_clause_ms": {
+                "p50": 894,
+                "p95": 5191,
+                "at_onset_p95": 5113
+              },
+              "synthesis_ms": {
+                "p50": 86,
+                "p95": 115,
+                "at_onset_p95": 103
+              },
+              "playback_ms": {
+                "p50": 154,
+                "p95": 222,
+                "at_onset_p95": 222
+              },
+              "onset_ms": {
+                "p50": 1096,
+                "p95": 5439,
+                "at_onset_p95": 5439
+              }
+            },
+            "reviewed": {
+              "draft_ms": 1324,
+              "review_ms": 748,
+              "resume_ms": 2,
+              "onset_ms": 2319
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            197,
+            199,
+            197,
+            197,
+            194,
+            194,
+            197,
+            198,
+            199,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            53
+          ],
+          "prompt_eval_ms": [
+            1091.77,
+            724.04,
+            751.91,
+            795.65,
+            712.6,
+            733.26,
+            707.47,
+            4078.37,
+            4430.99,
+            4941.79,
+            4629.47,
+            4872.15,
+            4780.62,
+            4653.55,
+            5021.03,
+            4960.46,
+            213.11,
+            244.98,
+            205.77,
+            226,
+            215.81,
+            263.09,
+            209.96,
+            213.35,
+            213.37,
+            211.88,
+            216.61,
+            208.66,
+            226.05,
+            218.47,
+            1132.97
+          ],
+          "samples": [
+            {"delivery_ms":1,"direct_turns":1,"draft_ms":null,"first_clause_ms":1284,"generation":1,"onset_ms":1632,"onset_sample_48k":130560,"p50_ms":1632,"p95_ms":1632,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":172,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":2,"draft_ms":null,"first_clause_ms":915,"generation":2,"onset_ms":1226,"onset_sample_48k":249600,"p50_ms":1226,"p95_ms":1632,"playback_ms":225,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":3,"draft_ms":null,"first_clause_ms":951,"generation":3,"onset_ms":1225,"onset_sample_48k":378240,"p50_ms":1226,"p95_ms":1632,"playback_ms":186,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":4,"draft_ms":null,"first_clause_ms":1037,"generation":4,"onset_ms":1284,"onset_sample_48k":520320,"p50_ms":1226,"p95_ms":1632,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":5,"draft_ms":null,"first_clause_ms":915,"generation":5,"onset_ms":1141,"onset_sample_48k":654720,"p50_ms":1226,"p95_ms":1632,"playback_ms":157,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":69,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":6,"draft_ms":null,"first_clause_ms":924,"generation":6,"onset_ms":1130,"onset_sample_48k":792960,"p50_ms":1225,"p95_ms":1632,"playback_ms":122,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":7,"draft_ms":null,"first_clause_ms":894,"generation":7,"onset_ms":1096,"onset_sample_48k":918720,"p50_ms":1225,"p95_ms":1632,"playback_ms":116,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":8,"draft_ms":null,"first_clause_ms":4276,"generation":8,"onset_ms":4536,"onset_sample_48k":1211520,"p50_ms":1225,"p95_ms":4536,"playback_ms":175,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":9,"draft_ms":null,"first_clause_ms":4656,"generation":9,"onset_ms":4900,"onset_sample_48k":1509120,"p50_ms":1226,"p95_ms":4900,"playback_ms":147,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":97,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":10,"draft_ms":null,"first_clause_ms":5175,"generation":10,"onset_ms":5426,"onset_sample_48k":1839360,"p50_ms":1226,"p95_ms":5426,"playback_ms":153,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":98,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":11,"draft_ms":null,"first_clause_ms":4853,"generation":11,"onset_ms":5147,"onset_sample_48k":2158080,"p50_ms":1284,"p95_ms":5426,"playback_ms":195,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":99,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":1,"direct_turns":12,"draft_ms":null,"first_clause_ms":5113,"generation":12,"onset_ms":5439,"onset_sample_48k":2478720,"p50_ms":1284,"p95_ms":5439,"playback_ms":222,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":103,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":13,"draft_ms":null,"first_clause_ms":5009,"generation":13,"onset_ms":5295,"onset_sample_48k":2795520,"p50_ms":1632,"p95_ms":5439,"playback_ms":189,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":97,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":4881,"generation":14,"onset_ms":5151,"onset_sample_48k":3133440,"p50_ms":1632,"p95_ms":5439,"playback_ms":172,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":98,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":15,"draft_ms":null,"first_clause_ms":5270,"generation":15,"onset_ms":5524,"onset_sample_48k":3471360,"p50_ms":4536,"p95_ms":5524,"playback_ms":139,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":115,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":16,"draft_ms":null,"first_clause_ms":5191,"generation":16,"onset_ms":5416,"onset_sample_48k":3811200,"p50_ms":4536,"p95_ms":5524,"playback_ms":129,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":96,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":17,"draft_ms":null,"first_clause_ms":414,"generation":17,"onset_ms":618,"onset_sample_48k":3913920,"p50_ms":4536,"p95_ms":5524,"playback_ms":116,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":451,"generation":18,"onset_ms":676,"onset_sample_48k":4018560,"p50_ms":1632,"p95_ms":5524,"playback_ms":142,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":19,"draft_ms":null,"first_clause_ms":406,"generation":19,"onset_ms":628,"onset_sample_48k":4118400,"p50_ms":1632,"p95_ms":5524,"playback_ms":138,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":20,"draft_ms":null,"first_clause_ms":417,"generation":20,"onset_ms":653,"onset_sample_48k":4222080,"p50_ms":1284,"p95_ms":5439,"playback_ms":150,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":417,"generation":21,"onset_ms":686,"onset_sample_48k":4325760,"p50_ms":1284,"p95_ms":5439,"playback_ms":179,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":90,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":22,"draft_ms":null,"first_clause_ms":511,"generation":22,"onset_ms":792,"onset_sample_48k":4433280,"p50_ms":1226,"p95_ms":5439,"playback_ms":205,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":76,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":23,"draft_ms":null,"first_clause_ms":403,"generation":23,"onset_ms":667,"onset_sample_48k":4529280,"p50_ms":1226,"p95_ms":5439,"playback_ms":179,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":24,"draft_ms":null,"first_clause_ms":414,"generation":24,"onset_ms":673,"onset_sample_48k":4644480,"p50_ms":1225,"p95_ms":5439,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":97,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":25,"draft_ms":null,"first_clause_ms":417,"generation":25,"onset_ms":656,"onset_sample_48k":4757760,"p50_ms":1225,"p95_ms":5439,"playback_ms":154,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":26,"draft_ms":null,"first_clause_ms":405,"generation":26,"onset_ms":637,"onset_sample_48k":4871040,"p50_ms":1141,"p95_ms":5439,"playback_ms":146,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":27,"draft_ms":null,"first_clause_ms":428,"generation":27,"onset_ms":622,"onset_sample_48k":4973760,"p50_ms":1141,"p95_ms":5439,"playback_ms":113,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":81,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":28,"draft_ms":null,"first_clause_ms":423,"generation":28,"onset_ms":658,"onset_sample_48k":5076480,"p50_ms":1130,"p95_ms":5439,"playback_ms":146,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":29,"draft_ms":null,"first_clause_ms":430,"generation":29,"onset_ms":689,"onset_sample_48k":5180160,"p50_ms":1130,"p95_ms":5439,"playback_ms":171,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":30,"draft_ms":null,"first_clause_ms":437,"generation":30,"onset_ms":655,"onset_sample_48k":5293440,"p50_ms":1096,"p95_ms":5439,"playback_ms":132,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":1324,"first_clause_ms":2074,"generation":31,"onset_ms":2319,"onset_sample_48k":5475840,"p50_ms":1096,"p95_ms":5439,"playback_ms":192,"resume_ms":2,"review_ms":748,"reviewed":true,"synthesis_ms":53,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        },
+        {
+          "actor": "studio-fox",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9844,
+            7975,
+            29752,
+            25523,
+            20820,
+            24606,
+            9410,
+            17380,
+            26389,
+            21831,
+            9991,
+            7974,
+            29752,
+            25552,
+            20784,
+            24669,
+            9447,
+            17352,
+            26498,
+            21917,
+            9920,
+            7911,
+            29753,
+            25552,
+            20892,
+            24635,
+            9400,
+            17448,
+            26498,
+            21780,
+            29892
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 685,
+          "p95_ms": 1183,
+          "review_ms": 656,
+          "warm_ms": 25,
+          "metrics": {
+            "actor": "studio-fox",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 0,
+            "onset_p95_generation": 6,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 0
+              },
+              "first_clause_ms": {
+                "p50": 435,
+                "p95": 937,
+                "at_onset_p95": 937
+              },
+              "synthesis_ms": {
+                "p50": 86,
+                "p95": 98,
+                "at_onset_p95": 90
+              },
+              "playback_ms": {
+                "p50": 153,
+                "p95": 222,
+                "at_onset_p95": 156
+              },
+              "onset_ms": {
+                "p50": 685,
+                "p95": 1183,
+                "at_onset_p95": 1183
+              }
+            },
+            "reviewed": {
+              "draft_ms": 403,
+              "review_ms": 656,
+              "resume_ms": 12,
+              "onset_ms": 1308
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "prompt_eval_ms": [
+            1032.19,
+            676.04,
+            700.24,
+            724.03,
+            740.44,
+            751.46,
+            711.35,
+            213.22,
+            229.16,
+            213.17,
+            220.43,
+            250.11,
+            212.16,
+            211.85,
+            234.3,
+            225.12,
+            225.62,
+            228.55,
+            228.58,
+            226.89,
+            214.17,
+            238.75,
+            221.97,
+            214.78,
+            217.62,
+            215.23,
+            207.8,
+            211.77,
+            218.11,
+            215.3,
+            208.75
+          ],
+          "samples": [
+            {"delivery_ms":1,"direct_turns":1,"draft_ms":null,"first_clause_ms":1221,"generation":1,"onset_ms":1561,"onset_sample_48k":128640,"p50_ms":1561,"p95_ms":1561,"playback_ms":181,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":158,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":2,"draft_ms":null,"first_clause_ms":863,"generation":2,"onset_ms":1183,"onset_sample_48k":249600,"p50_ms":1183,"p95_ms":1561,"playback_ms":222,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":98,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":3,"draft_ms":null,"first_clause_ms":887,"generation":3,"onset_ms":1149,"onset_sample_48k":362880,"p50_ms":1183,"p95_ms":1561,"playback_ms":171,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":91,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":4,"draft_ms":null,"first_clause_ms":909,"generation":4,"onset_ms":1169,"onset_sample_48k":504960,"p50_ms":1169,"p95_ms":1561,"playback_ms":168,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":91,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":5,"draft_ms":null,"first_clause_ms":927,"generation":5,"onset_ms":1129,"onset_sample_48k":629760,"p50_ms":1169,"p95_ms":1561,"playback_ms":121,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":81,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":6,"draft_ms":null,"first_clause_ms":937,"generation":6,"onset_ms":1183,"onset_sample_48k":758400,"p50_ms":1169,"p95_ms":1561,"playback_ms":156,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":90,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":7,"draft_ms":null,"first_clause_ms":899,"generation":7,"onset_ms":1097,"onset_sample_48k":884160,"p50_ms":1169,"p95_ms":1561,"playback_ms":104,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":94,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":8,"draft_ms":null,"first_clause_ms":464,"generation":8,"onset_ms":700,"onset_sample_48k":990720,"p50_ms":1149,"p95_ms":1561,"playback_ms":153,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":9,"draft_ms":null,"first_clause_ms":436,"generation":9,"onset_ms":687,"onset_sample_48k":1092480,"p50_ms":1149,"p95_ms":1561,"playback_ms":166,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":10,"draft_ms":null,"first_clause_ms":426,"generation":10,"onset_ms":661,"onset_sample_48k":1205760,"p50_ms":1129,"p95_ms":1561,"playback_ms":153,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":82,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":11,"draft_ms":null,"first_clause_ms":429,"generation":11,"onset_ms":685,"onset_sample_48k":1309440,"p50_ms":1129,"p95_ms":1561,"playback_ms":168,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":12,"draft_ms":null,"first_clause_ms":472,"generation":12,"onset_ms":799,"onset_sample_48k":1416960,"p50_ms":1097,"p95_ms":1561,"playback_ms":244,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":13,"draft_ms":null,"first_clause_ms":414,"generation":13,"onset_ms":702,"onset_sample_48k":1514880,"p50_ms":1097,"p95_ms":1561,"playback_ms":204,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":414,"generation":14,"onset_ms":675,"onset_sample_48k":1628160,"p50_ms":799,"p95_ms":1561,"playback_ms":173,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":15,"draft_ms":null,"first_clause_ms":435,"generation":15,"onset_ms":658,"onset_sample_48k":1741440,"p50_ms":799,"p95_ms":1561,"playback_ms":130,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":92,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":16,"draft_ms":null,"first_clause_ms":439,"generation":16,"onset_ms":675,"onset_sample_48k":1856640,"p50_ms":702,"p95_ms":1561,"playback_ms":149,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":17,"draft_ms":null,"first_clause_ms":424,"generation":17,"onset_ms":619,"onset_sample_48k":1957440,"p50_ms":702,"p95_ms":1561,"playback_ms":110,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":440,"generation":18,"onset_ms":653,"onset_sample_48k":2060160,"p50_ms":700,"p95_ms":1561,"playback_ms":131,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":82,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":19,"draft_ms":null,"first_clause_ms":432,"generation":19,"onset_ms":655,"onset_sample_48k":2160000,"p50_ms":700,"p95_ms":1561,"playback_ms":135,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":20,"draft_ms":null,"first_clause_ms":442,"generation":20,"onset_ms":674,"onset_sample_48k":2263680,"p50_ms":687,"p95_ms":1183,"playback_ms":145,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":419,"generation":21,"onset_ms":704,"onset_sample_48k":2367360,"p50_ms":700,"p95_ms":1183,"playback_ms":196,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":1,"direct_turns":22,"draft_ms":null,"first_clause_ms":442,"generation":22,"onset_ms":745,"onset_sample_48k":2471040,"p50_ms":700,"p95_ms":1183,"playback_ms":217,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":23,"draft_ms":null,"first_clause_ms":432,"generation":23,"onset_ms":721,"onset_sample_48k":2574720,"p50_ms":702,"p95_ms":1183,"playback_ms":202,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":24,"draft_ms":null,"first_clause_ms":415,"generation":24,"onset_ms":698,"onset_sample_48k":2688000,"p50_ms":700,"p95_ms":1183,"playback_ms":198,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":25,"draft_ms":null,"first_clause_ms":416,"generation":25,"onset_ms":632,"onset_sample_48k":2799360,"p50_ms":700,"p95_ms":1183,"playback_ms":128,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":26,"draft_ms":null,"first_clause_ms":435,"generation":26,"onset_ms":648,"onset_sample_48k":2914560,"p50_ms":698,"p95_ms":1183,"playback_ms":128,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":27,"draft_ms":null,"first_clause_ms":403,"generation":27,"onset_ms":601,"onset_sample_48k":3015360,"p50_ms":698,"p95_ms":1183,"playback_ms":113,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":28,"draft_ms":null,"first_clause_ms":408,"generation":28,"onset_ms":635,"onset_sample_48k":3118080,"p50_ms":687,"p95_ms":1183,"playback_ms":140,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":29,"draft_ms":null,"first_clause_ms":423,"generation":29,"onset_ms":620,"onset_sample_48k":3219840,"p50_ms":687,"p95_ms":1183,"playback_ms":124,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":73,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":null,"first_clause_ms":436,"generation":30,"onset_ms":661,"onset_sample_48k":3321600,"p50_ms":685,"p95_ms":1183,"playback_ms":140,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":403,"first_clause_ms":1071,"generation":31,"onset_ms":1308,"onset_sample_48k":3454080,"p50_ms":685,"p95_ms":1183,"playback_ms":185,"resume_ms":12,"review_ms":656,"reviewed":true,"synthesis_ms":52,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        },
+        {
+          "actor": "seed-san",
+          "clear_verified": true,
+          "decoded_peaks": [
+            9782,
+            7975,
+            29858,
+            25552,
+            20802,
+            24583,
+            9400,
+            17370,
+            26511,
+            21784,
+            9905,
+            7927,
+            30074,
+            25636,
+            20870,
+            24676,
+            9429,
+            17398,
+            26391,
+            21945,
+            9972,
+            7960,
+            29895,
+            25564,
+            21063,
+            24583,
+            9370,
+            17377,
+            26534,
+            21867,
+            29928
+          ],
+          "direct": 30,
+          "duplicate_stable": true,
+          "p50_ms": 680,
+          "p95_ms": 1194,
+          "review_ms": 674,
+          "warm_ms": 25,
+          "metrics": {
+            "actor": "seed-san",
+            "input": "typed",
+            "direct": 30,
+            "full_window": true,
+            "over_3000_ms": 0,
+            "onset_p95_generation": 4,
+            "stages": {
+              "delivery_ms": {
+                "p50": 0,
+                "p95": 1,
+                "at_onset_p95": 0
+              },
+              "first_clause_ms": {
+                "p50": 419,
+                "p95": 951,
+                "at_onset_p95": 913
+              },
+              "synthesis_ms": {
+                "p50": 86,
+                "p95": 94,
+                "at_onset_p95": 88
+              },
+              "playback_ms": {
+                "p50": 162,
+                "p95": 217,
+                "at_onset_p95": 193
+              },
+              "onset_ms": {
+                "p50": 680,
+                "p95": 1194,
+                "at_onset_p95": 1194
+              }
+            },
+            "reviewed": {
+              "draft_ms": 385,
+              "review_ms": 674,
+              "resume_ms": 18,
+              "onset_ms": 1322
+            }
+          },
+          "local_prompt_tokens": [
+            47,
+            29,
+            30,
+            31,
+            31,
+            31,
+            29,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5,
+            5
+          ],
+          "prompt_eval_ms": [
+            1025.03,
+            665.77,
+            729.09,
+            723.41,
+            755.08,
+            750.62,
+            714.2,
+            218,
+            227.71,
+            215.4,
+            283.7,
+            214.59,
+            213.22,
+            218.97,
+            215.77,
+            210.25,
+            215.49,
+            209.42,
+            211.82,
+            210.54,
+            218.34,
+            213.41,
+            212.51,
+            221.38,
+            219.97,
+            213.57,
+            208.96,
+            211.01,
+            215.41,
+            219.85,
+            190.37
+          ],
+          "samples": [
+            {"delivery_ms":1,"direct_turns":1,"draft_ms":null,"first_clause_ms":1201,"generation":1,"onset_ms":1536,"onset_sample_48k":126720,"p50_ms":1536,"p95_ms":1536,"playback_ms":166,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":168,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":2,"draft_ms":null,"first_clause_ms":853,"generation":2,"onset_ms":1150,"onset_sample_48k":249600,"p50_ms":1150,"p95_ms":1536,"playback_ms":212,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":0,"direct_turns":3,"draft_ms":null,"first_clause_ms":906,"generation":3,"onset_ms":1162,"onset_sample_48k":364800,"p50_ms":1162,"p95_ms":1536,"playback_ms":162,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":94,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":4,"draft_ms":null,"first_clause_ms":913,"generation":4,"onset_ms":1194,"onset_sample_48k":506880,"p50_ms":1162,"p95_ms":1536,"playback_ms":193,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":5,"draft_ms":null,"first_clause_ms":949,"generation":5,"onset_ms":1179,"onset_sample_48k":645120,"p50_ms":1179,"p95_ms":1536,"playback_ms":138,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":92,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":6,"draft_ms":null,"first_clause_ms":951,"generation":6,"onset_ms":1191,"onset_sample_48k":787200,"p50_ms":1179,"p95_ms":1536,"playback_ms":153,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":7,"draft_ms":null,"first_clause_ms":892,"generation":7,"onset_ms":1067,"onset_sample_48k":911040,"p50_ms":1179,"p95_ms":1536,"playback_ms":87,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":8,"draft_ms":null,"first_clause_ms":458,"generation":8,"onset_ms":671,"onset_sample_48k":1017600,"p50_ms":1162,"p95_ms":1536,"playback_ms":130,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":82,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":0,"direct_turns":9,"draft_ms":null,"first_clause_ms":430,"generation":9,"onset_ms":670,"onset_sample_48k":1119360,"p50_ms":1162,"p95_ms":1536,"playback_ms":157,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":10,"draft_ms":null,"first_clause_ms":425,"generation":10,"onset_ms":648,"onset_sample_48k":1232640,"p50_ms":1150,"p95_ms":1536,"playback_ms":136,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":11,"draft_ms":null,"first_clause_ms":497,"generation":11,"onset_ms":750,"onset_sample_48k":1338240,"p50_ms":1150,"p95_ms":1536,"playback_ms":168,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":0,"direct_turns":12,"draft_ms":null,"first_clause_ms":419,"generation":12,"onset_ms":745,"onset_sample_48k":1440000,"p50_ms":1067,"p95_ms":1536,"playback_ms":242,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":13,"draft_ms":null,"first_clause_ms":418,"generation":13,"onset_ms":683,"onset_sample_48k":1539840,"p50_ms":1067,"p95_ms":1536,"playback_ms":177,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":14,"draft_ms":null,"first_clause_ms":414,"generation":14,"onset_ms":707,"onset_sample_48k":1655040,"p50_ms":750,"p95_ms":1536,"playback_ms":208,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":15,"draft_ms":null,"first_clause_ms":431,"generation":15,"onset_ms":690,"onset_sample_48k":1768320,"p50_ms":750,"p95_ms":1536,"playback_ms":169,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":16,"draft_ms":null,"first_clause_ms":425,"generation":16,"onset_ms":641,"onset_sample_48k":1881600,"p50_ms":745,"p95_ms":1536,"playback_ms":130,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":17,"draft_ms":null,"first_clause_ms":416,"generation":17,"onset_ms":590,"onset_sample_48k":1982400,"p50_ms":745,"p95_ms":1536,"playback_ms":85,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":18,"draft_ms":null,"first_clause_ms":418,"generation":18,"onset_ms":668,"onset_sample_48k":2087040,"p50_ms":707,"p95_ms":1536,"playback_ms":163,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":19,"draft_ms":null,"first_clause_ms":417,"generation":19,"onset_ms":655,"onset_sample_48k":2188800,"p50_ms":707,"p95_ms":1536,"playback_ms":151,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":86,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":20,"draft_ms":null,"first_clause_ms":415,"generation":20,"onset_ms":665,"onset_sample_48k":2288640,"p50_ms":690,"p95_ms":1194,"playback_ms":172,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":77,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":21,"draft_ms":null,"first_clause_ms":419,"generation":21,"onset_ms":696,"onset_sample_48k":2392320,"p50_ms":696,"p95_ms":1194,"playback_ms":190,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1680},
+            {"delivery_ms":1,"direct_turns":22,"draft_ms":null,"first_clause_ms":419,"generation":22,"onset_ms":721,"onset_sample_48k":2496000,"p50_ms":696,"p95_ms":1194,"playback_ms":217,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":720},
+            {"delivery_ms":1,"direct_turns":23,"draft_ms":null,"first_clause_ms":407,"generation":23,"onset_ms":680,"onset_sample_48k":2595840,"p50_ms":696,"p95_ms":1194,"playback_ms":189,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":24,"draft_ms":null,"first_clause_ms":421,"generation":24,"onset_ms":685,"onset_sample_48k":2711040,"p50_ms":690,"p95_ms":1194,"playback_ms":180,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":0,"direct_turns":25,"draft_ms":null,"first_clause_ms":415,"generation":25,"onset_ms":669,"onset_sample_48k":2824320,"p50_ms":690,"p95_ms":1194,"playback_ms":165,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":89,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":26,"draft_ms":null,"first_clause_ms":415,"generation":26,"onset_ms":647,"onset_sample_48k":2937600,"p50_ms":685,"p95_ms":1194,"playback_ms":144,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":87,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":27,"draft_ms":null,"first_clause_ms":405,"generation":27,"onset_ms":603,"onset_sample_48k":3038400,"p50_ms":685,"p95_ms":1194,"playback_ms":113,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":85,"transcription_ms":null,"trimmed_samples":1679},
+            {"delivery_ms":1,"direct_turns":28,"draft_ms":null,"first_clause_ms":412,"generation":28,"onset_ms":629,"onset_sample_48k":3141120,"p50_ms":683,"p95_ms":1194,"playback_ms":132,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":84,"transcription_ms":null,"trimmed_samples":1678},
+            {"delivery_ms":1,"direct_turns":29,"draft_ms":null,"first_clause_ms":413,"generation":29,"onset_ms":651,"onset_sample_48k":3244800,"p50_ms":683,"p95_ms":1194,"playback_ms":154,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":83,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":1,"direct_turns":30,"draft_ms":null,"first_clause_ms":418,"generation":30,"onset_ms":639,"onset_sample_48k":3346560,"p50_ms":680,"p95_ms":1194,"playback_ms":132,"resume_ms":null,"review_ms":null,"reviewed":false,"synthesis_ms":88,"transcription_ms":null,"trimmed_samples":1920},
+            {"delivery_ms":0,"direct_turns":30,"draft_ms":385,"first_clause_ms":1077,"generation":31,"onset_ms":1322,"onset_sample_48k":3479040,"p50_ms":680,"p95_ms":1194,"playback_ms":196,"resume_ms":18,"review_ms":674,"reviewed":true,"synthesis_ms":49,"transcription_ms":null,"trimmed_samples":1920}
+          ]
+        }
+      ]
+    }
+  ],
+  "speech": [
+    {
+      "actor": "orange-duck",
+      "decoded": {
+        "mp4": {
+          "decoded_samples": 675840,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 16959,
+              "hold_peak": 0,
+              "hold_samples": 90240
+            },
+            {
+              "answer_peak": 10686,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        },
+        "rtmp": {
+          "decoded_samples": 675840,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 16959,
+              "hold_peak": 0,
+              "hold_samples": 90240
+            },
+            {
+              "answer_peak": 10686,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        }
+      },
+      "loopback": true,
+      "model": "gemma4:26b",
+      "one_time_mix_checked": true,
+      "os": "windows",
+      "rejected_stale": 8,
+      "review_pause": 315024,
+      "samples": [
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 1,
+          "direct_turns": 1,
+          "draft_ms": null,
+          "first_clause_ms": 1055,
+          "generation": 1,
+          "held_through_48k": 197760,
+          "hold_ms": 2393,
+          "onset_ms": 1511,
+          "onset_sample_48k": 275520,
+          "p50_ms": 1511,
+          "p95_ms": 1511,
+          "playback_ms": 142,
+          "protected_at_48k": 84480,
+          "ready_through_48k": 88320,
+          "resume_ms": null,
+          "review_ms": null,
+          "reviewed": false,
+          "synthesis_ms": 176,
+          "transcription_ms": 137,
+          "trimmed_samples": 1198,
+          "unlock_refused": true
+        },
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 1,
+          "direct_turns": 1,
+          "draft_ms": 2765,
+          "first_clause_ms": 3455,
+          "generation": 4,
+          "held_through_48k": 433920,
+          "hold_ms": 2446,
+          "interruption": {
+            "generation": 3,
+            "had_audio": true,
+            "release_samples": 144,
+            "silent_sample": 315024,
+            "stop_us": 5424
+          },
+          "onset_ms": 3842,
+          "onset_sample_48k": 620160,
+          "p50_ms": 1511,
+          "p95_ms": 1511,
+          "playback_ms": 141,
+          "protected_at_48k": 314880,
+          "ready_through_48k": 318720,
+          "resume_ms": 10,
+          "review_ms": 680,
+          "reviewed": true,
+          "synthesis_ms": 50,
+          "transcription_ms": 195,
+          "trimmed_samples": 1920,
+          "unlock_refused": true
+        }
+      ],
+      "source": "synthetic Mandarin",
+      "threads": 12,
+      "version": "0.2.193"
+    },
+    {
+      "actor": "studio-fox",
+      "decoded": {
+        "mp4": {
+          "decoded_samples": 624640,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 16399,
+              "hold_peak": 0,
+              "hold_samples": 90240
+            },
+            {
+              "answer_peak": 10713,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        },
+        "rtmp": {
+          "decoded_samples": 624640,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 16399,
+              "hold_peak": 0,
+              "hold_samples": 90240
+            },
+            {
+              "answer_peak": 10713,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        }
+      },
+      "loopback": true,
+      "model": "gemma4:26b",
+      "one_time_mix_checked": true,
+      "os": "windows",
+      "rejected_stale": 8,
+      "review_pause": 290064,
+      "samples": [
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 0,
+          "direct_turns": 1,
+          "draft_ms": null,
+          "first_clause_ms": 864,
+          "generation": 1,
+          "held_through_48k": 184320,
+          "hold_ms": 2397,
+          "onset_ms": 1337,
+          "onset_sample_48k": 254400,
+          "p50_ms": 1337,
+          "p95_ms": 1337,
+          "playback_ms": 154,
+          "protected_at_48k": 72960,
+          "ready_through_48k": 74880,
+          "resume_ms": null,
+          "review_ms": null,
+          "reviewed": false,
+          "synthesis_ms": 186,
+          "transcription_ms": 133,
+          "trimmed_samples": 1198,
+          "unlock_refused": true
+        },
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 1,
+          "direct_turns": 1,
+          "draft_ms": 2156,
+          "first_clause_ms": 2946,
+          "generation": 4,
+          "held_through_48k": 407040,
+          "hold_ms": 2443,
+          "interruption": {
+            "generation": 3,
+            "had_audio": true,
+            "release_samples": 144,
+            "silent_sample": 290064,
+            "stop_us": 47473
+          },
+          "onset_ms": 3349,
+          "onset_sample_48k": 570240,
+          "p50_ms": 1337,
+          "p95_ms": 1337,
+          "playback_ms": 162,
+          "protected_at_48k": 289920,
+          "ready_through_48k": 291840,
+          "resume_ms": 17,
+          "review_ms": 773,
+          "reviewed": true,
+          "synthesis_ms": 52,
+          "transcription_ms": 188,
+          "trimmed_samples": 1920,
+          "unlock_refused": true
+        }
+      ],
+      "source": "synthetic Mandarin",
+      "threads": 12,
+      "version": "0.2.193"
+    },
+    {
+      "actor": "seed-san",
+      "decoded": {
+        "mp4": {
+          "decoded_samples": 611328,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 15804,
+              "hold_peak": 0,
+              "hold_samples": 92160
+            },
+            {
+              "answer_peak": 10726,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        },
+        "rtmp": {
+          "decoded_samples": 611328,
+          "origin_48k": 0,
+          "turns": [
+            {
+              "answer_peak": 15804,
+              "hold_peak": 0,
+              "hold_samples": 92160
+            },
+            {
+              "answer_peak": 10726,
+              "hold_peak": 0,
+              "hold_samples": 96000
+            }
+          ]
+        }
+      },
+      "loopback": true,
+      "model": "gemma4:26b",
+      "one_time_mix_checked": true,
+      "os": "windows",
+      "rejected_stale": 8,
+      "review_pause": 278544,
+      "samples": [
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 1,
+          "direct_turns": 1,
+          "draft_ms": null,
+          "first_clause_ms": 709,
+          "generation": 1,
+          "held_through_48k": 190080,
+          "hold_ms": 2400,
+          "onset_ms": 1133,
+          "onset_sample_48k": 246720,
+          "p50_ms": 1133,
+          "p95_ms": 1133,
+          "playback_ms": 131,
+          "protected_at_48k": 74880,
+          "ready_through_48k": 78720,
+          "resume_ms": null,
+          "review_ms": null,
+          "reviewed": false,
+          "synthesis_ms": 155,
+          "transcription_ms": 137,
+          "trimmed_samples": 1198,
+          "unlock_refused": true
+        },
+        {
+          "both_locked_at_start": true,
+          "competing_gesture_refused": true,
+          "delivery_ms": 1,
+          "direct_turns": 1,
+          "draft_ms": 2339,
+          "first_clause_ms": 2911,
+          "generation": 4,
+          "held_through_48k": 395520,
+          "hold_ms": 2432,
+          "interruption": {
+            "generation": 3,
+            "had_audio": true,
+            "release_samples": 144,
+            "silent_sample": 278544,
+            "stop_us": 18863
+          },
+          "onset_ms": 3332,
+          "onset_sample_48k": 556800,
+          "p50_ms": 1133,
+          "p95_ms": 1133,
+          "playback_ms": 140,
+          "protected_at_48k": 278400,
+          "ready_through_48k": 280320,
+          "resume_ms": 10,
+          "review_ms": 562,
+          "reviewed": true,
+          "synthesis_ms": 89,
+          "transcription_ms": 191,
+          "trimmed_samples": 1920,
+          "unlock_refused": true
+        }
+      ],
+      "source": "synthetic Mandarin",
+      "threads": 12,
+      "version": "0.2.193"
+    }
+  ],
+  "speech_metrics": [
+    {
+      "actor": "orange-duck",
+      "input": "speech",
+      "direct": 1,
+      "full_window": false,
+      "over_3000_ms": 0,
+      "onset_p95_generation": 1,
+      "stages": {
+        "transcription_ms": {
+          "p50": 137,
+          "p95": 137,
+          "at_onset_p95": 137
+        },
+        "delivery_ms": {
+          "p50": 1,
+          "p95": 1,
+          "at_onset_p95": 1
+        },
+        "first_clause_ms": {
+          "p50": 1055,
+          "p95": 1055,
+          "at_onset_p95": 1055
+        },
+        "synthesis_ms": {
+          "p50": 176,
+          "p95": 176,
+          "at_onset_p95": 176
+        },
+        "playback_ms": {
+          "p50": 142,
+          "p95": 142,
+          "at_onset_p95": 142
+        },
+        "onset_ms": {
+          "p50": 1511,
+          "p95": 1511,
+          "at_onset_p95": 1511
+        }
+      },
+      "reviewed": {
+        "draft_ms": 2765,
+        "review_ms": 680,
+        "resume_ms": 10,
+        "onset_ms": 3842
+      }
+    },
+    {
+      "actor": "studio-fox",
+      "input": "speech",
+      "direct": 1,
+      "full_window": false,
+      "over_3000_ms": 0,
+      "onset_p95_generation": 1,
+      "stages": {
+        "transcription_ms": {
+          "p50": 133,
+          "p95": 133,
+          "at_onset_p95": 133
+        },
+        "delivery_ms": {
+          "p50": 0,
+          "p95": 0,
+          "at_onset_p95": 0
+        },
+        "first_clause_ms": {
+          "p50": 864,
+          "p95": 864,
+          "at_onset_p95": 864
+        },
+        "synthesis_ms": {
+          "p50": 186,
+          "p95": 186,
+          "at_onset_p95": 186
+        },
+        "playback_ms": {
+          "p50": 154,
+          "p95": 154,
+          "at_onset_p95": 154
+        },
+        "onset_ms": {
+          "p50": 1337,
+          "p95": 1337,
+          "at_onset_p95": 1337
+        }
+      },
+      "reviewed": {
+        "draft_ms": 2156,
+        "review_ms": 773,
+        "resume_ms": 17,
+        "onset_ms": 3349
+      }
+    },
+    {
+      "actor": "seed-san",
+      "input": "speech",
+      "direct": 1,
+      "full_window": false,
+      "over_3000_ms": 0,
+      "onset_p95_generation": 1,
+      "stages": {
+        "transcription_ms": {
+          "p50": 137,
+          "p95": 137,
+          "at_onset_p95": 137
+        },
+        "delivery_ms": {
+          "p50": 1,
+          "p95": 1,
+          "at_onset_p95": 1
+        },
+        "first_clause_ms": {
+          "p50": 709,
+          "p95": 709,
+          "at_onset_p95": 709
+        },
+        "synthesis_ms": {
+          "p50": 155,
+          "p95": 155,
+          "at_onset_p95": 155
+        },
+        "playback_ms": {
+          "p50": 131,
+          "p95": 131,
+          "at_onset_p95": 131
+        },
+        "onset_ms": {
+          "p50": 1133,
+          "p95": 1133,
+          "at_onset_p95": 1133
+        }
+      },
+      "reviewed": {
+        "draft_ms": 2339,
+        "review_ms": 562,
+        "resume_ms": 10,
+        "onset_ms": 3332
+      }
+    }
+  ],
+  "prior_native": {
+    "workflow": 53029923741,
+    "revision": "28126a8bbd69eb8ffd9d5c3174c911cbc9b3a0ff",
+    "jobs": [
+      {
+        "name": "Native Mac app (macos-26)",
+        "id": 164208251146,
+        "status": "completed",
+        "result": "success",
+        "checks": [
+          [
+            "Check Apple targets",
+            "success"
+          ],
+          [
+            "Repeat shared audio continuity with the packaged application",
+            "success"
+          ],
+          [
+            "Check timed microphone protection in the packaged Mac studio",
+            "success"
+          ],
+          [
+            "Relock a timed microphone after a stalled audio reader",
+            "success"
+          ],
+          [
+            "Verify the Mac programme clock and I/O driver",
+            "success"
+          ],
+          [
+            "Match the audio preflight with actual recording and receiver audio",
+            "success"
+          ]
+        ]
+      },
+      {
+        "name": "Native Mac app (macos-15-intel)",
+        "id": 164208251236,
+        "status": "in_progress",
+        "result": null,
+        "checks": [
+          [
+            "Check Apple targets",
+            "success"
+          ],
+          [
+            "Repeat shared audio continuity with the packaged application",
+            "success"
+          ],
+          [
+            "Check timed microphone protection in the packaged Mac studio",
+            "success"
+          ],
+          [
+            "Relock a timed microphone after a stalled audio reader",
+            "success"
+          ],
+          [
+            "Verify the Mac programme clock and I/O driver",
+            "success"
+          ],
+          [
+            "Match the audio preflight with actual recording and receiver audio",
+            "success"
+          ]
+        ]
+      }
+    ]
+  },
+  "native_workflow_at_check": {
+    "id": 53038104153,
+    "run_number": 268,
+    "head_sha": "513e07486ffdc48b878f94c380828776e92e222f",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53038104153"
+  },
+  "open": [
+    "In both runs the first presenter's requests 8 through 16 took longer after history rotation, with 194 to 199 prompt tokens evaluated per request. In the second run the slowest stage on its P95 turn was first-clause generation at 5,113 ms out of 5,439 ms. This is a workload observation. The repeated questions and fixed order preclude a controlled comparison of avatar formats.",
+    "Retest unique prompts, model and renderer combinations and warmed speech series. Actual microphone, platform playback, long-run performance, physical nodes and native Mac verification of this version remain outstanding."
+  ]
+}

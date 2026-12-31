@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Presenter answer timing (0.2.193 development preview)
+
+[Source 5a4984b2](https://github.com/jihuisoftware/orange-streaming/commit/5a4984b23382dbe17e3e58d1566540a57c8ae306) · [Operator guide](question-timing.md) · [Trial measurements](evidence/windows-question-timing-0.2.193.json) · [Independent checks](../tools/test-support/question-timing.mjs)
+
+The studio and Windows rooms show separate timing windows for text submissions and automatic voice releases. Reviewed answers separate draft generation, approval and synthesis startup. The latest 30 direct audible answers per input and model determine P50 and P95. Clearing memory resets both windows.
+
+Windows recorded 180 direct and six reviewed typed answers in two runs with three built-in presenters. Every reported onset had nearby decoded speech. Repeated IDs did not change the result. Without a concurrent build, direct text P95 was 5,439 ms for orange-duck, 1,183 ms for studio-fox and 1,194 ms for seed-san. The same short questions ran in a fixed order, so later presenters benefited from a different cache state. The first series slowed on turns 8–16 in both runs. The second run spent 5,113 ms generating the first clause of the P95 turn.
+
+Three direct synthetic Mandarin releases reached the programme in 1,511, 1,337 and 1,133 ms. Three additional reviewed responses retained separate approval times. Recordings and local receivers stayed quiet during protected holds and carried the replies. This short sample cannot establish the warmed voice acceptance target.
+
+The workspace passed 1,447 tests with 483 skipped in both runs. All 45 Node tests and strict lint on Windows and both Apple targets passed. Earlier microphone protection checks passed on both Mac architectures at 28126a8b. [Native verification of the new preview](https://github.com/jihuisoftware/orange-streaming/actions/runs/53038104153) is separate.
+
+
 ## 2027-01-01 · Windows 0.2.192 beta and offline node checks
 
 [Source 4066587d](https://github.com/jihuisoftware/orange-streaming/commit/4066587dd627f898ade14c8f2c917896cd6161b7) · [Beta guide](windows-beta.md) · [Deployment check](node-package.md) · [Measurements and hashes](evidence/windows-beta-0.2.192.json)
