@@ -1,5 +1,7 @@
 //! Test the entire rehearsal through the same right-hand controls as a show.
 use super::*;
+#[cfg(windows)]
+mod announcements;
 
 fn load_preview(ctx: &egui::Context, editor: &mut Editor, expected: u32) {
     let deadline = Instant::now() + Duration::from_secs(12);
