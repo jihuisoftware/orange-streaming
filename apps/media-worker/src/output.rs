@@ -1,4 +1,5 @@
 mod feedback;
+mod opening;
 mod reconnect;
 mod retry;
 use crate::config::Destination;
@@ -71,8 +72,15 @@ impl Group {
     }
 
     pub fn publish(&mut self, dest: Destination, feed: Feed, control: retry::Control) {
+        // Subscribe before acknowledging a new upstream. Its first IDR
+        // can arrive before the sender task is polled for the first time.
+        let initial = if *control.enabled.borrow() {
+            opening::Input::prepare(&feed)
+        } else {
+            None
+        };
         self.tasks
-            .spawn(run(dest, feed, control, self.finish.subscribe()));
+            .spawn(run(dest, feed, control, self.finish.subscribe(), initial));
     }
 
     // On failure, cancel immediately. Wait for every socket to be dropped
@@ -100,6 +108,7 @@ async fn run(
     feed: Feed,
     control: retry::Control,
     mut finish: watch::Receiver<bool>,
+    mut initial: Option<opening::Input>,
 ) {
     let retry::Control {
         mut enabled,
@@ -113,7 +122,10 @@ async fn run(
             "ca_sha256":dest.trust_anchor.as_ref().and_then(|a|a.fingerprint().ok())}),
     );
     while !*finish.borrow() && enabled.has_changed().is_ok() {
-        if !*enabled.borrow_and_update() {
+        // Leave an early subscription's watch version untouched. A
+        // disable/enable pair must cancel even before the first poll.
+        let early = initial.take();
+        if early.is_none() && !*enabled.borrow_and_update() {
             quality.previous_video = None;
             quality.backoff.reset();
             status(&dest.id, "stopped", 0);
@@ -131,6 +143,7 @@ async fn run(
             &mut enabled,
             &mut finish,
             &reconnect,
+            early.or_else(|| opening::Input::prepare(&feed)),
         )
         .await;
         if let Err(error) = result
@@ -346,6 +359,7 @@ async fn attempt(
     enabled: &mut watch::Receiver<bool>,
     finish: &mut watch::Receiver<bool>,
     reconnect: &reconnect::Slot,
+    mut early: Option<opening::Input>,
 ) -> Result<()> {
     let started = Instant::now();
     let mut publisher = tokio::select! {
@@ -353,13 +367,15 @@ async fn attempt(
         _=finish.changed()=>return Ok(()),
         _=enabled.changed()=>return Ok(()),
         result=timeout(Duration::from_secs(12),Publisher::connect(dest))=>result??,
+        _=opening::Input::collect(&mut early,feed)=>unreachable!(),
     };
+    let input = opening::Input::connected(feed, early);
     let (mut link, interrupt) = reconnect.begin();
     let restart = tokio::select! {
         biased;
         _=enabled.changed()=>false,
         Ok(())=interrupt=>true,
-        result=forward(dest,feed,quality,&mut publisher,started,finish,&mut link)=>{result?;false},
+        result=forward(dest,input,quality,&mut publisher,started,finish,&mut link)=>{result?;false},
     };
     let number = link.id;
     drop(link);
@@ -386,7 +402,7 @@ async fn attempt(
 
 async fn forward(
     dest: &Destination,
-    feed: &Feed,
+    input: opening::Input,
     quality: &mut Quality,
     publisher: &mut Publisher,
     started: Instant,
@@ -401,7 +417,11 @@ async fn forward(
     probes.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut key_wait_ms = 0;
     let connection = link.id;
-    let (mut headers, mut rx) = feed.subscribe();
+    let opening::Input {
+        mut headers,
+        packets: mut rx,
+    } = input;
+    let opening = rx.metrics();
     let mut base = None;
     let origin_clock = crate::monitor::origin();
     let mut attempt = Attempt {
@@ -525,6 +545,7 @@ async fn forward(
                         stats["network"]=serde_json::json!(publisher.network);
                         stats["connect_ms"]=serde_json::json!(connected.duration_since(started).as_millis());
                         stats["keyframe_wait_ms"]=serde_json::json!(key_wait_ms);
+                        if let Some(prefix)=&opening {stats["relay_opening"]=serde_json::json!(prefix);}
                         publisher.feedback.report(&mut stats,Instant::now());
                         if !first {
                             let seconds=last_report.elapsed().as_secs_f64();

@@ -45,6 +45,8 @@ pub struct Routed {
     pub message: Message,
     pub video_number: Option<u64>,
 }
+pub(crate) const FEED_CAPACITY: usize = 128;
+
 #[derive(Clone)]
 pub struct Feed {
     record: bool,
@@ -65,7 +67,7 @@ impl Feed {
             record: true,
             recorder,
             canvas,
-            tx: broadcast::channel(128).0,
+            tx: broadcast::channel(FEED_CAPACITY).0,
             video_number: Default::default(),
             want_key: Default::default(),
             headers: Default::default(),
@@ -152,6 +154,10 @@ impl Feed {
             video_number,
         });
         Ok(())
+    }
+
+    pub fn external(&self) -> bool {
+        self.canvas.is_none()
     }
 
     pub fn subscribe(&self) -> (Headers, broadcast::Receiver<Routed>) {

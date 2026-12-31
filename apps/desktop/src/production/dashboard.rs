@@ -168,6 +168,13 @@ pub(crate) fn link(
         ui.weak(path.summary())
             .on_hover_text("仅一次连接进入握手。地址切换不代表多次开播。");
     }
+    if let Some(start) = link.relay_opening.filter(|s| s.valid()) {
+        ui.weak(format!(
+            "转推开头保留 {} 帧 · 首帧已等待 {} ms",
+            start.frames, start.age_ms
+        ))
+        .on_hover_text("连接建立期间暂存的上游画面。仅表示本机发送状态，请另行核对平台播放。");
+    }
     let info = format!(
         "建立连接 {} ms · 等待关键帧 {} ms",
         link.connect_ms, link.keyframe_wait_ms

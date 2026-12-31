@@ -2,6 +2,9 @@
 //! packet across the join. Compare against the uninterrupted RTMP output.
 use super::*;
 
+#[path = "opening.rs"]
+mod opening;
+
 fn request(part: u32, revision: u64, cancel: bool) -> Value {
     json!({"command":"split_recording","session_id":ID,
         "edit":{"run":1,"part":part,"revision":revision,"cancel":cancel,"keep_recent":null}})

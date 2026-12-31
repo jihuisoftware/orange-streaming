@@ -526,6 +526,8 @@ Check [backup recovery timing](recording-relocation.md#check-a-storage-interrupt
 
 For [storage fault recovery](recording-relocation.md#arm-a-backup-directory), verify a single approved switch while publishing to two destinations, one recording run, an uninterrupted countdown and successful playback of the new file. Preserve earlier segments and verify a recording-only case with the desktop detached.
 
+For [external RTMP openings](relay-start.md), verify that enabled destinations retain a recent starting IDR while connecting. Compare each received AVC and AAC packet with the recording. Exercise a long handshake, a disabled route and a failed attempt independently.
+
 **0.2.188** · [Connection recovery](dual-stack.md) now tries another server address while a preferred route is still waiting. Record the selected family and address attempt number per actual sending connection. Tests continue to require an independently decodable output after recovery and uninterrupted healthy destinations.
 
 The development build adds an [explicit RTMP and RTMPS connection check](route-check.md). The desktop can distinguish network, TLS and RTMP failures without a stream key. Normal preflight stays offline. Confirmed publication and viewer verification remain separate.

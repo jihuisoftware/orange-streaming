@@ -117,8 +117,32 @@ impl NetworkPath {
     }
 }
 
+/// External packets ready when an approved RTMP connection finishes opening.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+pub struct RelayOpening {
+    pub age_ms: u64,
+    pub packets: usize,
+    pub bytes: usize,
+    pub frames: usize,
+}
+impl RelayOpening {
+    pub const MAX_PACKETS: usize = 96;
+    pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+    pub const MAX_AGE_MS: u64 = 1000;
+
+    pub fn valid(self) -> bool {
+        self.frames > 0
+            && self.frames <= self.packets
+            && self.packets <= Self::MAX_PACKETS
+            && (1..=Self::MAX_BYTES).contains(&self.bytes)
+            && self.age_ms <= Self::MAX_AGE_MS
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 pub struct Link {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_opening: Option<RelayOpening>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub network: Option<NetworkPath>,
     pub connect_ms: u64,

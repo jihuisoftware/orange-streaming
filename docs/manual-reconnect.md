@@ -19,6 +19,8 @@ After reconnection, inspect the destination's platform player again and register
 
 The [sender](../apps/media-worker/src/output.rs) exposes a [single-use request](../apps/media-worker/src/output/reconnect.rs) for an established connection. The local control channel checks the session and destination. A click for an old connection cannot interrupt its successor, affect another route or shorten a pending retry. The [confirmation](../apps/desktop/src/production/dashboard/reconnect.rs) expires with the connection, a stale status snapshot or a change of session.
 
+For an external source, each new connection can retain a [short opening](relay-start.md) beginning at a keyframe received during that attempt. It never reuses the previous connection's pending pictures.
+
 The same sender task drops its current socket before opening another. It discards the old queue and starts a new RTMP or RTMPS session with the same URL, stream key, certificate checks and canvas. It sends fresh headers and starts on a keyframe. For an external relay the original upstream publisher stays connected. A failed replacement goes through normal automatic backoff. [Scheduled team broadcasts](team-retry.md) retain their separate lease and retry controls.
 
 The [interruption history](../crates/sessions/src/timeline.rs) records the original connection number, time to the first new media write, connection setup time and keyframe wait. The operator action does not count as a failed attempt. Actual failures during recovery still count. Exports use destination aliases.

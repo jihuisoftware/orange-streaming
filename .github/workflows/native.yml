@@ -177,6 +177,15 @@ jobs:
           $report = cargo test --locked -p orange-media-worker --test interop recording::retry::manual_retry_is_one_shot_and_keeps_the_healthy_connection -- --ignored --exact --nocapture
           $report
           if ($LASTEXITCODE -ne 0 -or !($report -match 'Manual retry .*"duplicate_rejected":true')) { throw 'Missing isolated manual retry verification' }
+      - name: Verify external relay openings and isolation across handshakes
+        run: |
+          $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $report = cargo test --locked -p orange-media-worker --test interop recording::mp4::manual_split::opening::external_opening_preserves_the_first_idr_only_for_the_current_attempt -- --ignored --exact --nocapture
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Relay opening failed' }
+          foreach ($case in 'short', 'expired', 'toggle', 'retry') {
+            if (@($report -match ('Relay opening evidence .*"case":"' + $case + '"')).Count -ne 1) { throw "Missing relay opening check for $case" }
+          }
       - name: Verify relay shutdown and interruption with local workers
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
