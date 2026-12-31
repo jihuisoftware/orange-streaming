@@ -24,7 +24,7 @@ In **逐帧耗时**, **开场预编码已备妥** means a usable group was prepa
 
 ## Reusing a group of pictures
 
-- At a whole programme second the worker can start collecting one group with an actual IDR. It accepts one immediately timestamped AVC access unit per tick with zero composition offset. The remaining packets must contain non-IDR pictures. An extra keyframe or a missing packet disqualifies the group.
+- At a whole programme second the worker can start collecting one group with an actual IDR. It accepts one immediately timestamped AVC access unit per tick with zero composition offset. A regular group must contain only non-IDR pictures after the first picture. An extra keyframe or a missing packet disqualifies the group.
 - The encoder thread collects all 25 or 30 pictures. It transfers a complete group to the programme thread only with a successful, timely reply. The next second starts at the saved IDR. For each subsequent tick the programme thread reconstructs the expected picture at that point in the cycle. Every RGBA byte must match the new render, including alpha, overlays and credits.
 - On a match the lane returns the corresponding compressed packet at the current programme timestamp without dispatching a codec request. Audio, monitoring and the programme clock continue normally. No prediction crosses from a replayed group into newly encoded video.
 - A mismatch stops the current prediction chain immediately. When returning to native encoding after reuse, the encoder must supply a fresh IDR even on a mid-second emergency cover. A missing IDR triggers [recovery](recording-encoder-recovery.md). A clock gap, explicit refresh, timeout or codec failure clears both saved groups.
@@ -37,6 +37,14 @@ A concurrent Mac output can retain the last complete group while it learns or pl
 - A still can also restart between whole seconds. The lane compares every byte, begins at the saved IDR and follows the original packet order through the remaining ticks. The next whole second begins at the IDR again. Even one changed pixel or alpha value prevents a match.
 - A new subscriber can use a matching keyframe. If there is no eligible one, the worker asks the native codec for a keyframe. Recovery from a missed encoder deadline always requires a fresh picture.
 - Each lane permits at most one mid-second restart per programme second. It skips that restart directly after a keyframe and on the last tick of the second. Bytes already delivered in the second plus the proposed prefix must fit the configured one-second video payload budget. This limit controls reuse. Live encoding can still have bitrate peaks.
+
+## One-second slides between clock boundaries
+
+An automated cut can show a still for exactly one second without covering a whole clock-aligned second. For example, at 25 fps a slide that starts five frames into a second has 20 frames before the next boundary and five after it. When returning from local reuse, the encoder can now learn the slide from that single visit. The existing IDR at the cut and the IDR at the next whole second start two independent sequences.
+
+- The worker needs all 25 or 30 timely pictures, exact matches of every RGBA byte, both IDRs at the expected positions and the usual one-second payload budget. Motion, an unexpected keyframe, an explicit refresh or a missing picture invalidates the attempt. Cuts directly after or before a whole second are excluded.
+- Only the order of the two complete sequences in memory changes. The live clock, forced keyframes and output timestamps stay unchanged. Re-entry between whole seconds uses a single sequence long enough to reach the next boundary, beginning at its own IDR. If neither sequence fits, the encoder takes the live path.
+- The shared 55 ms wait limit, maximum of two histories per lane and one early restart per second still apply. The first visit needs real compression. A slow first submission can still miss its deadline.
 
 ## Bounding memory and work
 
@@ -55,6 +63,8 @@ Run `cargo test --workspace --locked -- static_work` for the state and timing te
 ```sh
 cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --test-threads=1 --nocapture native::parallel::still::decode::
 ```
+
+The short-visit decoder test alternates two colours for four one-second visits, beginning five frames after a whole second. It decodes every pixel of the scaled pictures and checks each cut, keyframe and timestamp. Only the first second of each colour requires native work. The returning-slide case separately decodes a subscriber joining mid-show.
 
 The [mixed-layout check](../apps/media-worker/src/native/parallel/still/decode/layouts.rs) runs a moving landscape overlay alongside a static portrait and a clean landscape. It compares the live renderer to a fresh one and decodes all three streams. The landscape motion must begin at sample zero. Each static output must need only one opening composition.
 

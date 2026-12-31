@@ -1,4 +1,6 @@
-# Orange Streaming · 0.2.190 开发预览
+# Orange Streaming · Windows 0.2.190 内测
+
+[Windows 0.2.190](windows-beta.md) keeps team schema 27. The Windows packages remain unsigned. The Mac build can learn [short static visits](static-encoding.md#one-second-slides-between-clock-boundaries) that straddle a whole second. Native Mac receiver timing still requires verification.
 
 A [timed microphone release](timed-microphone.md#recovering-from-an-audio-interruption) now ends on signal loss even if the same capture service stays connected. The desk shows interruptions separately from reconnects.
 
@@ -6,7 +8,7 @@ The [audio review](sound-desk.md#开播前核对声音去向) flags presenter sp
 
 [Window recovery and short interruptions](native-capture.md#restore-the-selected-mac-window) now clear delayed images across readers. Mac window recovery still requires a live session with screen access.
 
-The independent studio now offers [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac). Native device and hot-plug checks remain open. Windows 0.2.189 remains the latest packaged beta.
+The independent studio now offers [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac). Native device and hot-plug checks remain open. Windows device acceptance is separate.
 
 [Windows 0.2.189](windows-beta.md) adds [team audio alerts](team-audio-alerts.md) and [separate sound checks for recovery](recovery.md). Team services require PostgreSQL schema 27. Follow the [maintenance procedure](team-upgrades.md) before starting the service. Windows packages are unsigned. Keep a matching database backup for rollback to 0.2.188.
 

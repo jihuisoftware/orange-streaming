@@ -96,6 +96,74 @@ fn static_work_still_restarts_follow_the_original_prediction_chain_and_clock() {
 }
 
 #[test]
+fn static_work_split_never_enters_a_prediction_chain_at_a_delta() {
+    let pixels = [17; 128 * 100];
+    for (frame, spent, expected) in [
+        (3, 0, None),
+        (7, 374, Some(7)),
+        (7, 375, None),
+        (10, 0, Some(7)),
+        (24, 0, None),
+    ] {
+        let mut split = cycle(17, false);
+        split.split = 7;
+        split.group[7] = Bytes::from_static(&[0x17, 1, 0, 0, 0, 17, 7]);
+        let mut cache = Cache::default();
+        cache.encoded(&[], Some(split));
+        assert!(cache.lookup(&[2; 128 * 100], 0, STEP, false).is_none());
+        cache.used = spent;
+        let reply = cache.lookup(&pixels, frame * STEP, STEP, false);
+        assert_eq!(reply.is_some(), expected.is_some());
+        if let Some(first) = expected {
+            let (Message::Video(ms, b), true) = reply.unwrap() else {
+                panic!("restart")
+            };
+            assert_eq!(ms, frame as u32 * 40);
+            assert_eq!((b[0], b[6]), (0x17, first));
+            for i in frame + 1..25 {
+                let (Message::Video(_, b), false) =
+                    cache.lookup(&pixels, i * STEP, STEP, false).unwrap()
+                else {
+                    panic!("continuation")
+                };
+                assert_eq!((b[0], b[6]), (0x27, first + (i - frame) as u8));
+            }
+            assert!(cache.used <= 500);
+        }
+    }
+}
+
+#[test]
+fn static_work_split_prefix_can_cover_a_shorter_tail_but_never_two_restarts() {
+    let pixels = [43; 128 * 100];
+    let mut cache = Cache::default();
+    let mut split = cycle(43, false);
+    split.split = 19;
+    split.group[19] = Bytes::from_static(&[0x17, 1, 0, 0, 0, 43, 19]);
+    cache.encoded(&[], Some(split));
+    assert!(cache.lookup(&[1; 128 * 100], 0, STEP, false).is_none());
+    // Starting at 5 would need 20 frames. Frame 6 needs exactly 19.
+    assert!(cache.lookup(&pixels, 5 * STEP, STEP, false).is_none());
+    for i in 6..25 {
+        assert_eq!(
+            read(&mut cache, i, &pixels, false),
+            Some((43, (i - 6) as u8, i == 6))
+        );
+    }
+    for i in 25..=44 {
+        let (Message::Video(_, bytes), _) = cache.lookup(&pixels, i * STEP, STEP, false).unwrap()
+        else {
+            panic!("expected AVC")
+        };
+        assert_eq!(bytes[0] == 0x17, i == 25 || i == 44);
+    }
+    let _ = cache.lookup(&pixels, 45 * STEP, STEP, false).unwrap();
+    assert!(cache.lookup(&pixels, 46 * STEP, STEP, true).is_none());
+    assert!(cache.lookup(&pixels, 47 * STEP, STEP, false).is_none());
+    assert_eq!(read(&mut cache, 50, &pixels, false), Some((43, 0, true)));
+}
+
+#[test]
 fn static_work_bounds_early_restarts_and_rejects_partial_matches() {
     let pixels = [17; 128 * 100];
     let mut changed = pixels;

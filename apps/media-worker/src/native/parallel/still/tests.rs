@@ -5,6 +5,7 @@ use orange_program::video::Rate;
 struct Probe {
     calls: Vec<(u64, bool)>,
     bad_key: bool,
+    extra_key: bool,
     oversized: bool,
 }
 
@@ -14,7 +15,8 @@ impl Codec for Probe {
     }
     fn compress(&mut self, pixels: &[u8], at: u64, key: bool) -> Result<Vec<Message>> {
         self.calls.push((at, key));
-        let idr = (key || at.is_multiple_of(SECOND)) && !self.bad_key;
+        let idr = (key || at.is_multiple_of(SECOND) || std::mem::take(&mut self.extra_key))
+            && !self.bad_key;
         let mut data = vec![
             if idr { 0x17 } else { 0x27 },
             1,
@@ -203,6 +205,66 @@ fn static_work_local_cycle_obeys_order_refresh_and_discontinuities() {
             .unwrap();
         assert!(matches!(&packets[0],Message::Video(_,b) if b[0]==0x17 && b[6]==26));
         assert_eq!(lane.timing.reused, 6);
+    }
+}
+
+#[test]
+fn static_work_split_requires_two_real_idrs_and_one_whole_identical_second() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let n = u64::from(rate.fps());
+        for fault in [
+            "none", "extra", "motion", "budget", "join", "gap", "first", "last",
+        ] {
+            let mut encoder = Encoder::new(
+                Probe::default(),
+                &Profile {
+                    rate,
+                    bitrate_kbps: 500,
+                    ..Default::default()
+                },
+            );
+            let pixels = [42; 128];
+            for i in 0..n {
+                packet(&mut encoder, &pixels, i, false);
+            }
+            assert!(encoder.take_cycle().is_some());
+            let cut = n + match fault {
+                "first" => 1,
+                "last" => n - 1,
+                _ => 5,
+            };
+            for i in cut..cut + n {
+                let mut frame = pixels;
+                if fault == "motion" && i == cut + 2 {
+                    frame[127] ^= 1;
+                }
+                encoder.codec.oversized = fault == "budget" && i == cut + 3;
+                if fault == "gap" && i == cut + 2 {
+                    continue;
+                }
+                if fault == "extra" && i == cut + 2 {
+                    encoder.codec.extra_key = true;
+                }
+                packet(&mut encoder, &frame, i, fault == "join" && i == cut + 1);
+                if i + 1 < cut + n {
+                    assert!(encoder.take_cycle().is_none());
+                }
+            }
+            let cycle = encoder.take_cycle();
+            assert_eq!(cycle.is_some(), fault == "none", "{rate:?} {fault}");
+            if let Some(c) = cycle {
+                assert_eq!(c.split, 5);
+                assert!(c.history.still());
+                for (i, p) in c.group.iter().enumerate() {
+                    assert_eq!(p[0] == 0x17, i == 0 || i == 5);
+                    // The codec clock and order are unchanged within each chain.
+                    assert_eq!(
+                        p[6] as usize,
+                        n as usize + 1 + (i + n as usize - 5) % n as usize
+                    );
+                }
+            }
+        }
     }
 }
 

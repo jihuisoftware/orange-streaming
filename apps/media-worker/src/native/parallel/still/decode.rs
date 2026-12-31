@@ -183,7 +183,8 @@ fn static_work_decodes_returning_slides_and_a_new_subscriber() {
             }
             lane.begin(at, &mut pixels).unwrap();
             let hit = lane.local.is_some();
-            let expected = (n..cuts[0]).contains(&i) || (4 * n..refresh).contains(&i);
+            // One full visit spanning the second boundary now suffices.
+            let expected = (n..cuts[0]).contains(&i) || (cuts[0] + n..refresh).contains(&i);
             assert_eq!(hit, expected, "reuse on frame {i} at {rate:?}");
             hits += u64::from(hit);
             let until = Instant::now()
@@ -234,6 +235,69 @@ fn static_work_decodes_returning_slides_and_a_new_subscriber() {
                 "fps":n,"frames":end,"late_subscriber_frames":end-join,"join":join,"refresh":refresh,
                 "cuts":cuts,"reused":hits,"reentries":lane.timing.reentries,"hardware":lane.timing.hardware
             })
+        );
+    }
+}
+
+#[test]
+#[ignore = "native AVC, two off-boundary one-second slides and FFmpeg"]
+fn static_work_decodes_short_visits_across_the_second_boundary() {
+    use std::time::{Duration, Instant};
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        let n = u64::from(rate.fps());
+        let step = rate.samples() as u64;
+        let cut = n + 5;
+        let end = cut + 4 * n;
+        let mut lane = concurrent(rate);
+        let mut pixels = vec![0; 1280 * 720 * 4];
+        let mut avc = Vec::new();
+        append(lane.header.clone(), 0, &mut avc);
+        let red = |i: u64| i < cut || !((i - cut) / n).is_multiple_of(2);
+        for i in 0..end {
+            pixels.as_chunks_mut::<4>().0.fill(if red(i) {
+                [215, 25, 20, 255]
+            } else {
+                [20, 25, 215, 255]
+            });
+            let at = i * step;
+            lane.begin(at, &mut pixels).unwrap();
+            let hit = (n..cut).contains(&i) || i >= cut + n;
+            assert_eq!(lane.local.is_some(), hit, "{rate:?} frame {i}");
+            let until = if hit {
+                Instant::now()
+            } else {
+                Instant::now() + Duration::from_secs(3)
+            };
+            let packets = lane.finish(at, &mut pixels, until).unwrap();
+            let [Message::Video(_, b)] = packets.as_slice() else {
+                panic!("missing video")
+            };
+            if i % n == 0 || (i >= cut && i % n == 5) {
+                assert_eq!(b[0], 0x17);
+            }
+            append(packets[0].clone(), (at / 48) as u32, &mut avc);
+        }
+        let bytes = decode_rgb(avc, "scale=16:16:flags=area");
+        assert_eq!(bytes.len(), end as usize * 768);
+        for (i, frame) in bytes.as_chunks::<768>().0.iter().enumerate() {
+            assert!(
+                frame
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .all(|&[r, _, b]| if red(i as u64) {
+                        r > 155 && b < 80
+                    } else {
+                        b > 155 && r < 80
+                    }),
+                "wrong colour at {i}"
+            );
+        }
+        assert_eq!(lane.timing.reused, end - 2 * n);
+        assert_eq!(lane.timing.late, 0);
+        println!(
+            "Short visit evidence {}",
+            serde_json::json!({"fps":n,"frames":end,"reused":lane.timing.reused,"native":2*n,"first_cut":cut,"visits":4})
         );
     }
 }

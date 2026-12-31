@@ -452,6 +452,7 @@ jobs:
           test "$(grep -c 'Still AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Loop AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Return AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
+          test "$(grep -c 'Short visit evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Opening AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Layout AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
       - name: Verify playlist timing and final packets on two receivers

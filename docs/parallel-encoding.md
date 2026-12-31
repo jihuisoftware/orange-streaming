@@ -8,6 +8,8 @@ Try the [dual-output check](dual-trial.md) before a show to exercise both encode
 
 Concurrent Mac encoders can [reuse a complete second of still or repeating video](static-encoding.md) after verifying every input byte. The live timing panel reports successful reuse and the hardware selection returned by VideoToolbox when available.
 
+An exact still can also be learned during [a one-second visit starting between clock boundaries](static-encoding.md#one-second-slides-between-clock-boundaries). This can reduce the number of VideoToolbox submissions on subsequent visits. Inspect per-output skips independently of the reuse count.
+
 Dedicated Mac video encoder threads request the same user-initiated scheduling class as the capture audio threads. The request leaves higher inherited classes intact. It does not modify Tokio pool threads, change dispatch deadlines, extend a queue or allow late frames through. Watch both dispatch and encoding costs when testing recording failures. The full-volume check still requires zero skipped frames on both publishing connections.
 
 For H.264, the Mac backend asks VideoToolbox for zero frame delay. The setting is optional. When a callback has already returned its access unit, the encoder can forward it immediately. Otherwise it requests completion for that presentation time. The two-output dispatch deadline and loss accounting still apply.

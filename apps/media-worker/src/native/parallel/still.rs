@@ -17,6 +17,9 @@ const SECOND: u64 = crate::encode::RATE as u64;
 pub(super) struct Cycle {
     history: history::History,
     group: Vec<Bytes>,
+    // A still first seen after a cut can span the next second boundary.
+    // The two independent chains begin at this phase and at frame zero.
+    split: usize,
     limit: usize,
 }
 
@@ -105,6 +108,7 @@ impl<C: Codec> Codec for Encoder<C> {
             return Err("invalid still picture clock".into());
         }
         let discontinuity = at != self.next;
+        let after_reuse = discontinuity && self.next != 0 && !key;
         self.next = at.checked_add(self.step).ok_or("picture clock overflow")?;
         if key || discontinuity {
             self.discard();
@@ -128,13 +132,31 @@ impl<C: Codec> Codec for Encoder<C> {
         if (resuming || discontinuity) && Self::picture(&packets, ms, true).is_none() {
             return Err("missing IDR after video reuse or discontinuity".into());
         }
-        if index == self.cycle.group.len() && !pixels.is_empty() {
-            if let Some(data) = Self::picture(&packets, ms, index == 0)
+        let frames = (SECOND / self.step) as usize;
+        if after_reuse && index >= 2 && index + 1 < frames {
+            self.cycle.split = index;
+        }
+        // Only identical pixels can join two independent prediction chains.
+        // If motion arrives on a whole second, start a normal cycle there.
+        if self.cycle.split != 0
+            && !self.cycle.group.is_empty()
+            && !self.cycle.history.matches(0, pixels)
+        {
+            self.discard();
+        }
+        let split = self.cycle.split;
+        if index == (split + self.cycle.group.len()) % frames && !pixels.is_empty() {
+            if let Some(data) = Self::picture(&packets, ms, index == 0 || index == split)
                 && data.len() <= self.max_bytes.saturating_sub(self.bytes)
                 && self.cycle.history.record(pixels)
             {
                 self.bytes += data.len();
                 self.cycle.group.push(data.clone());
+                if split != 0 && self.cycle.group.len() == frames {
+                    // Phase order changes only at an actual IDR. The pixel
+                    // history needs no rotation because every frame matched.
+                    self.cycle.group.rotate_right(split);
+                }
             } else {
                 self.discard();
             }
