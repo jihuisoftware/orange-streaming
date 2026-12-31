@@ -1,5 +1,7 @@
 //! Audio approval belongs to one live edit. Never store it in a card or deck.
 use super::{Content, Result, Show, Spec};
+#[cfg(target_os = "macos")]
+use crate::apple_speech as orange_voice;
 use orange_program::presenter::Voice;
 
 const INVALID: &str = "invalid card narration";
