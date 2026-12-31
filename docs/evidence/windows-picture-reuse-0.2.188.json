@@ -1,0 +1,440 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "6be93896ba9000954d632430164d258dc36fdd08",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-picture-reuse",
+  "sha256": {
+    "orange-avatar-worker.exe": "5beb9a14e3882cfaffc6ff6ae8080a5234fd2cef2f32560525896f145f2a7599",
+    "orange-media-worker.exe": "107160c7b7a27aaf4d2b83551232b8306be04c084303211beddf52de9e2365fa",
+    "orange-streaming.exe": "a0e5cdb18cf346ca136e5ccc6ca7d44933bdef0138e6656c7d83828ffe9d7145",
+    "orange-team-server.exe": "30dc45e6462f010bea649788aaa39c2f92ed99138a9e3b1ac89bbb11fb6cea7b",
+    "portable.json": "51bb257dd12fe409bb10e78c4d009d8d641e9f2d409f23cf2f08d7e9dfdccb8e",
+    "studio.md": "35d77f1213a0cb0b26410d664847a6354afed295617f261ddeb45c056f6486c9"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1287,
+      "failed": 0,
+      "ignored": 445,
+      "threads": 2
+    },
+    "node": 14,
+    "workspace_with_uncommitted_changes_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "format_checked": true,
+    "additional_tests": [
+      "static_work_decodes_both_rates_and_a_fresh_cover",
+      "static_work_decodes_motion_with_a_midcycle_cut",
+      "late_clean_and_portrait_encoders_do_not_stop_the_other_feeds",
+      "primary_codec_loss_resumes_shared_recording_without_interrupting_portrait",
+      "record_then_select_routes_without_restarting_the_programme",
+      "native_reserve_stops_only_the_recording",
+      "failed_duration_patch_preserves_the_next_segment"
+    ]
+  },
+  "incident": {
+    "run": 215,
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52906942232/job/163802713824",
+    "architecture": "x86_64-apple-darwin",
+    "deferred": {
+      "parts": 3,
+      "skipped": 2,
+      "encoder_skips": 4,
+      "late": 3,
+      "peak_dispatch_us": 1424,
+      "peak_encode_us": 95676
+    },
+    "storage": {
+      "parts": 2,
+      "skipped": 1,
+      "encoder_skips": 1,
+      "late": 1,
+      "peak_dispatch_us": 68890,
+      "peak_encode_us": 43358
+    }
+  },
+  "method": [
+    "The Mac Intel incident values come from two public check annotations. The two peak components describe the same request within each check. These counters alone cannot establish which individual frames ran late.",
+    "The Windows test binary uses the common cycle logic around the local native software codec. The shipping optimization is active only on concurrent Mac encoder lanes. Windows production output, hardware selection and relay forwarding retain their existing behaviour.",
+    "The comparison probe rendered both 720p orientations at both rates. The patch payload includes first-touch restore blocks, excluding vector capacity and indices. The probe checked two complete repeats and then rejected a one-byte alpha change.",
+    "The motion exercise collected one second of native AVC at 1280 by 720. Frames from the next second until the cut had to complete without any codec wait. FFmpeg decoded every frame. The sweep start must be within one pixel at 320 pixels wide. The flash phase and every pixel of the subsequent blue cover were checked. A second test used two static colours and a forced refresh.",
+    "Additional Windows tests injected 630 ms stalls and native errors in the test binary, and used the packaged worker for staged publishing and recording faults. No production channel, account or physical capture device was used."
+  ],
+  "comparison": [
+    {
+      "fps": 25,
+      "height": 1280,
+      "image_bytes": 3686400,
+      "matches": 50,
+      "patch_bytes": 2611200,
+      "width": 720
+    },
+    {
+      "fps": 30,
+      "height": 1280,
+      "image_bytes": 3686400,
+      "matches": 60,
+      "patch_bytes": 2713600,
+      "width": 720
+    },
+    {
+      "fps": 25,
+      "height": 720,
+      "image_bytes": 3686400,
+      "matches": 50,
+      "patch_bytes": 2430720,
+      "width": 1280
+    },
+    {
+      "fps": 30,
+      "height": 720,
+      "image_bytes": 3686400,
+      "matches": 60,
+      "patch_bytes": 2488320,
+      "width": 1280
+    }
+  ],
+  "loop": [
+    {
+      "first_blue": 82,
+      "fps": 25,
+      "frames": 100,
+      "hardware": null,
+      "reused": 57,
+      "sweep_error_px_at_320": 1
+    },
+    {
+      "first_blue": 97,
+      "fps": 30,
+      "frames": 120,
+      "hardware": null,
+      "reused": 67,
+      "sweep_error_px_at_320": 1
+    }
+  ],
+  "still": [
+    {
+      "first_blue": 55,
+      "fps": 25,
+      "frames": 125,
+      "hardware": null,
+      "refresh": 107,
+      "reused": 30
+    },
+    {
+      "first_blue": 65,
+      "fps": 30,
+      "frames": 150,
+      "hardware": null,
+      "refresh": 127,
+      "reused": 35
+    }
+  ],
+  "deferred": {
+    "background_reopened": true,
+    "changes": 5,
+    "connections_before_confirmation": 0,
+    "duration_ms": 15080,
+    "local": [
+      {
+        "audio": 722,
+        "frames": 385,
+        "image_blocks": 386,
+        "indexed": true,
+        "peak": 4163
+      }
+    ],
+    "onward": [
+      {
+        "audio": 162,
+        "frames": 88,
+        "image_blocks": 88,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "onward_live_ms": 2960,
+    "onward_origin_ms": 3000,
+    "os": "windows",
+    "pre_roll_ms": 4080,
+    "preflight_targets": 2,
+    "relay_pre_roll_ms": 2040,
+    "resumed_origin_ms": 12480,
+    "selection_states": [
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ],
+      [
+        true,
+        true
+      ],
+      [
+        false,
+        false
+      ],
+      [
+        true,
+        false
+      ]
+    ],
+    "session_unchanged": true,
+    "stale_review_rejected": true,
+    "tall": [
+      {
+        "audio": 153,
+        "frames": 83,
+        "image_blocks": 83,
+        "indexed": true,
+        "peak": 4161
+      }
+    ],
+    "tall_live_ms": 3040,
+    "tall_origin_ms": 7680,
+    "version": "0.2.188",
+    "while_off_ms": 1320,
+    "wide": [
+      {
+        "audio": 312,
+        "frames": 168,
+        "image_blocks": 168,
+        "indexed": true,
+        "peak": 4161
+      },
+      {
+        "audio": 137,
+        "frames": 73,
+        "image_blocks": 74,
+        "indexed": true,
+        "peak": 4146
+      }
+    ],
+    "wide_origin_ms": 4280
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.07,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "The Windows exercises do not establish Mac performance. The original Mac full-volume and staged publication failures require native confirmation. A one-second cache cannot avoid initial native encoding, a forced refresh, dense motion or a changed frame. Physical devices, public streaming and release acceptance remain open."
+  ],
+  "storage": [
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "sync",
+      "free_before_mib": 508504,
+      "free_under_pressure_mib": 508504,
+      "os": "windows",
+      "parts": 4,
+      "reserve_mib": 32,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 349,
+        "change_ms": null,
+        "duration_ms": 7454,
+        "frames": 186,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 865,
+        "change_ms": 0,
+        "duration_ms": 18454,
+        "frames": 461,
+        "pairs": 17
+      },
+      "version": "0.2.188",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 865,
+        "change_ms": 0,
+        "duration_ms": 18454,
+        "frames": 461,
+        "pairs": 17
+      }
+    },
+    {
+      "arch": "x86_64",
+      "complete_parts": 3,
+      "fault": "reserve",
+      "free_before_mib": 508504,
+      "free_under_pressure_mib": 508465,
+      "os": "windows",
+      "parts": 3,
+      "reserve_mib": 508496,
+      "resumed": {
+        "abs_p95_ms": 0,
+        "audio": 347,
+        "change_ms": null,
+        "duration_ms": 7405,
+        "frames": 185,
+        "pairs": 6
+      },
+      "retries": 0,
+      "tall": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      },
+      "version": "0.2.188",
+      "wide": {
+        "abs_p95_ms": 0,
+        "audio": 769,
+        "change_ms": 0,
+        "duration_ms": 16406,
+        "frames": 410,
+        "pairs": 15
+      }
+    }
+  ],
+  "delivery_fields": [
+    "parts",
+    "max_target_skips",
+    "max_lagged_packets",
+    "max_encoder_skips",
+    "max_late_replies",
+    "peak_dispatch_us",
+    "peak_encode_us",
+    "reused",
+    "completed"
+  ],
+  "delivery": {
+    "deferred": [
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        27,
+        17605,
+        0,
+        724
+      ]
+    ],
+    "storage": [
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        29,
+        10280,
+        0,
+        364
+      ],
+      [
+        3,
+        0,
+        0,
+        0,
+        0,
+        29,
+        10280,
+        0,
+        466
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        29,
+        10280,
+        0,
+        874
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        37,
+        10127,
+        0,
+        362
+      ],
+      [
+        2,
+        0,
+        0,
+        0,
+        0,
+        37,
+        10127,
+        0,
+        362
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        37,
+        10127,
+        0,
+        774
+      ]
+    ]
+  },
+  "primary_stall": {
+    "fps": 30,
+    "resolution": "p540",
+    "retries": 0,
+    "shared_part_frames": [
+      56,
+      45,
+      45
+    ],
+    "stall_ms": 630,
+    "tall_audio_packets": 268,
+    "tall_frames": 171,
+    "tall_max_write_gap_ms": [
+      103,
+      103
+    ]
+  },
+  "clean_stall": {
+    "fps": 25,
+    "resolution": "p540",
+    "retries": 0,
+    "stall_ms": 630,
+    "wide_frames": 269,
+    "tall_frames": 233,
+    "cover_on_first_recovery": true,
+    "private_marker_frames": 0,
+    "clean_part_frames": [
+      47,
+      30,
+      171
+    ]
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52918938312"
+}

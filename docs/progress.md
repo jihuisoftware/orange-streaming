@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Exact loop reuse on concurrent Mac outputs (0.2.188 development preview)
+
+[Source 6be93896](https://github.com/jihuisoftware/orange-streaming/commit/6be93896ba9000954d632430164d258dc36fdd08) · [Encoding guide](static-encoding.md) · [Measurements](evidence/windows-picture-reuse-0.2.188.json)
+
+[An Intel Mac run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52906942232/job/163802713824) reported delayed encoder replies during staged publishing and storage pressure. Concurrent Mac lanes now compare a complete one-second cycle before dispatch, including small moving regions. Each exact match avoids a trip to the native codec. A changed picture after reuse requires an IDR. The 55 ms wait budget and zero-skip checks remain unchanged.
+
+A Windows test harness exercised the shared logic with its native software codec. FFmpeg checked all 220 moving and 275 still frames at 25 and 30 fps. The moving trials reused 57 and 67 frames respectively. The Windows production path remains unchanged. A staged broadcast kept a single recording, and both storage fault cases kept the local receivers connected with zero frame skips. Separate 630 ms stall injections checked recovery.
+
+The Windows workspace passed 1,287 tests with 445 ignored. Seven additional media tests and 14 Node checks passed. Strict Clippy passed on Windows and for both Apple targets. The Windows preview is at `target/portable-0.2.188-picture-reuse`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52918938312) was pending when checked. Mac throughput, real full-volume recovery, hardware and account acceptance remain open.
+
 ## 2026-12-31 · Spoken live announcements (0.2.188 development preview)
 
 [Windows source b3add4e4](https://github.com/jihuisoftware/orange-streaming/commit/b3add4e4f5388f5c26c5bdc1dfb07ed13800e0ed) · [Apple adapter 8691fbd0](https://github.com/jihuisoftware/orange-streaming/commit/8691fbd04993c91e26bc3dea00a33940ccc9c645) · [Operator guide](card-narration.md) · [Measurements](evidence/windows-card-narration-0.2.188.json)
