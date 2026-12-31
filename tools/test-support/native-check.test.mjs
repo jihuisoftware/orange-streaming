@@ -8,6 +8,74 @@ const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"
 const source = "apps/media-worker/tests/interop/storage_volume.rs";
 const launcher = "tools/test-support/native-check.mjs";
 
+function microphone(fps, os = "macos", extra = {}) {
+    return "Signal break evidence " + JSON.stringify({
+        fps, os, version, arch: "x86_64", new_breaks: 1, same_connection: true,
+        cut_48k: 48000, protected_blocks: 9, background_peaks: [125, 125, 125],
+        relocked: true, stale_rejected: true, confirmed_again: true, voice_returned: true,
+        dropped: 6000, recovery_dropped: os === "windows" ? (fps === 25 ? 3840 : 4160) : (fps === 25 ? 2880 : 2240),
+        ...extra,
+    });
+}
+
+test("native microphone jobs require both rates on the requested host", () => {
+    const commands = readFileSync(".github/workflows/native.yml", "utf8").split(/\r?\n/)
+        .filter(line => /native-check\.mjs (?:windows-)?mic cargo test /.test(line));
+    assert.equal(commands.length, 2);
+    for (const [job, os] of [["mic", "macos"], ["windows-mic", "windows"]]) {
+        assert.ok(commands.some(line => line.includes(" " + job + " cargo test ") &&
+            line.endsWith("--ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect")));
+        const d = new NativeDiagnostics(job, "x86_64");
+        assert.equal(d.annotations(0).length, 1);
+        d.line(microphone(25, os));
+        assert.equal(d.annotations(0).length, 1);
+        d.line(microphone(30, os));
+        assert.deepEqual(d.annotations(0), []);
+        assert.match(d.notices()[0], /voice returned/);
+        assert.equal(d.annotations(101).length, 1);
+        d.line(microphone(25, os));
+        assert.equal(d.annotations(0).length, 1);
+    }
+});
+
+test("microphone proof cannot hide bus leakage, a second break or missing speech", () => {
+    for (const extra of [{ background_peaks: [125, 126, 125] }, { protected_blocks: 8 }, { new_breaks: 2 },
+        { version: "0" }, { arch: "aarch64" }, { os: "windows" }, { cut_48k: 1919 }, { stale_rejected: false },
+        { recovery_dropped: 0 }, { dropped: 2240 }, { voice_returned: false }, { fps: { toString: 0 } }]) {
+        const d = new NativeDiagnostics("mic", "x86_64");
+        d.line(microphone(25));
+        d.line(microphone(30, "macos", extra));
+        assert.match(d.annotations(0)[0], /incomplete microphone/);
+    }
+});
+
+test("microphone failures publish fixed stage labels and bounded counters only", () => {
+    for (const panic of [false, true]) {
+        const d = new NativeDiagnostics("mic");
+        d.line("Mic check 30 resumed 1 80 1 0 0 2500 2240");
+        d.line("Mic check 25 private 1 80 1 0 0 2500 2240");
+        d.line("Mic check 25 stalled 1 161 1 0 0 2500 2240");
+        d.line("Signal break evidence private secret");
+        if (panic) d.line("thread 'private' panicked at apps/media-worker/src/mixer/mutes/tests.rs:42:5:");
+        const annotation = d.annotations(101)[0];
+        assert.match(annotation, /30 fps resumed.*queue 80 ms.*recovery 2240/);
+        if (panic) assert.match(annotation, /tests\.rs:42/);
+        assert.doesNotMatch(annotation, /private|secret|stalled/);
+    }
+});
+
+test("Windows workspace errors retain the repository location and exit status", () => {
+    const d = new NativeDiagnostics("windows-tests");
+    d.line("thread 'private' (123) panicked at crates\\capture\\src\\audio.rs:38:5:");
+    d.line("private assert message");
+    assert.deepEqual(d.annotations(0), []);
+    assert.deepEqual(d.notices(), []);
+    const notes = d.annotations(101);
+    assert.equal(notes.length, 1);
+    assert.match(notes[0], /file=crates\/capture\/src\/audio.rs,line=38,.*Windows workspace tests.*process exit 101/);
+    assert.doesNotMatch(notes[0], /private/);
+});
+
 test("both native routing jobs actually launch the same two Cargo tests", () => {
     const workflow = readFileSync(".github/workflows/native.yml", "utf8");
     const commands = workflow.split(/\r?\n/).map(line => line.trim())

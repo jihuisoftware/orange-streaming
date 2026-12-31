@@ -24,6 +24,8 @@ The **信号中断** count refers to interruptions after a complete block has be
 
 No timer is saved in a room or scene. The command does not open a microphone, enable a new route, change external RTMP audio or authorize team broadcasts. The event log records the programme sample, revision, affected inputs and lock result. The temporary capture identifier stays out of those events.
 
+In the 0.2.191 preview, an established shared reader that overflows resumes from the newest complete block plus its usual reserve. It discards the older backlog once. The desk and local session report include that count in total discarded samples and show its share as **其中恢复时清理**. This preserves headroom for the next packet. The interruption still cancels permission to speak.
+
 ## Reproduce the local checks
 
 Use a fresh Windows PowerShell session, a matching desktop and worker, and a local FFmpeg directory. The fixture uses a generated source, two loopback RTMP receivers and an MP4. It does not open a physical device.
@@ -37,6 +39,6 @@ cargo test --workspace --locked --bin orange-media-worker -- mixer::mutes::tests
 cargo test --workspace --locked --bin orange-media-worker -- timed_microphone_cuts_both_streams_then_only_the_recording --ignored --test-threads=1 --nocapture
 ```
 
-The stalled-reader case intentionally stops consuming the synthetic counter until the bounded queue loses samples. It checks the first resumed block and eight following blocks on all three buses. The source stays connected. A new confirmation must succeed and a stale one must fail.
+The stalled-reader case intentionally stops consuming the synthetic counter until the bounded queue loses samples. It checks the first resumed block and eight following blocks on all three buses. The source stays connected. A new confirmation must succeed and a stale one must fail. At both 25 and 30 fps, exactly one break is expected. The first newly authorized block must still carry only background audio. Fresh microphone audio must then reach all three buses within two seconds. The native check validates both rate reports and publishes only bounded stage and queue diagnostics on failure.
 
 If building locally, use `cargo xtask package-portable` in a fresh target directory and point the test at that build. In the first window, the stream receives the microphone while the recording carries system audio. With the microphone locked, the fixture swaps those routes. The second window sends the microphone only to the recording. A mixer edit ends it early. Peak measurements use 600 ms of decoded PCM starting 200 ms after each mark. They test steady-state routing. End-to-end latency needs separate measurement.

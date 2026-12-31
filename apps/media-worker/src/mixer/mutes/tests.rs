@@ -40,6 +40,11 @@ fn opening_inputs_keep_only_unlocked_pcm_from_sample_zero() {
 #[test]
 #[ignore = "synthetic shared microphone and packaged worker, no devices"]
 fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect() {
+    check_relock::<1920>();
+    check_relock::<1600>();
+}
+
+fn check_relock<const N: usize>() {
     use orange_program::mix::input_mute::TimedMicrophone;
     use std::time::{SystemTime, UNIX_EPOCH};
     let scope = orange_capture::Scope::new(
@@ -62,7 +67,7 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
         let sample = status(&mixer).through_48k;
         sources.begin();
         sources.input_release_gate(&standby, standby.frame());
-        let out = sources.mix_scene(sample, &[[125; 1920]; 3], &[0; 1920]);
+        let out = sources.mix_scene(sample, &[[125; N]; 3], &[0; N]);
         [out.stream, out.recording, out.monitor].map(|bus| {
             (
                 *bus.pcm.iter().min().unwrap(),
@@ -74,7 +79,23 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
         input: Input::Microphone,
     };
     mixer.input_mute(lock, None).unwrap();
-    let wait = Duration::from_millis(40);
+    let fps = 48000 / N;
+    let wait = Duration::from_secs_f64(N as f64 / 48000.);
+    let report = |stage: &str, sources: &Sources<'_>| {
+        let h = sources.mic.as_ref().unwrap().as_ref().unwrap().health();
+        eprintln!(
+            "Mic check {fps} {stage} {} {} {} {} {} {} {}",
+            u8::from(h.active),
+            h.buffered_ms,
+            h.signal_breaks,
+            h.reconnects,
+            h.gaps,
+            h.dropped,
+            h.recovery_dropped
+        );
+        h
+    };
+    report("opening", &sources);
     let deadline = Instant::now() + Duration::from_secs(5);
     let prior = loop {
         assert_eq!(step(&mut sources), [(125, 125); 3]);
@@ -95,6 +116,7 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
             through_48k: s.through_48k,
         })
     };
+    report("ready", &sources);
     mixer.input_mute(release(prior), Some(0)).unwrap();
     let deadline = Instant::now() + Duration::from_secs(2);
     loop {
@@ -109,6 +131,7 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
         assert!(Instant::now() < deadline);
         std::thread::sleep(wait);
     }
+    let before = report("voiced", &sources);
     // Leave the producer running. Stop only this reader until its bounded
     // queue has actually lost samples, without advancing the programme.
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -129,32 +152,59 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
         std::thread::sleep(Duration::from_millis(5));
     }
     let cut = status(&mixer).through_48k;
+    report("stalled", &sources);
+    let resumed = Instant::now();
     let protected = step(&mut sources);
+    let recovered = report("resumed", &sources);
     assert_eq!(protected, [(125, 125); 3]);
     let event = status(&mixer).last.unwrap();
     assert_eq!(event.outcome, Outcome::Relocked);
     assert_eq!(event.sample_48k, cut);
     assert!(event.locks.microphone && !event.locks.system);
-    for _ in 0..8 {
-        std::thread::sleep(wait);
+    let trimmed = recovered.recovery_dropped - before.recovery_dropped;
+    assert!(trimmed > 0 && recovered.dropped - before.dropped > trimmed);
+    // Keep an absolute cadence as the programme does. Mixer time should
+    // not accumulate as extra sleep after every block.
+    for tick in 1..=8 {
+        std::thread::sleep((resumed + wait * tick).saturating_duration_since(Instant::now()));
         assert_eq!(step(&mut sources), [(125, 125); 3]);
     }
+    report("protected", &sources);
     let after = Capture::current(&mixer.snapshot()["microphone"]).unwrap();
     assert_eq!(
         (prior.instance, prior.reconnects),
         (after.instance, after.reconnects)
     );
-    assert!(after.signal_breaks > prior.signal_breaks);
+    assert_eq!(after.signal_breaks - prior.signal_breaks, 1);
     assert_eq!(
         mixer.input_mute(release(prior), Some(0)),
         Err("input mute changed")
     );
+    report("rejected", &sources);
     mixer.input_mute(release(after), Some(0)).unwrap();
     assert_eq!(step(&mut sources), [(125, 125); 3]);
     assert_eq!(
         status(&mixer).last.unwrap().outcome,
         Outcome::Timed { seconds: 15 }
     );
+    report("rearmed", &sources);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        std::thread::sleep(wait);
+        let peaks = step(&mut sources);
+        assert_eq!(
+            status(&mixer).last.unwrap().outcome,
+            Outcome::Timed { seconds: 15 }
+        );
+        assert!(Instant::now() < deadline, "microphone did not resume");
+        if peaks.into_iter().all(|(_, high)| high > 500) {
+            break;
+        }
+    }
+    let returned = report("returned", &sources);
+    assert_eq!(returned.signal_breaks, after.signal_breaks);
+    assert_eq!(returned.reconnects, prior.reconnects);
+    assert_eq!(returned.instance, Some(prior.instance));
     drop(sources);
     scope
         .wait_audio_probe_released(Duration::from_secs(5))
@@ -162,6 +212,9 @@ fn timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnec
     println!(
         "Signal break evidence {}",
         serde_json::json!({
+            "fps":fps, "arch":std::env::consts::ARCH, "os":std::env::consts::OS,
+            "version":env!("CARGO_PKG_VERSION"), "voice_returned":true,
+            "recovery_dropped":trimmed, "dropped":recovered.dropped-before.dropped,
             "same_connection":true,"cut_48k":cut,"new_breaks":after.signal_breaks-prior.signal_breaks,
             "relocked":true,"stale_rejected":true,"confirmed_again":true,
             "background_peaks":protected.map(|(_,peak)|peak),"protected_blocks":9

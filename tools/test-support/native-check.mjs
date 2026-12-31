@@ -1,6 +1,7 @@
 // Add bounded, source-linked annotations to failed native checks. Do not
 // copy panic text, operator data, command arguments or machine paths into
 // the public Checks API. Child output still goes to the normal job log.
+import { MicrophoneReports } from "./microphone-reports.mjs";
 import { TimerReports } from "./timer-reports.mjs";
 import { RouteReports } from "./audio-route-reports.mjs";
 import { spawn } from "node:child_process";
@@ -10,9 +11,12 @@ import { fileURLToPath } from "node:url";
 
 const jobs = new Map([
     ["app", "Mac app"],
+    ["windows-tests", "Windows workspace tests"],
     ["controls", "Playlist controls"],
     ["receivers", "Playlist receivers"],
     ["timers", "Timer receivers"],
+    ["mic", "Mac microphone recovery"],
+    ["windows-mic", "Windows microphone recovery"],
     ["routes", "Mac audio routing"],
     ["windows-routes", "Windows audio routing"],
     ["storage", "Mac recording isolation"],
@@ -119,6 +123,7 @@ function trial(name, r, version) {
 export class NativeDiagnostics {
     #job;
     #timers;
+    #mic;
     #routes;
     #stage;
     #issues = new Map();
@@ -137,6 +142,7 @@ export class NativeDiagnostics {
         if (!jobs.has(job)) throw new Error("Unknown native check");
         this.#job = job;
         if (job === "timers") this.#timers = new TimerReports();
+        if (job === "mic" || job === "windows-mic") this.#mic = new MicrophoneReports();
         if (job === "routes" || job === "windows-routes") this.#routes = new RouteReports();
         this.#version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)?.[1];
     }
@@ -145,6 +151,7 @@ export class NativeDiagnostics {
         const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
         const mark = line.match(/(?:^| \.\.\. )Orange check > ([a-z ]+)$/)?.[1];
         if (stages.has(mark)) this.#stage = mark;
+        if (this.#mic) this.#stage = this.#mic.line(line, this.#version, this.#job === "mic" ? "macos" : "windows", this.#arch) ?? this.#stage;
         if (this.#routes) this.#stage = this.#routes.line(line, this.#version, this.#job === "routes" ? "macos" : "windows", this.#arch) ?? this.#stage;
         if (this.#timers) this.#stage = this.#timers.line(line, this.#version) ?? this.#stage;
         if (gates.has(line)) this.#issues.set(gates.get(line), { stage: gates.get(line) });
@@ -218,7 +225,7 @@ export class NativeDiagnostics {
         const at = location(line);
         if (at && this.#issues.size < 8) {
             const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "");
-            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#routes?.observation ?? this.#timers?.observation });
+            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#mic?.observation ?? this.#routes?.observation ?? this.#timers?.observation });
         }
     }
 
@@ -261,6 +268,7 @@ export class NativeDiagnostics {
     }
 
     missingProof() {
+        if (this.#mic) return this.#mic.missingProof();
         if (this.#routes) return this.#routes.missingProof();
         if (this.#timers) return this.#timers.missingProof();
         if (this.#job !== "receivers") return this.missingStorageProof();
@@ -272,6 +280,7 @@ export class NativeDiagnostics {
     notices() {
         if (this.missingProof()) return [];
         const prefix = `::notice title=${jobs.get(this.#job)}::`;
+        if (this.#mic) return [prefix + this.#mic.summary()];
         if (this.#routes) return [prefix + this.#routes.summary()];
         if (this.#timers) return [prefix + this.#timers.summary()];
         if (this.#job === "receivers") {
@@ -305,7 +314,7 @@ export class NativeDiagnostics {
         if (!reason) return [];
         const title = jobs.get(this.#job);
         const issues = [...this.#issues.values()];
-        if (!issues.length) issues.push({ stage: this.#stage });
+        if (!issues.length) issues.push({ stage: this.#stage, metric: this.#mic?.observation });
         return issues.map(({ file, row, stage, metric }) => {
             const position = file ? `file=${file},line=${row},` : "";
             const point = stage ? " / " + stage : "";

@@ -19,6 +19,7 @@ struct Window {
     space_timeouts: u64,
     max_space_wait_us: u64,
     timeout_dropped: u64,
+    recovery_dropped: u64,
     reconnects: u64,
     signal_breaks: u64,
 }
@@ -62,6 +63,7 @@ impl Log {
         w.space_timeouts = h.space_timeouts;
         w.max_space_wait_us = h.max_space_wait_us;
         w.timeout_dropped = h.timeout_dropped;
+        w.recovery_dropped = h.recovery_dropped;
         w.reconnects = h.reconnects;
         w.signal_breaks = h.signal_breaks;
     }
@@ -76,7 +78,7 @@ impl Log {
                 "min_ms":w.min_ms,"max_ms":w.max_ms,"peak_ppm":w.peak_ppm,
                 "adjusted":w.adjusted,"gaps":w.gaps,"dropped":w.dropped,"reconnects":w.reconnects,
                 "signal_breaks":w.signal_breaks,"space_waits":w.space_waits,"space_timeouts":w.space_timeouts,
-                "max_space_wait_us":w.max_space_wait_us,"timeout_dropped":w.timeout_dropped
+                "max_space_wait_us":w.max_space_wait_us,"timeout_dropped":w.timeout_dropped,"recovery_dropped":w.recovery_dropped
             }}));
         }
     }
@@ -114,6 +116,7 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
             space_timeouts: 2,
             max_space_wait_us: 61_234,
             timeout_dropped: 9,
+            recovery_dropped: 2,
             gaps: 1,
             reconnects: 2,
             signal_live: true,
@@ -138,6 +141,7 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
         "29–41 ms",
         "510 ppm",
         "信号中断 3 次",
+        "其中恢复时清理 2 点",
         "等待缓冲空间 7 次，超时 2 次",
         "最长等待 61.23 ms，超时丢弃 9 点",
         "-1234",

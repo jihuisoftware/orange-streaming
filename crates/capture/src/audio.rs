@@ -4,6 +4,8 @@ mod check;
 #[cfg(any(windows, unix, test))]
 pub use check::{ClockCheck, check_clocks};
 mod clock;
+#[cfg(test)]
+mod recenter;
 use orange_program::mix::{InputBlock, InputClock};
 use orange_program::monitor_feed::RATE;
 use orange_program::monitor_feed::SAMPLES;
@@ -81,6 +83,7 @@ struct Buffer {
     active: bool,
     error: Option<&'static str>,
     dropped: u64,
+    recovery_dropped: u64,
     space_waits: u64,
     space_timeouts: u64,
     max_space_wait_us: u64,
@@ -183,6 +186,23 @@ impl Buffer {
         self.read_with_reserve(now, self.reserve(N))
     }
     fn read_with_reserve<const N: usize>(&mut self, now: Instant, reserve: usize) -> InputBlock<N> {
+        // After a shared reader overflows, the oldest end of the full ring
+        // is already discontinuous. Resume at the usual lead so a small
+        // burst cannot immediately overflow it again. Never trim startup,
+        // a healthy full ring, an intentional flush or the producer window.
+        if N > 0
+            && self.instance.is_some()
+            && self.active
+            && self.discontinuity
+            && !self.signal_live
+            && self.data.len() == MAX_FRAMES
+            && self.fresh(now)
+        {
+            let trim = MAX_FRAMES.saturating_sub(N.saturating_add(reserve));
+            self.data.drain(..trim);
+            self.dropped = self.dropped.saturating_add(trim as u64);
+            self.recovery_dropped = self.recovery_dropped.saturating_add(trim as u64);
+        }
         let queued = self.data.len();
         let mut block = InputBlock {
             queued,
@@ -327,6 +347,8 @@ pub struct Health {
     pub signal_breaks: u64,
     pub state: &'static str,
     pub dropped: u64,
+    /// Subset of dropped samples removed to restore a shared reader's reserve.
+    pub recovery_dropped: u64,
     pub space_waits: u64,
     pub space_timeouts: u64,
     pub max_space_wait_us: u64,
@@ -458,6 +480,7 @@ impl Track {
                 "等待声音"
             }),
             dropped: b.dropped,
+            recovery_dropped: b.recovery_dropped,
             space_waits: b.space_waits,
             space_timeouts: b.space_timeouts,
             max_space_wait_us: b.max_space_wait_us,

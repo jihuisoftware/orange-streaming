@@ -40,7 +40,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: node --test tools/test-support/native-trial-report.test.mjs tools/test-support/native-check.test.mjs
       - run: cargo clippy --workspace --locked --all-targets -- -D warnings
-      - run: cargo test --workspace --locked
+      - name: Run cargo test --workspace --locked
+        run: node tools/test-support/native-check.mjs windows-tests cargo test --workspace --locked
       - run: dotnet tool install --tool-path target/packaging-tools wix --version 4.0.6 --allow-roll-forward
       - name: Build Windows packages without changing development binaries
         run: |
@@ -202,9 +203,7 @@ jobs:
       - name: Relock a timed microphone after a stalled audio reader
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
-          $report = cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect
-          $report
-          if ($LASTEXITCODE -ne 0 -or !($report -match 'Signal break evidence .*"protected_blocks":9') -or !($report -match 'Signal break evidence .*"stale_rejected":true')) { throw 'Missing microphone interruption evidence' }
+          node tools/test-support/native-check.mjs windows-mic cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect
       - name: Match the audio preflight with actual recording and receiver audio
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -377,9 +376,7 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           export ORANGE_TEST_PROGRAM_WORKER="$1"
-          cargo test --target "$host" --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect 2>&1 | tee "$RUNNER_TEMP/mic-break.log"
-          grep -q 'Signal break evidence .*"protected_blocks":9' "$RUNNER_TEMP/mic-break.log"
-          grep -q 'Signal break evidence .*"stale_rejected":true' "$RUNNER_TEMP/mic-break.log"
+          node tools/test-support/native-check.mjs mic cargo test --target "$host" --locked -p orange-media-worker --bin orange-media-worker -- --ignored --exact --nocapture mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect
       - name: Match the audio preflight with actual recording and receiver audio
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |
