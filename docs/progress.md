@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Subscriber entry points on a prepared sweep (0.2.191 development preview)
+
+[Source 462f148d](https://github.com/jihuisoftware/orange-streaming/commit/462f148dee70ba6a6a2aa3e05543cfa51ac6297a) · [Encoding guide](static-encoding.md#joining-a-prepared-moving-opening) · [Measurements](evidence/windows-prepared-joins-0.2.191.json)
+
+A concurrent Mac encoder can now prepare two verified keyframes in a moving opening. While every render still matches, a subscriber waits at most 12 programme ticks at 25 fps or 14 at 30 fps. Existing outputs continue along the same prediction chain. The live 55 ms deadline remains unchanged.
+
+The Windows native encoder harness exercised the opening policy at both rates. Four independently decoded joins matched every pixel of the corresponding continuous intervals at 320 × 180. A changed cover took effect immediately. A separate Windows release trial switched and resumed destinations during a single 385-frame recording. FFmpeg decoded five files. The preflight exercise decoded 105 local and 105 remote pictures with the expected audio routing.
+
+[Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53014000212) was queued. The previous Intel Mac timing sample recorded a late submission and a split without identifying the triggering frame. Live movie encoding still needs separate verification. Windows run 257 reported a media preparation failure. Eight parallel local repetitions passed. [Additional diagnostics](https://github.com/jihuisoftware/orange-streaming/commit/64d044f79a81252ed7b8c596a7dc3a54eae8c7f6) identify the format, category and elapsed time if it recurs.
+
+
 ## 2027-01-01 · Packaged microphone protection check (0.2.191 development preview)
 
 [Source db26cea4](https://github.com/jihuisoftware/orange-streaming/commit/db26cea45e9c8f2552dc88e52935ab90394aa472) · [Operator guide](timed-microphone.md#check-the-packaged-microphone-lock) · [Measurements](evidence/windows-microphone-check-0.2.191.json)
