@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Full-size live programme stills (0.2.188 development preview)
+
+[Source 6b978558](https://github.com/jihuisoftware/orange-streaming/commit/6b97855815d8c5649e6859118317efbc06faa5d0) · [Operator guide](live-stills.md) · [Measurements](evidence/windows-live-stills-0.2.188.json)
+
+Capture the next landscape or portrait frame from the independent studio or a Windows room. Review the full composition before saving a new PNG. A shared canvas retains its public overlays. A clean-only canvas cannot supply a still. New privacy settings invalidate an open review. The Windows preview is at `target/portable-0.2.188-live-stills`.
+
+Both receivers and the clean recording preserved their connections or recording run across captures at 25 and 30 fps. Independent FFmpeg decoding matched all 9,792,000 pixels in nine PNGs, including 240 masked columns in a 960 × 540 image and 270 in a 1080 × 1920 image. The worker rejected outdated session and mask requests, standby and an unavailable portrait output. The archived recording check also matched the selected frames.
+
+The workspace passed 1,354 tests with 468 ignored. Five additional tests passed with the packaged worker. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52959955820) was pending when checked. Physical devices, the native save dialog, platform playback and native Mac execution remain open.
+
 ## 2026-12-31 · Independent microphone and presenter EQ (0.2.188 development preview)
 
 [Source 246a573e](https://github.com/jihuisoftware/orange-streaming/commit/246a573e7d2516953c7ba1a447bf4810170b1cc9) · [Operator guide](speech-eq.md) · [Measurements](evidence/windows-speech-eq-0.2.188.json)
