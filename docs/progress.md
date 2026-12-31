@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Multiple chat phrases for one reviewed response (0.2.188 development preview)
+
+[Source 077efc90](https://github.com/jihuisoftware/orange-streaming/commit/077efc903338908167f1cd8a3cdb625e5a9c6462) · [Operator guide](keyword-replies.md#add-more-ways-to-request-a-card) · [Sample](../assets/templates/PetStreet.orange-keywords) · [Measurements](evidence/windows-chat-phrases-0.2.188.json)
+
+The studio and Windows rooms now accept up to five extra phrases per saved title. Test a message locally before authorizing responses. Portable lists identify exact cards and carry no audience data or permissions. Import requires confirmation and clears the previous source and gesture choices. Every selected response still needs review.
+
+The example has fourteen triggers for four Pet Street cards. A Windows room used an alternate phrase after reviewing all four pages. In the studio, a scrolling response and a fixed response appeared in both local receivers and the MP4. Each decoded file contained 305 frames. Deletion and source loss withdrew the replies with no retries or skips. A separate alias triggered a 2D greeting. GLB withdrawal and VRM blinking also passed.
+
+The workspace passed 1,363 tests with 469 ignored. Five additional tests passed with the packaged workers. Strict Clippy passed on Windows and both Apple targets. The preview is at `target/portable-0.2.188-chat-phrases`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52964396783) was pending when checked. Live accounts, the native file dialog and Mac runtime checks remain open.
+
 ## 2026-12-31 · Prepare concurrent Mac opening pictures (0.2.188 development preview)
 
 [Source 75f852f2](https://github.com/jihuisoftware/orange-streaming/commit/75f852f2e65682d8ac03e38f90cae2b960954d14) · [Operator guide](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts) · [Measurements](evidence/windows-opening-preparation-0.2.188.json)

@@ -1,0 +1,254 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "077efc903338908167f1cd8a3cdb625e5a9c6462",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-chat-phrases",
+  "sha256": {
+    "orange-avatar-worker.exe": "ed32078ceac7e9e3ab471b33e6e8bbe892ad8de20b3795012996cacc7cc94751",
+    "orange-media-worker.exe": "733ea8c77a0740f1984ab69e60674b0f81060b321e43a717c6ef63a658f1d425",
+    "orange-streaming.exe": "fe4106280d6f01fced493e6b20ad98b601fa982eb61eeefd07b723f31f80fd9b",
+    "orange-team-server.exe": "cb14c91a7c9f86b0ab599fbae4f9f708137d55810ea9e150742066ed45f025f4",
+    "portable.json": "73900cb2ef2941084040deb481db0c5624b1f80e62a2fcaf77bd894cbc6dc196",
+    "studio.md": "4671c9f2c56b203549037f21ebf610e6525a56409a9d50d41d93672aa0bc08c0"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1363,
+      "failed": 0,
+      "ignored": 469,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "production::chat::cards::keywords::tests::output::keyword_deletion_and_feed_loss_withdraw_only_approved_replies",
+      "production::chat::cards::keywords::tests::reactions::keyword_blink_on_a_vrm_finishes_once_while_the_ticker_keeps_moving",
+      "production::chat::cards::keywords::tests::reactions::keyword_reaction_on_both_canvases_leaves_the_approved_card_on_screen",
+      "relay::comments::tests::live::graphics::room_keyword_replies_require_page_review_and_stop_on_request",
+      "relay::comments::tests::live::graphics::room_keyword_greeting_on_a_glb_stops_when_the_reply_is_withdrawn"
+    ]
+  },
+  "method": [
+    "Used a disposable Windows room, a synthetic inbox and the matching media and avatar workers. The hashes for the test workers matched the verified preview. The desktop executable contained both the card deck and the trigger list. Separately checked the desktop and media worker in the working directory with local edits.",
+    "The Windows room test clicked the sample deck and trigger list, reviewed all four pages and delivered an alternate phrase through the recording-only practice inbox. Decoded the upper card region before, during and after the response. A separate GLB case used an ordinary title and checked that withdrawal cancelled the gesture.",
+    "In the studio, simulated sources supplied a mixed-case English phrase and a Chinese alternative. Inspected the decoded MP4 and two local RTMP receivers at programme sample offsets, verified early withdrawal and checked redacted history. A separate dual-output case triggered the 2D greeting via an alternate phrase. The VRM blink used the normal title during a scrolling response.",
+    "Tests additionally checked pasting into the editor, exact matches, conflicts, incomplete review, held and repeated comments, binding to edited cards, no-overwrite file operations and rejection of unexpected fields. The two new CI receiver and room checks ran again against the verified worker in a fresh profile."
+  ],
+  "sample": {
+    "cards": 4,
+    "additional_phrases": 10,
+    "total_triggers": 14,
+    "embedded": true
+  },
+  "delivery": {
+    "alias_matches": 2,
+    "deletion_withdrawn": true,
+    "events": 4,
+    "feed_loss_stopped": true,
+    "marks_48k": [
+      117120,
+      336000,
+      428160,
+      508800
+    ],
+    "occupied_rejected": true,
+    "outputs": [
+      {
+        "clear": 3,
+        "frames": 305,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            294,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 305,
+        "portrait": false,
+        "visible": [
+          [
+            306,
+            408
+          ],
+          [
+            294,
+            29
+          ]
+        ]
+      },
+      {
+        "clear": 3,
+        "frames": 305,
+        "portrait": true,
+        "visible": [
+          [
+            245,
+            451
+          ],
+          [
+            311,
+            75
+          ]
+        ]
+      }
+    ],
+    "preexisting_ignored": true,
+    "redacted": true,
+    "retries": 0,
+    "skipped": 0,
+    "speech_rejected": true
+  },
+  "room": {
+    "alias_trigger": true,
+    "destinations": 0,
+    "explicit_stop": true,
+    "frames": 191,
+    "hidden_by_48k": 316800,
+    "pages": 4,
+    "redacted": true,
+    "start_48k": 97920,
+    "upper_pixels": [
+      [
+        0,
+        0
+      ],
+      [
+        308,
+        410
+      ],
+      [
+        0,
+        0
+      ]
+    ]
+  },
+  "presenters": {
+    "duck": {
+      "action": {
+        "action": "greet",
+        "duration_ms": 1200,
+        "end_48k": 142080,
+        "phase": "completed",
+        "rendered_48k": 88320,
+        "revision": 2,
+        "sample_48k": 84480
+      },
+      "alias_trigger": true,
+      "answers": 0,
+      "card_start": 84480,
+      "decoded": [
+        {
+          "after_changed_pixels": 9,
+          "card_pixels": 675,
+          "frames": 110,
+          "gesture_changed_pixels": 72,
+          "portrait": false
+        },
+        {
+          "after_changed_pixels": 9,
+          "card_pixels": 675,
+          "frames": 110,
+          "gesture_changed_pixels": 72,
+          "portrait": false
+        },
+        {
+          "after_changed_pixels": 21,
+          "card_pixels": 662,
+          "frames": 110,
+          "gesture_changed_pixels": 185,
+          "portrait": true
+        }
+      ],
+      "invalid_commands_rejected": 2,
+      "redacted": true,
+      "retries": 0,
+      "skips": 0
+    },
+    "vrm": {
+      "action": {
+        "action": "blink",
+        "duration_ms": 200,
+        "end_48k": 99840,
+        "phase": "completed",
+        "rendered_48k": 92160,
+        "revision": 2,
+        "sample_48k": 90240
+      },
+      "card_start": 90240,
+      "connections_preserved": true,
+      "ticker": "left"
+    },
+    "glb": {
+      "action": {
+        "action": "greet",
+        "duration_ms": 1292,
+        "end_48k": 90240,
+        "phase": "cancelled",
+        "rendered_48k": 86400,
+        "revision": 2,
+        "sample_48k": 84480
+      },
+      "card_start": 84480,
+      "responses": 0,
+      "sealed": true
+    }
+  },
+  "synthetic": {
+    "mean_fps": 25.035343597968765,
+    "fps_samples": [
+      25.16907324955388,
+      24.946756138373868,
+      25.19971256820157,
+      24.759711758863265,
+      24.998035154436863,
+      24.992464771871283,
+      25.21237791996912,
+      24.744359832480686,
+      25.295600987968346
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10075,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 232,
+      "over_budget": 0,
+      "peak_us": 17940,
+      "inputs_us": 68205,
+      "composition_us": 122679,
+      "publish_us": 550201
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 3597,
+      "composition_us": 2920,
+      "publish_us": 11423
+    }
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52964396783",
+  "limits": [
+    "The tests used simulated chat and loopback media. Live platform accounts, the operating system file picker, sustained load and native Mac execution remain open. The optional sample uses the card and comment system, with no Pet Street app backend."
+  ]
+}
