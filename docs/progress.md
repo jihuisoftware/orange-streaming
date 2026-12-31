@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Saved scrolling cards (0.2.188 development preview)
+
+[Source 530eb7d0](https://github.com/jihuisoftware/orange-streaming/commit/530eb7d04f214899b949362340250562597a3468) · [Operator guide](card-decks.md) · [Pet Street sample](../assets/templates/PetStreetTicker.orange-cards) · [Windows measurements](evidence/windows-saved-tickers-0.2.188.json)
+
+The studio and Windows scene rooms can save timed announcements alongside still cards, preview the motion in both layouts and confirm a single card, a complete rotation or a delayed scene cue. Changing the direction breaks the old scene link. Existing still cards retain their serialized form. Viewer-linked questions and replies stay in the moderated live editor.
+
+The Windows x64 workspace passed 1,279 tests with 442 ignored. Six additional packaged tests passed. Decoded 25 fps landscape and portrait streams showed both directions with no skipped frames or reconnects. The clean MP4 stayed clear. A separate room run checked two rounds, early advance, stale edits and an ordinary MP4. The portable preview is at `target/portable-0.2.188-ticker-decks`.
+
+Strict Clippy passed on Windows and for the studio, worker, programme and sessions on both Apple targets. Both Windows binaries also passed a check with local changes present. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52914688446) was pending at the time of this check. The tests used synthetic sources and local receivers. Native Mac playback, real devices, accounts, endurance and release acceptance remain open.
+
 ## 2026-12-31 · Reviewed live tickers (0.2.188 development preview)
 
 [Source bec1e492](https://github.com/jihuisoftware/orange-streaming/commit/bec1e4923b76c105cdd8c6d1ef86dd7083a2f3ef) · [Operator guide and previews](live-ticker.md) · [Measurements and hashes](evidence/windows-live-ticker-0.2.188.json)

@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "530eb7d04f214899b949362340250562597a3468",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-ticker-decks",
+  "sha256": {
+    "orange-avatar-worker.exe": "265908f87ab176e898e470f48b9759a18ff721837376aaef1d9db13adea62a52",
+    "orange-media-worker.exe": "d0a667ee33219090572da961b5a34a05a3921b2c007e1567b840bbd7ca798142",
+    "orange-streaming.exe": "3a9360d6ed04d34fd6d6bcab823c11852eb1210f5225a49942ab311ad9323822",
+    "orange-team-server.exe": "844b1a8ca3bab1d19fa5a2d4721000a5950f58ad70bd1dee92c64b9aaf7ecf50",
+    "portable.json": "789ed199aa86371d15a84813e2ce12a1458692e347b153250e1133a04fdcca8a",
+    "studio.md": "3f8478dc466217b3a76839a000750b473579fdb3397749ef113fa71b62a9c5ad"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1279,
+      "failed": 0,
+      "ignored": 442,
+      "threads": 2
+    },
+    "format_checked": true,
+    "additional_tests": [
+      "rotate_two_rounds_and_control_a_second_deck_without_restart",
+      "live_ticker_leaves_both_canvases_when_its_source_disconnects",
+      "live_ticker_runs_both_directions_and_withdraws_a_moderated_reply",
+      "saved_tickers_rotate_and_follow_a_scene_on_both_outputs",
+      "live_ticker_in_room_requires_preview_and_withdraws_the_practice_question",
+      "room_graphics_saved_deck_reopens_rotates_and_clears"
+    ],
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true
+  },
+  "method": [
+    "The Windows preview was built from the source at the recorded revision in an isolated directory. The receivers were local FFmpeg listeners. No production keys, device inputs, real comments or external streaming service were used.",
+    "The studio trial starts with a dark scene. A four-second leftward ticker opens a mixed deck. A one-second gap and a three-second still follow. The trial checks the status during the gap and still, then takes a scene with a one-second delay before the rightward ticker. The check uses the scheduled programme sample of the cue.",
+    "FFmpeg decodes landscape, portrait and a clean MP4 in that order. For each public output the two centre arrays record mean x positions of bright text pixels one, two and three seconds into each pass. A fixed green label must be present on the left. The test checks every clean frame for unexpected bright pixels, checks both receivers after expiry and verifies that history records direction without the text.",
+    "The Windows room exercise selects rightward motion on a duplicate of an approved product card, reopens the saved deck, plays two rounds, then checks pause, early advance, stale controls, removal and single-card playback. The outputs are ordinary MP4, landscape and portrait. Visible pairs count light text and accent pixels. The clear count covers samples outside visible intervals."
+  ],
+  "studio": {
+    "clean_omits_both": true,
+    "fps": 25,
+    "hidden_by_48k": 702720,
+    "outputs": [
+      {
+        "centres_px": [
+          [
+            370,
+            252,
+            134
+          ],
+          [
+            134,
+            251,
+            369
+          ]
+        ],
+        "clean": false,
+        "clear_after": 23,
+        "frames": 394,
+        "portrait": false,
+        "width": 480
+      },
+      {
+        "centres_px": [
+          [
+            213,
+            147,
+            81
+          ],
+          [
+            80,
+            147,
+            213
+          ]
+        ],
+        "clean": false,
+        "clear_after": 23,
+        "frames": 394,
+        "portrait": true,
+        "width": 270
+      },
+      {
+        "centres_px": [
+          [
+            null,
+            null,
+            null
+          ],
+          [
+            null,
+            null,
+            null
+          ]
+        ],
+        "clean": true,
+        "clear_after": 23,
+        "frames": 394,
+        "portrait": false,
+        "width": 480
+      }
+    ],
+    "redacted": true,
+    "retries": 0,
+    "skips": 0,
+    "start_48k": [
+      76800,
+      510720
+    ]
+  },
+  "room": {
+    "changed_draft_isolated": true,
+    "connections_kept": true,
+    "early_next_48k": 1057920,
+    "end_48k": 810240,
+    "events": 15,
+    "first_48k": 90240,
+    "hidden_48k": 1100160,
+    "outputs": [
+      {
+        "clear": 7,
+        "frames": 703,
+        "origin_48k": 0,
+        "portrait": false,
+        "visible": [
+          [
+            250,
+            28
+          ],
+          [
+            66,
+            351
+          ],
+          [
+            250,
+            28
+          ],
+          [
+            66,
+            351
+          ],
+          [
+            248,
+            28
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            55,
+            351
+          ],
+          [
+            247,
+            28
+          ]
+        ]
+      },
+      {
+        "clear": 7,
+        "frames": 703,
+        "origin_48k": 0,
+        "portrait": false,
+        "visible": [
+          [
+            250,
+            28
+          ],
+          [
+            66,
+            351
+          ],
+          [
+            250,
+            28
+          ],
+          [
+            66,
+            351
+          ],
+          [
+            248,
+            28
+          ],
+          [
+            245,
+            28
+          ],
+          [
+            55,
+            351
+          ],
+          [
+            247,
+            28
+          ]
+        ]
+      },
+      {
+        "clear": 7,
+        "frames": 703,
+        "origin_48k": 0,
+        "portrait": true,
+        "visible": [
+          [
+            236,
+            53
+          ],
+          [
+            37,
+            373
+          ],
+          [
+            236,
+            53
+          ],
+          [
+            37,
+            373
+          ],
+          [
+            240,
+            54
+          ],
+          [
+            237,
+            54
+          ],
+          [
+            32,
+            373
+          ],
+          [
+            237,
+            54
+          ]
+        ]
+      }
+    ],
+    "paused_for_48k": 182400,
+    "paused_remaining_ms": 2960,
+    "redacted": true,
+    "second_48k": 862080,
+    "single_48k": 1144320,
+    "stale_next_refused": true,
+    "stale_save_refused": true
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.05,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Native CI was pending when checked. Cross-target checks do not establish native Mac operation. Real devices, production accounts, long runs, installation, upgrade and cross-system migration remain unverified."
+  ],
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52914688446"
+}
