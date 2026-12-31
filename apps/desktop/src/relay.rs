@@ -239,6 +239,8 @@ struct Snapshot {
     #[serde(default)]
     dictation_timing: Value,
     #[serde(default)]
+    text_timing: Value,
+    #[serde(default)]
     voice_input: Value,
     #[serde(default)]
     room_comments: Value,
@@ -1946,6 +1948,11 @@ impl Relay {
                     }
                 } else {
                     ui.strong("直播问答");
+                    crate::production::host::response_time::show(
+                        ui,
+                        &snapshot.text_timing,
+                        &snapshot.dictation_timing,
+                    );
                     self.model.show(ui);
                     let ask_model = if self.model.can_ask() {
                         self.model.name()
@@ -1989,9 +1996,12 @@ impl Relay {
                         )
                         .clicked();
                     let ask = if typed {
-                        Some(
-                            json!({"command":"ask","model":ask_model,"question":self.question.trim()}),
-                        )
+                        Some(crate::production::host::response_time::typed(
+                            ask_model,
+                            &self.question,
+                            false,
+                            &snapshot.text_timing,
+                        ))
                     } else if self.question.is_empty() {
                         automatic
                     } else {

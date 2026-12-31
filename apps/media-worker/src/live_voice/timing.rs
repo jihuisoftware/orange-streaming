@@ -9,7 +9,9 @@ pub struct Clock {
     model: String,
     admitted: Instant,
     before_ms: u64,
-    transcription_ms: u64,
+    transcription_ms: Option<u64>,
+    draft_ms: Option<u64>,
+    approved_ms: Option<u64>,
     review: bool,
     clause_ms: Option<u64>,
     ready_ms: Option<u64>,
@@ -22,22 +24,71 @@ impl Clock {
             model: model.to_owned(),
             admitted: Instant::now(),
             before_ms,
-            transcription_ms: request.transcribed_ms,
+            transcription_ms: Some(request.transcribed_ms),
+            draft_ms: None,
+            approved_ms: None,
             review: request.review,
             clause_ms: None,
             ready_ms: None,
             removed_samples: 0,
         }
     }
+    // Arrival time is telemetry only. A clock jump must not cancel or
+    // delay an otherwise valid typed question.
+    pub fn text(
+        id: u64,
+        model: &str,
+        review: bool,
+        submitted: u64,
+        now: Option<u64>,
+    ) -> Option<Self> {
+        let before_ms = now?.checked_sub(submitted)?;
+        (before_ms <= 2000 && submitted != 0).then(|| Self {
+            id,
+            model: model.to_owned(),
+            review,
+            before_ms,
+            admitted: Instant::now(),
+            transcription_ms: None,
+            clause_ms: None,
+            ready_ms: None,
+            draft_ms: None,
+            approved_ms: None,
+            removed_samples: 0,
+        })
+    }
 }
 #[derive(Default)]
 pub struct Timings {
+    pub running: Option<Clock>,
+    pub speech: Window,
+    pub text: Window,
+}
+#[derive(Default)]
+pub struct Window {
     model: String,
     recent: VecDeque<u64>,
-    pub running: Option<Clock>,
     pub last: Value,
 }
 impl Timings {
+    pub fn draft(&mut self, id: u64) {
+        if let Some(c) = self
+            .running
+            .as_mut()
+            .filter(|c| c.id == id && c.review && c.draft_ms.is_none())
+        {
+            c.draft_ms = Some(c.admitted.elapsed().as_millis() as u64);
+        }
+    }
+    pub fn approved(&mut self, id: u64) {
+        if let Some(c) = self
+            .running
+            .as_mut()
+            .filter(|c| c.id == id && c.draft_ms.is_some() && c.approved_ms.is_none())
+        {
+            c.approved_ms = Some(c.admitted.elapsed().as_millis() as u64);
+        }
+    }
     pub fn clause(&mut self, id: u64) {
         if let Some(c) = self
             .running
@@ -63,9 +114,19 @@ impl Timings {
         }
         let clock = self.running.take().unwrap();
         let elapsed = clock.before_ms + clock.admitted.elapsed().as_millis() as u64;
-        self.record(clock, elapsed);
-        self.last["onset_sample_48k"] = sample.into();
+        self.record(clock, elapsed)["onset_sample_48k"] = sample.into();
     }
+    fn record(&mut self, clock: Clock, elapsed: u64) -> &mut Value {
+        let window = if clock.transcription_ms.is_some() {
+            &mut self.speech
+        } else {
+            &mut self.text
+        };
+        window.record(clock, elapsed);
+        &mut window.last
+    }
+}
+impl Window {
     fn record(&mut self, clock: Clock, elapsed: u64) {
         if self.model != clock.model {
             self.model = clock.model;
@@ -91,8 +152,17 @@ impl Timings {
         let playback = clock
             .ready_ms
             .and_then(|ready| elapsed.checked_sub(clock.before_ms + ready));
+        let review_ms = clock
+            .approved_ms
+            .zip(clock.draft_ms)
+            .and_then(|(end, start)| end.checked_sub(start));
+        let resume_ms = clock
+            .clause_ms
+            .zip(clock.approved_ms)
+            .and_then(|(end, start)| end.checked_sub(start));
         self.last = json!({"generation":clock.id,"reviewed":clock.review,
-            "delivery_ms":clock.before_ms.saturating_sub(clock.transcription_ms),
+            "draft_ms":clock.draft_ms,"review_ms":review_ms,"resume_ms":resume_ms,
+            "delivery_ms":clock.before_ms.saturating_sub(clock.transcription_ms.unwrap_or_default()),
             "first_clause_ms":clock.clause_ms,"synthesis_ms":synthesis,"playback_ms":playback,
             "trimmed_samples":clock.removed_samples,
             "transcription_ms":clock.transcription_ms,"onset_ms":elapsed,
@@ -100,55 +170,5 @@ impl Timings {
     }
 }
 
-#[test]
-fn timings_are_once_per_generation_and_never_pool_reviews_or_different_models() {
-    let make = |id, model: &str, review| Clock {
-        id,
-        model: model.into(),
-        admitted: Instant::now(),
-        before_ms: 100,
-        transcription_ms: 80,
-        clause_ms: None,
-        ready_ms: None,
-        removed_samples: 0,
-        review,
-    };
-    let mut t = Timings {
-        running: Some(make(1, "a", true)),
-        ..Default::default()
-    };
-    t.audible(2, 1920);
-    assert!(t.last.is_null());
-    t.clause(1);
-    t.ready(2, 3000);
-    t.ready(1, 96);
-    t.ready(1, 0);
-    t.audible(1, 1920);
-    assert_eq!(t.last["trimmed_samples"], 96);
-    let sum: u64 = [
-        "transcription_ms",
-        "delivery_ms",
-        "first_clause_ms",
-        "synthesis_ms",
-        "playback_ms",
-    ]
-    .iter()
-    .map(|key| t.last[key].as_u64().unwrap())
-    .sum();
-    assert_eq!(t.last["onset_ms"], sum);
-    assert_eq!(t.last["direct_turns"], 0);
-    assert!(t.last["p95_ms"].is_null());
-    t.audible(1, 1920);
-    t.record(make(2, "a", false), 8000);
-    for i in 1..=30 {
-        t.record(make(i + 2, "a", false), i * 100);
-    }
-    t.record(make(33, "a", true), 20000);
-    assert_eq!(t.last["direct_turns"], 30);
-    assert_eq!(t.last["p50_ms"], 1500);
-    assert_eq!(t.last["p95_ms"], 2900);
-    t.record(make(34, "b", false), 3200);
-    assert_eq!(t.last["direct_turns"], 1);
-    assert_eq!(t.last["p95_ms"], 3200);
-    assert!(!t.last.to_string().contains("model"));
-}
+#[cfg(test)]
+mod tests;

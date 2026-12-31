@@ -7,6 +7,7 @@ mod gestures;
 mod handback;
 #[cfg(windows)]
 mod push_to_talk;
+mod typed;
 use orange_program::scene::{Input, Scene};
 
 fn current(panel: &Panel) -> &worker::Run {

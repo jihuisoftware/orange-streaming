@@ -359,9 +359,13 @@ impl Live {
             self.dispatch(run, s, cmd);
         }
     }
-    fn answer_request(&self) -> Value {
-        json!({"command":"ask","model":self.model.name(),"question":self.question.trim(),
-            "audience":self.independent_question})
+    fn answer_request(&self, state: &Value) -> Value {
+        super::response_time::typed(
+            self.model.name(),
+            &self.question,
+            self.independent_question,
+            &state["text_timing"],
+        )
     }
     fn memory_controls(&mut self, ui: &mut egui::Ui, run: &Run, s: &Value) {
         let memory = &s["dialogue_memory"];
@@ -505,46 +509,7 @@ impl Live {
         if let Some(command) = script_controls(ui, s) {
             self.dispatch(run, s, command);
         }
-        let timing = &s["dictation_timing"];
-        if let (Some(gen_id), Some(asr), Some(onset)) = (
-            timing["generation"].as_u64(),
-            timing["transcription_ms"].as_u64(),
-            timing["onset_ms"].as_u64(),
-        ) {
-            let reviewed = timing["reviewed"] == true;
-            ui.weak(format!(
-                "松键提问 #{gen_id} · 转写 {asr} ms · 节目首音 {onset} ms{}",
-                if reviewed {
-                    "（含人工审核）"
-                } else {
-                    ""
-                }
-            ));
-            if let (Some(send), Some(generate), Some(synth), Some(play)) = (
-                timing["delivery_ms"].as_u64(),
-                timing["first_clause_ms"].as_u64(),
-                timing["synthesis_ms"].as_u64(),
-                timing["playback_ms"].as_u64(),
-            ) {
-                let label = if reviewed {
-                    "生成与审核"
-                } else {
-                    "首句生成"
-                };
-                ui.weak(format!(
-                    "传递 {send} ms · {label} {generate} ms · 合成 {synth} ms · 等待播出 {play} ms"
-                ));
-            }
-            if let (Some(n), Some(p50), Some(p95)) = (
-                timing["direct_turns"].as_u64(),
-                timing["p50_ms"].as_u64(),
-                timing["p95_ms"].as_u64(),
-            ) {
-                let sample_note = if n < 30 { " · 不足 30 轮" } else { "" };
-                ui.weak(format!("最近 {n} 次直接播出 · 首音 P50 {p50} ms · P95 {p95} ms{sample_note}"))
-                    .on_hover_text("本场同一模型最近最多 30 次松键提问到本地角色首音，不含人工审批、未出声的轮次或平台播放延迟。");
-            }
-        }
+        super::response_time::show(ui, &s["text_timing"], &s["dictation_timing"]);
         let cue = &s["cue"];
         if let Some(phase) = cue["state"].as_str() {
             if phase == "cancelled" && cue["silenced"] == false {
@@ -719,7 +684,7 @@ impl Live {
                 )
                 .clicked()
             {
-                self.dispatch(run, s, self.answer_request());
+                self.dispatch(run, s, self.answer_request(s));
             }
         });
         // egui still returns a body while animating a collapse. A release
@@ -766,11 +731,11 @@ mod tests {
             question: " 问题 ".into(),
             ..Default::default()
         };
-        let cmd = live.answer_request();
+        let cmd = live.answer_request(&Value::Null);
         assert_eq!(cmd["audience"], true);
         assert_eq!(cmd["question"], "问题");
         live.new_session();
-        assert_eq!(live.answer_request()["audience"], false);
+        assert_eq!(live.answer_request(&Value::Null)["audience"], false);
         assert!(live.question.is_empty() && live.clear_memory.is_none());
     }
     #[test]

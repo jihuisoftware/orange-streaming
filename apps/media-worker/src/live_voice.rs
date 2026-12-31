@@ -306,7 +306,17 @@ impl Voice {
         self.state.lock().expect("live voice").last_selection
     }
     pub fn dictation_timing(&self) -> serde_json::Value {
-        self.state.lock().expect("live voice").timings.last.clone()
+        self.state
+            .lock()
+            .expect("live voice")
+            .timings
+            .speech
+            .last
+            .clone()
+    }
+    pub fn text_timing(&self) -> serde_json::Value {
+        let s = self.state.lock().expect("live voice");
+        json!({"version":1,"last":s.timings.text.last})
     }
     pub fn memory(&self) -> serde_json::Value {
         let s = self.state.lock().expect("live voice");
@@ -319,7 +329,7 @@ impl Voice {
         Ok(())
     }
     pub fn submit(&self, key: String, prompt: Prompt, opening: bool) -> Result<u64, &'static str> {
-        self.submit_checked(key, prompt, opening, None, None)
+        self.submit_checked(key, prompt, opening, None, None, None)
     }
     pub fn submit_checked(
         &self,
@@ -327,6 +337,7 @@ impl Voice {
         prompt: Prompt,
         opening: bool,
         dictation: Option<Dictation>,
+        typed_at_ms: Option<u64>,
         watch_ms: Option<u64>,
     ) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
@@ -411,9 +422,19 @@ impl Voice {
         // An operator may queue the next line immediately. The old
         // interruption must still cross the encoder before it can play.
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
-        if let Some((d, elapsed, model)) = clock {
-            s.timings.running = Some(timing::Clock::start(id, model, d, elapsed));
-        }
+        s.timings.running = if let Some((d, elapsed, model)) = clock {
+            Some(timing::Clock::start(id, model, d, elapsed))
+        } else if let (Some(submitted), Prompt::Ask { model, .. }) = (typed_at_ms, &prompt) {
+            timing::Clock::text(
+                id,
+                model,
+                self.review_answers || audience,
+                submitted,
+                Dictation::now_ms(),
+            )
+        } else {
+            None
+        };
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
         }
@@ -546,6 +567,7 @@ impl Voice {
             }
             t.approved = Some(text.into());
             t.deadline = std::time::Instant::now() + self.wait_limit;
+            s.timings.approved(id);
             monitor::report(json!({"cue":{"generation":id,"state":"approved","draft":null}}));
         } else {
             if t.approved.is_some() {
@@ -851,6 +873,7 @@ fn prepare(
                                     return Ok(());
                                 };
                                 t.draft_ready = true;
+                                s.timings.draft(id);
                                 monitor::report(
                                     json!({"cue":{"generation":id,"state":"awaiting_review","draft":full}}),
                                 );

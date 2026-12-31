@@ -2,6 +2,7 @@
 //! this run can attach its contents to a broadcast. Portable scenes keep
 //! the actor digest and never include this notebook or live messages.
 mod controls;
+pub(crate) mod response_time;
 use crate::relay::scenes::Editor;
 pub(super) use controls::Live;
 #[cfg(windows)]

@@ -323,6 +323,8 @@ enum Command {
         audience: bool,
         #[serde(default)]
         dictation: Option<orange_program::presenter::Dictation>,
+        #[serde(default)]
+        typed_at_ms: Option<u64>,
         request_id: String,
         model: String,
         question: String,
@@ -521,6 +523,7 @@ fn snapshot(
                     voice.review_remaining_ms(id).unwrap_or_default().into();
             }
             if room.local_handoff {
+                s["text_timing"] = voice.text_timing();
                 s["comment_watch"] = voice.comment_watch();
                 s["manual_answer_version"] = 1.into();
                 s["answer_sources_version"] = 1.into();
@@ -1419,6 +1422,7 @@ fn control(
                     live_voice::Prompt::Manual(comment, sources),
                     false,
                     None,
+                    None,
                     watch_ms,
                 )?;
                 if v.waiting_for_approval(id)
@@ -1437,6 +1441,7 @@ fn control(
             comment,
             audience,
             dictation,
+            typed_at_ms,
             request_id,
             model,
             question,
@@ -1447,6 +1452,15 @@ fn control(
             .and_then(|v| {
                 if let Some(tag) = comment {
                     check_comment(room, tag)?;
+                }
+                if typed_at_ms.is_some()
+                    && (!room.local_handoff
+                        || comment.is_some()
+                        || dictation.is_some()
+                        || sources.is_some()
+                        || watch_ms.is_some())
+                {
+                    return Err("invalid question timing");
                 }
                 if sources.is_some()
                     && (!room.local_handoff
@@ -1477,7 +1491,8 @@ fn control(
                     {
                         return Err("dictation changed");
                     }
-                    let submit = || v.submit_checked(request_id, prompt, false, Some(d), watch_ms);
+                    let submit =
+                        || v.submit_checked(request_id, prompt, false, Some(d), None, watch_ms);
                     if let Some(s) = &room.scenes {
                         s.with_host(d.scene_version, d.renderer_pid, submit)?
                     } else if question_source(room, d.scene_version, Some(d.renderer_pid)) {
@@ -1486,7 +1501,7 @@ fn control(
                         return Err("dictation changed");
                     }
                 } else {
-                    v.submit_checked(request_id, prompt, false, None, watch_ms)?
+                    v.submit_checked(request_id, prompt, false, None, typed_at_ms, watch_ms)?
                 };
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script

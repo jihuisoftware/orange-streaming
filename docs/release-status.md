@@ -1,4 +1,6 @@
-# Orange Streaming · 0.2.192 Windows beta
+# Orange Streaming · 0.2.193 development preview
+
+The studio and Windows rooms now show [time to first presenter audio](question-timing.md) for typed and spoken questions in separate windows. Reviewed answers split draft generation, operator approval and synthesis startup. The [0.2.192 Windows beta](windows-beta.md) remains the current packaged release. The preview keeps team schema 28.
 
 The [unsigned Windows beta](windows-beta.md) adds an [offline node check](node-package.md). Run it against the extracted ZIP from a trusted matching installation. Compare all three executables and the team guide before the off-air database upgrade.
 

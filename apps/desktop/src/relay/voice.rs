@@ -125,20 +125,7 @@ impl Panel {
         if self.listening() {
             ui.weak("提问期间暂停本机节目监听。");
         }
-        if let (Some(n), Some(ms), Some(total)) = (
-            s.dictation_timing["generation"].as_u64(),
-            s.dictation_timing["transcription_ms"].as_u64(),
-            s.dictation_timing["onset_ms"].as_u64(),
-        ) {
-            let review = if s.dictation_timing["reviewed"] == true {
-                "（含人工审核）"
-            } else {
-                ""
-            };
-            ui.weak(format!(
-                "松键提问 #{n} · 转写 {ms} ms · 节目首音 {total} ms{review}"
-            ));
-        }
+
         self.voice.submission(&state, route(target.is_empty()))
     }
 }

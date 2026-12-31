@@ -2,6 +2,8 @@
 
 In the independent studio from 0.2.156 and Windows rooms from 0.2.157, holding F8 or the question button requests [mute locks](input-mutes.md) on the programme microphone and system sound. This lets an operator ask a presenter a question without sending those live inputs to the audience, local recording or programme monitor during capture. It also works with recording alone.
 
+See [presenter answer timing](question-timing.md) for separate text and voice percentiles, draft preparation and operator review intervals.
+
 ## Windows rooms
 
 Choose a full-screen avatar or bring a presenter layer into a scene. The model selection starts with the rehearsal model. Use **直播问答模型 · 可选预热** before launch or **直播问答** during output. The **读取本机模型** and **预热模型** buttons query the local service. Warm-up sends the model name and runtime options without a question. It can take longer than a warm reply. The service can unload an idle model. Ordinary broadcasts do not need a model.
