@@ -1,0 +1,490 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.191",
+  "revision": "8662bb243bea5a6b61e10f9f89876c242ca21971",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile from locked sources without local changes",
+  "portable": "target/portable-0.2.191",
+  "sha256": {
+    "orange-avatar-worker.exe": "3cb9485c0cd8e5b9583d24fed71ebb6365351ad364ad232b69261eb5556a9aee",
+    "orange-media-worker.exe": "113c4ee6168c1a4f6ae36a96d9e27be182652098a8cce5b6aa50661d488dc98c",
+    "orange-streaming.exe": "e573b5d441ee7ac5d690369bdf52265bbc12fbfb54289d72c93fa8c6c737a7b7",
+    "orange-team-server.exe": "a098ac91c6788141de39d49b76794b91835f62147a0cfffd45bff3ac435ac60e",
+    "portable.json": "4bca260fd5631154b56ed4297e740e58484d33e51169109869c69dbe3fb98ab4",
+    "studio.md": "223716d56e301de04e6eb83701c5f214ece14de3a90106adbf922179ad69ab43",
+    "team-service.md": "32cdfe99a2a3ecd6b2cc0fc9536de959fe4a311456e475581000aaa220e1da27"
+  },
+  "receipt": {
+    "architecture": "windows-x64",
+    "archives": {
+      "OrangeStreaming-0.2.191-x64.msi": {
+        "bytes": 58105856,
+        "sha256": "7ee6ad121e2d5e97583e30b8ab27667e7ba7a858e7391b4ca87fc7ec3644b014"
+      },
+      "OrangeStreaming-Node-0.2.191-x64.zip": {
+        "bytes": 36459846,
+        "sha256": "765f2c7392a5299d859b6b9936f0a235faa9f67dbdce938723ebd470e6f8f20d"
+      }
+    },
+    "database_schema": 27,
+    "format": "orange-windows-beta/1",
+    "portable_manifest_sha256": "4bca260fd5631154b56ed4297e740e58484d33e51169109869c69dbe3fb98ab4",
+    "version": "0.2.191"
+  },
+  "verified_portable_files": 11,
+  "verified_node_files": 9,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1424,
+      "failed": 0,
+      "ignored": 479,
+      "threads": 2
+    },
+    "workflow_defaults_same_totals": true,
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 43,
+    "msi_previous": "0.2.190",
+    "embedded_guard_bytes": 140800,
+    "installer_checks": [
+      "verify_packaged_release_without_installing",
+      "verify_staged_upgrade_without_installing"
+    ],
+    "additional_desktop_trials": [
+      "quick_start_records_reports_and_cancels",
+      "dual_trial_runs_and_cancels_through_the_desk",
+      "reconnect_trial_runs_and_cancels_through_the_desk"
+    ]
+  },
+  "programme": {
+    "mean_fps": 25.025278690826976,
+    "fps_samples": [
+      25.189509886737305,
+      25.080423754981236,
+      24.959567899960515,
+      24.983150786575283,
+      25.057265489052288,
+      24.864864434769913,
+      25.00342835469556,
+      25.35656202468637,
+      24.732735585984297
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10087,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 12082,
+      "inputs_us": 80163,
+      "composition_us": 141779,
+      "publish_us": 566138
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2457,
+      "composition_us": 1651,
+      "publish_us": 7974
+    }
+  },
+  "studio_trials": [
+    [
+      {
+        "abs_p95_ms": 0,
+        "audio_packets": 471,
+        "canvas": "landscape",
+        "connections": 1,
+        "decoded_portrait": false,
+        "duration_ms": 10048,
+        "frames": 251,
+        "lagged_packets": 0,
+        "longest_audio_interval_us": 21334,
+        "longest_video_interval_us": 40000,
+        "missing": 0,
+        "pairs": 9,
+        "passed": true,
+        "recording_bytes": 352413,
+        "retries": 0,
+        "skipped_frames": 0
+      },
+      {
+        "abs_p95_ms": 0,
+        "audio_packets": 471,
+        "canvas": "portrait",
+        "connections": 1,
+        "decoded_portrait": true,
+        "duration_ms": 10048,
+        "frames": 251,
+        "lagged_packets": 0,
+        "longest_audio_interval_us": 21334,
+        "longest_video_interval_us": 40000,
+        "missing": 0,
+        "pairs": 9,
+        "passed": true,
+        "recording_bytes": 372092,
+        "retries": 0,
+        "skipped_frames": 0
+      }
+    ],
+    [
+      {
+        "abs_p95_ms": 0,
+        "audio_packets": 1034,
+        "canvas": "landscape",
+        "connections": 1,
+        "decoded_portrait": false,
+        "duration_ms": 22059,
+        "frames": 551,
+        "lagged_packets": 0,
+        "longest_audio_interval_us": 21334,
+        "longest_video_interval_us": 40000,
+        "missing": 0,
+        "pairs": 21,
+        "passed": true,
+        "recording_bytes": 768229,
+        "retries": 0,
+        "skipped_frames": 0
+      },
+      {
+        "canvas": "portrait",
+        "connections": 2,
+        "gap_ms": 23,
+        "lagged_packets": 0,
+        "passed": true,
+        "retries": 0,
+        "segments": [
+          {
+            "abs_p95_ms": 0,
+            "audio_packets": 519,
+            "decoded_portrait": true,
+            "duration_ms": 11120,
+            "frames": 278,
+            "longest_audio_interval_us": 21334,
+            "longest_video_interval_us": 40000,
+            "missing": 0,
+            "pairs": 10,
+            "passed": true,
+            "recording_bytes": 409528
+          },
+          {
+            "abs_p95_ms": 0,
+            "audio_packets": 512,
+            "decoded_portrait": true,
+            "duration_ms": 10939,
+            "frames": 273,
+            "longest_audio_interval_us": 21334,
+            "longest_video_interval_us": 40000,
+            "missing": 0,
+            "pairs": 10,
+            "passed": true,
+            "recording_bytes": 402381
+          }
+        ],
+        "skipped_frames": 0
+      }
+    ]
+  ],
+  "decoder_checks": [
+    {
+      "arch": "x86_64",
+      "checks": [
+        {
+          "elapsed_ms": 115,
+          "format": "mp4",
+          "issue": null,
+          "peak": 4138,
+          "pictures": 35,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 57,
+          "format": "mp3",
+          "issue": null,
+          "peak": 6036,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 79,
+          "format": "m4a",
+          "issue": null,
+          "peak": 8123,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 60,
+          "format": "wav",
+          "issue": null,
+          "peak": 1200,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        }
+      ],
+      "issue": null,
+      "os": "windows",
+      "passed": true,
+      "rate": 48000,
+      "source": "synthetic_media",
+      "version": "0.2.191"
+    },
+    {
+      "arch": "x86_64",
+      "checks": [
+        {
+          "elapsed_ms": 114,
+          "format": "mp4",
+          "issue": null,
+          "peak": 4138,
+          "pictures": 35,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 53,
+          "format": "mp3",
+          "issue": null,
+          "peak": 6036,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 78,
+          "format": "m4a",
+          "issue": null,
+          "peak": 8123,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 60,
+          "format": "wav",
+          "issue": null,
+          "peak": 1200,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        }
+      ],
+      "issue": null,
+      "os": "windows",
+      "passed": true,
+      "rate": 48000,
+      "source": "synthetic_media",
+      "version": "0.2.191"
+    },
+    {
+      "arch": "x86_64",
+      "checks": [
+        {
+          "elapsed_ms": 132,
+          "format": "mp4",
+          "issue": null,
+          "peak": 4138,
+          "pictures": 35,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 57,
+          "format": "mp3",
+          "issue": null,
+          "peak": 6036,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 83,
+          "format": "m4a",
+          "issue": null,
+          "peak": 8123,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        },
+        {
+          "elapsed_ms": 76,
+          "format": "wav",
+          "issue": null,
+          "peak": 1200,
+          "pictures": 0,
+          "restarted": true,
+          "samples": 67200
+        }
+      ],
+      "issue": null,
+      "os": "windows",
+      "passed": true,
+      "rate": 48000,
+      "source": "synthetic_media",
+      "version": "0.2.191"
+    }
+  ],
+  "decoder_negative_cases": {
+    "existing_report_unchanged": true,
+    "missing_scratch_folder_exit": 1,
+    "missing_scratch_folder_issue": "storage",
+    "temporary_samples_removed": true
+  },
+  "team": {
+    "database_schema": 27,
+    "version": "0.2.191"
+  },
+  "worker": {
+    "lease_protocol": 1,
+    "node_capture": 1,
+    "protocol": 1,
+    "publish_lease_ms": 6000,
+    "version": "0.2.191"
+  },
+  "microphone": {
+    "arch": "x86_64",
+    "checks": [
+      {
+        "background_peaks": [
+          125,
+          125,
+          125
+        ],
+        "buffered_ms": 70,
+        "confirmed_again": true,
+        "cut_48k": 15360,
+        "dropped": 8160,
+        "fps": 25,
+        "gaps": 0,
+        "max_delivery_gap_us": 62466,
+        "max_late_us": 16314,
+        "new_breaks": 1,
+        "protected_blocks": 9,
+        "reconnects": 0,
+        "recovery_dropped": 3840,
+        "relocked": true,
+        "same_connection": true,
+        "space_timeouts": 1,
+        "space_waits": 1,
+        "stage": "released",
+        "stale_rejected": true,
+        "voice_returned": true
+      },
+      {
+        "background_peaks": [
+          125,
+          125,
+          125
+        ],
+        "buffered_ms": 66,
+        "confirmed_again": true,
+        "cut_48k": 14400,
+        "dropped": 8320,
+        "fps": 30,
+        "gaps": 0,
+        "max_delivery_gap_us": 61621,
+        "max_late_us": 16403,
+        "new_breaks": 1,
+        "protected_blocks": 9,
+        "reconnects": 0,
+        "recovery_dropped": 4160,
+        "relocked": true,
+        "same_connection": true,
+        "space_timeouts": 1,
+        "space_waits": 1,
+        "stage": "released",
+        "stale_rejected": true,
+        "voice_returned": true
+      }
+    ],
+    "elapsed_ms": 2713,
+    "os": "windows",
+    "rate": 48000,
+    "source": "synthetic_counter",
+    "version": "0.2.191"
+  },
+  "audio_sharing": [
+    {
+      "round": 1,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 60,
+      "max_queued_ms": 90,
+      "max_delivery_gap_us": 16847,
+      "max_read_gap_us": 46925,
+      "max_late_us": 16255
+    },
+    {
+      "round": 2,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 76,
+      "min_queued_ms": 60,
+      "max_queued_ms": 96,
+      "max_delivery_gap_us": 16706,
+      "max_read_gap_us": 46873,
+      "max_late_us": 16548
+    },
+    {
+      "round": 3,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 56,
+      "max_queued_ms": 90,
+      "max_delivery_gap_us": 16553,
+      "max_read_gap_us": 47168,
+      "max_late_us": 17158
+    }
+  ],
+  "native_workflow_at_check": {
+    "id": 53023081140,
+    "run_number": 261,
+    "head_sha": "8662bb243bea5a6b61e10f9f89876c242ca21971",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53023081140"
+  },
+  "method": [
+    "Follow docs/windows-beta.md to build the three unsigned Windows packages from locked sources with package-beta and verify-beta. Check payload hashes and the embedded installer guard. Compare the previous 0.2.190 MSI without installing either package.",
+    "Use tools/test-support/installed-media.mjs with the packaged desktop three times, each time writing a new JSON report. Require all four samples to decode and restart. Verify no temporary files remain and refuse a report path collision. Simulate a missing scratch directory for the child only. The first debug test launcher stalled with that invalid environment. Its isolated processes were stopped. A bounded direct child invocation produced the expected negative report with the debug and release executables.",
+    "Run the packaged desktop's --check-programme test at 720p25. Use tools/test-support/native-trial-report.mjs to validate measurements. In separate operator panel trials cancel and complete local recording, dual loopback and portrait reconnection, each on an isolated profile with the packaged worker. Recheck microphone protection and three shared audio rounds. No credentials, physical inputs or external destinations were used."
+  ],
+  "open": [
+    "Clean-account installation, real upgrade, rollback, uninstallation, signing and public distribution were not performed. The MSI comparison only inspects both packages.",
+    "A previous Windows workflow reached packaging after the workspace suite. The cause of its predecessors' intermittent media preload failures is not established. Native workflow results for this revision are outstanding.",
+    "Native Mac operation, physical devices, real platform and viewer tests, endurance and physical node failover remain open."
+  ]
+}

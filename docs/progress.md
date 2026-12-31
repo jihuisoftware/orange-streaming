@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Windows 0.2.191 beta and installed media checks
+
+[Source 8662bb24](https://github.com/jihuisoftware/orange-streaming/commit/8662bb243bea5a6b61e10f9f89876c242ca21971) · [Windows packages](windows-beta.md) · [Decoder check](native-media.md#check-the-installed-decoders) · [Measurements](evidence/windows-beta-0.2.191.json)
+
+Quick Start now checks MP4, MP3, M4A and WAV without connecting a room, playing sound or recording. On Windows all four samples decoded and restarted in each of three packaged trials. A missing scratch folder produced a storage failure and an existing report remained unchanged. The offline 720p25 recording averaged 25.03 fps with nine matched audio and video markers. The dual-output trial counted 251 pictures on each local receiver. The portrait reconnection trial retained a single landscape connection.
+
+The unsigned MSI, portable directory and node ZIP passed package verification with team schema 27. Inspection verified 11 MSI payloads, the embedded guard and upgrade identity relative to 0.2.190. Neither MSI was installed. Windows regression passed 1,424 tests with 479 skipped. The 43 diagnostic tests and three opt-in panel trials passed. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53023081140) was queued. Physical devices, live platforms, real installation and Mac operation remain open.
+
+
 ## 2027-01-01 · Preserve fresh speech after unlock (0.2.191 development preview)
 
 [Source b64d90a6](https://github.com/jihuisoftware/orange-streaming/commit/b64d90a6acbf22e6150238fc1aa3fcafdb29ca1b) · [Operator guide](timed-microphone.md#how-the-reader-handles-a-burst-after-release) · [Measurements](evidence/windows-microphone-refill-0.2.191.json)
