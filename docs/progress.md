@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Spoken live announcements (0.2.188 development preview)
+
+[Windows source b3add4e4](https://github.com/jihuisoftware/orange-streaming/commit/b3add4e4f5388f5c26c5bdc1dfb07ed13800e0ed) · [Apple adapter 8691fbd0](https://github.com/jihuisoftware/orange-streaming/commit/8691fbd04993c91e26bc3dea00a33940ccc9c645) · [Operator guide](card-narration.md) · [Measurements](evidence/windows-card-narration-0.2.188.json)
+
+A local scene without a presenter can read an approved timed notice or selected pages of a rotating deck. The review starts silent each time. The worker rejects voice requests for viewer content, polls, indefinite holds and lines that would overrun the card. The presenter channel carries the voice, including to a clean recording when routed there.
+
+The Windows workspace passed 1,283 tests with 444 ignored. Six additional packaged regressions passed. Decoded audio on the MP4 and both local RTMP receivers was quiet during pause and after advance to a silent page. The Windows room test also checked withdrawal and a fresh single-card review. The preview is at `target/portable-0.2.188-card-narration`.
+
+The Windows speech service required access outside the sandbox. Strict Clippy passed on Windows and for both Apple targets after the macOS adapter fix. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52916786155) was pending when checked. Physical devices, accounts, native Mac audio and release qualification remain open.
+
 ## 2026-12-31 · Saved scrolling cards (0.2.188 development preview)
 
 [Source 530eb7d0](https://github.com/jihuisoftware/orange-streaming/commit/530eb7d04f214899b949362340250562597a3468) · [Operator guide](card-decks.md) · [Pet Street sample](../assets/templates/PetStreetTicker.orange-cards) · [Windows measurements](evidence/windows-saved-tickers-0.2.188.json)

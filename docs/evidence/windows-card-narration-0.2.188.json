@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "b3add4e4f5388f5c26c5bdc1dfb07ed13800e0ed",
+  "macos_adapter_revision": "8691fbd04993c91e26bc3dea00a33940ccc9c645",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-card-narration",
+  "sha256": {
+    "orange-avatar-worker.exe": "5f57f4e40312fac24309c029f94c10e01a908fd69e7e69023bcb259c47a796e1",
+    "orange-media-worker.exe": "24a4cd6e0c3947ef18c4678335923a4ae6726c9feaf10a67f2df0d24393c4c25",
+    "orange-streaming.exe": "dc16713afddf6ad4125116d8e09a532d54c64d4c0bc4ee9adae3ffc70d69ee7d",
+    "orange-team-server.exe": "d4b2789cbd7e6e7ff4a27284498e7ae2fa32f303ce4c178e3a1d31fab97ff16e",
+    "portable.json": "73027c703991aff1799d024683329d99fa381edc5af4d588351246dba04a1784",
+    "studio.md": "35d77f1213a0cb0b26410d664847a6354afed295617f261ddeb45c056f6486c9"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1283,
+      "failed": 0,
+      "ignored": 444,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "spoken_rotation_pauses_resumes_and_skips_to_a_silent_card",
+      "on_screen_replies_follow_one_viewer_and_never_start_speech",
+      "rehearsal_reply_expires_on_pause_and_cannot_be_replayed",
+      "saved_tickers_rotate_and_follow_a_scene_on_both_outputs",
+      "room_public_announcement_and_selected_deck_pages_require_new_voice_approval",
+      "room_visual_reply_follows_the_origin_then_yields_to_a_poll"
+    ]
+  },
+  "method": [
+    "The Windows x64 preview and tests used the Windows source revision, a dedicated build directory and temporary profiles. The follow-up revision adds only a macOS conditional import. Strict checks ran again for Windows and both Apple targets after that change.",
+    "The sandbox could not open the local Mandarin voice. The voice exercises passed with access to the Windows speech service in new isolated profiles. Only synthetic scenes, operator text, simulated comments and local RTMP listeners were involved.",
+    "FFmpeg decoded mono signed 16-bit audio at 48000 Hz. Each window gives the inclusive start, exclusive end and expected voice presence. Peaks are absolute PCM magnitudes. Speech must exceed 650. Quiet windows must not exceed 2.",
+    "The studio trial approved the first card of a two-entry rotation. The second card was silent. The peak rows are the ordinary MP4, landscape receiver and portrait receiver. The windows cover the lead-in, first line, pause, resumed line, early advance to the silent card and completion. The worker rejected a separate three-second display that could not fit its approved body. History reported three voice approvals for display, pause and resume and the export omitted the body.",
+    "The room test clicked the actual controls and decoded its local MP4. Samples cover the lead-in, spoken ticker, early withdrawal, first silent page, authorized second page and a separate single-card review that had no speech selected. The operator used approved product material. The exported record did not include its words."
+  ],
+  "studio": {
+    "no_reconnect": true,
+    "overrun_rejected": true,
+    "peaks": [
+      [
+        0,
+        29518,
+        0,
+        8326,
+        0,
+        0
+      ],
+      [
+        0,
+        29518,
+        0,
+        8326,
+        0,
+        0
+      ],
+      [
+        0,
+        29518,
+        0,
+        8326,
+        0,
+        0
+      ]
+    ],
+    "read_events": 3,
+    "redacted": true,
+    "windows_48k": [
+      [
+        49920,
+        78720,
+        false
+      ],
+      [
+        93120,
+        144000,
+        true
+      ],
+      [
+        168000,
+        211200,
+        false
+      ],
+      [
+        252480,
+        310080,
+        true
+      ],
+      [
+        350400,
+        473280,
+        false
+      ],
+      [
+        487680,
+        511680,
+        false
+      ]
+    ]
+  },
+  "room": {
+    "peaks": [
+      0,
+      14372,
+      0,
+      0,
+      25069,
+      0
+    ],
+    "redacted": true,
+    "silent_on_reopen": true,
+    "windows_48k": [
+      [
+        35040,
+        61440,
+        false
+      ],
+      [
+        75840,
+        123840,
+        true
+      ],
+      [
+        144960,
+        183360,
+        false
+      ],
+      [
+        223680,
+        266880,
+        false
+      ],
+      [
+        285120,
+        414720,
+        true
+      ],
+      [
+        470400,
+        518400,
+        false
+      ]
+    ]
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52916786155",
+  "limits": [
+    "The native workflow was pending when checked. Mac voice output, physical hardware, public accounts, live viewer checks, endurance, installation and migration remain unverified. The sound checks measure the indicated windows and do not evaluate voice quality or pronunciation."
+  ]
+}
