@@ -1,0 +1,355 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "b1ca6ae91ee6553cd16fea1dd266292750c62de9",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-scene-mix",
+  "sha256": {
+    "orange-avatar-worker.exe": "41ab687fb074a9afece3370b1d70b3779a08a41155c4cbba63b835c4d79103c3",
+    "orange-media-worker.exe": "8815e05b153fc13012e7f15f9fc3708074325a2f486a8a77047924b275625707",
+    "orange-streaming.exe": "3d8bfe0f4a335b83db215762a058ef82ed17c28bb9aa833c368a0421ca7ce020",
+    "orange-team-server.exe": "ce433169b5971d7661b83013c8464c6cb0f37861064affab7fefcd62361282c1",
+    "portable.json": "804dd1d945c2d6edb1b49b19161339993a38875c68fe6bf77f6cffe0e3ae9f71",
+    "studio.md": "0ab5eabf2ac22a93914f6ab9c69efe36f70fb8fdc27e438ba3a392a39446e76a"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1248,
+      "failed": 0,
+      "ignored": 426,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays",
+      "opening_inputs_cover_first_encoded_frames_on_all_outputs",
+      "opening_inputs_start_at_zero_and_survive_reattachment",
+      "session_mix_memories_restore_three_buses_after_handoff",
+      "linked_take_recalls_mix_at_first_picture_on_both_streams_and_recording",
+      "room_memories_keep_master_mute_and_reject_stale_recalls",
+      "linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start"
+    ]
+  },
+  "method": [
+    "Built and tested the committed source without unrelated working directory changes. Also checked both binaries in the working directory with cargo check --locked --offline.",
+    "Two local RTMP receivers, a recording and a software monitor used synthetic colour scenes and a generated 750 Hz tone. After controller reattachment, tested review cancellation and F9 suppression. Recalled A on the green cut, then B on the red cut. Input mute locks remained set.",
+    "Marks are the initial alternate mix and the two linked mix boundaries, in 48 kHz samples. Each video array lists landscape RTMP, portrait RTMP and local MP4. Compared the centre colour of every decoded frame with the expected red, green and red phases. The first frame of each new phase matched the mix sample exactly.",
+    "Each outputs array lists landscape RTMP, portrait RTMP, recording and unencoded monitor RMS. Compared RMS in 500 ms windows starting 250 ms after each mark. Also verified silence and tone peaks in the 512 raw monitor samples before and after both cuts. AAC packet times were checked separately.",
+    "The Windows room test rejected a recall without a preload and a store action on a take. An intervening level change cancelled an open review. A confirmed recall changed routing at the start of a 600 ms dissolve, retained master mute and sealed the same recording."
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "linked_takes": [
+    {
+      "connections_kept": true,
+      "fps": 25,
+      "locks_preserved": true,
+      "marks": [
+        53760,
+        188160,
+        305280
+      ],
+      "outputs": [
+        {
+          "aac_packets": 426,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 436224
+        },
+        {
+          "aac_packets": 426,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 436224
+        },
+        {
+          "aac_packets": 426,
+          "max_time_error_us": 0,
+          "rms": [
+            1446,
+            2890,
+            1446
+          ],
+          "samples": 436224
+        },
+        {
+          "rms": [
+            0,
+            2896,
+            0
+          ],
+          "samples": 385920
+        }
+      ],
+      "reattached": true,
+      "records": [
+        {
+          "action": "store",
+          "mix": 0,
+          "revision": 1,
+          "slot": "A",
+          "through_48k": 51840
+        },
+        {
+          "action": "store",
+          "mix": 1,
+          "revision": 2,
+          "slot": "B",
+          "through_48k": 67200
+        },
+        {
+          "action": "recall",
+          "mix": 2,
+          "revision": 3,
+          "slot": "A",
+          "through_48k": 188160
+        },
+        {
+          "action": "recall",
+          "mix": 3,
+          "revision": 4,
+          "slot": "B",
+          "through_48k": 305280
+        },
+        {
+          "action": "clear",
+          "mix": 3,
+          "revision": 5,
+          "slot": "A",
+          "through_48k": 320640
+        }
+      ],
+      "stale_edit_denied": true,
+      "video": [
+        {
+          "frames": 227,
+          "origin_48k": 0,
+          "phases": [
+            98,
+            61,
+            68
+          ]
+        },
+        {
+          "frames": 227,
+          "origin_48k": 0,
+          "phases": [
+            98,
+            61,
+            68
+          ]
+        },
+        {
+          "frames": 227,
+          "origin_48k": 0,
+          "phases": [
+            98,
+            61,
+            68
+          ]
+        }
+      ]
+    },
+    {
+      "connections_kept": true,
+      "fps": 30,
+      "locks_preserved": true,
+      "marks": [
+        54400,
+        190400,
+        307200
+      ],
+      "outputs": [
+        {
+          "aac_packets": 430,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 440320
+        },
+        {
+          "aac_packets": 430,
+          "max_time_error_us": 667,
+          "rms": [
+            0,
+            2890,
+            0
+          ],
+          "samples": 440320
+        },
+        {
+          "aac_packets": 430,
+          "max_time_error_us": 0,
+          "rms": [
+            1446,
+            2890,
+            1446
+          ],
+          "samples": 440320
+        },
+        {
+          "rms": [
+            0,
+            2896,
+            0
+          ],
+          "samples": 391680
+        }
+      ],
+      "reattached": true,
+      "records": [
+        {
+          "action": "store",
+          "mix": 0,
+          "revision": 1,
+          "slot": "A",
+          "through_48k": 51200
+        },
+        {
+          "action": "store",
+          "mix": 1,
+          "revision": 2,
+          "slot": "B",
+          "through_48k": 67200
+        },
+        {
+          "action": "recall",
+          "mix": 2,
+          "revision": 3,
+          "slot": "A",
+          "through_48k": 190400
+        },
+        {
+          "action": "recall",
+          "mix": 3,
+          "revision": 4,
+          "slot": "B",
+          "through_48k": 307200
+        },
+        {
+          "action": "clear",
+          "mix": 3,
+          "revision": 5,
+          "slot": "A",
+          "through_48k": 324800
+        }
+      ],
+      "stale_edit_denied": true,
+      "video": [
+        {
+          "frames": 275,
+          "origin_48k": 0,
+          "phases": [
+            119,
+            73,
+            83
+          ]
+        },
+        {
+          "frames": 275,
+          "origin_48k": 0,
+          "phases": [
+            119,
+            73,
+            83
+          ]
+        },
+        {
+          "frames": 275,
+          "origin_48k": 0,
+          "phases": [
+            119,
+            73,
+            83
+          ]
+        }
+      ]
+    }
+  ],
+  "windows_room": {
+    "end_48k": 94080,
+    "master_mute_preserved": true,
+    "mix_applied_48k": 65280,
+    "recording_sealed": true,
+    "stale_review_cancelled": true,
+    "start_48k": 65280
+  },
+  "regression_window": [
+    {
+      "fps": 25,
+      "opening": false,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "fps": 30,
+      "opening": false,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        119,
+        119,
+        119
+      ]
+    },
+    {
+      "fps": 25,
+      "opening": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        99,
+        99,
+        99
+      ]
+    },
+    {
+      "fps": 30,
+      "opening": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        117,
+        117,
+        117
+      ]
+    }
+  ],
+  "limits": [
+    "Time refers to the programme clock. Encoder delay and player buffering still affect delivery. Decoded AAC was checked for routing and continuity, not sample-exact alignment.",
+    "Capture regressions used only a dedicated test window. No platform account, personal window, desktop, physical camera or microphone was used.",
+    "Native Mac runs for this revision, real hardware and account checks, endurance, installation and upgrade remain pending."
+  ]
+}

@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Recall a mix on scene entry (0.2.188 development preview)
+
+[Source b1ca6ae9](https://github.com/jihuisoftware/orange-streaming/commit/b1ca6ae91ee6553cd16fea1dd266292750c62de9) · [Operator guide](scene-mix-take.md) · [Measurements and hashes](evidence/windows-scene-mix-take-0.2.188.json)
+
+- The independent studio and local Windows scene rooms can recall mix A or B on a reviewed, preloaded take. The worker checks sources, scene, standby, mix revision and input locks before changing either side. F9 cannot bypass the review. Ordinary takes retain their existing mix.
+- At 25 and 30 fps, both loopback streams and the recording changed colour on the frames corresponding to both mix recalls. Raw monitor samples switched between silence and tone at the same boundaries. Decoded audio confirmed separate recording and stream routes after controller reattachment.
+- In a Windows room the mix applied at sample 65,280 and the dissolve ended at sample 94,080. Master mute remained set. An intervening level change cancelled a stale review. The recording closed normally.
+- Windows x64 portable preview · `target/portable-0.2.188-scene-mix/orange-streaming.exe`. Verified 11 files and the embedded example. A separate 720p25 check recorded 10,069 ms at 25 fps. The original installer is unchanged.
+- Workspace tests passed 1,248 with 426 ignored. Seven selected integration tests passed separately. Formatting and strict Clippy passed on Windows and Clippy passed for the desktop, worker, programme and session crates on both Mac targets. Native Mac, real equipment, accounts, endurance, installation and upgrade checks remain open.
+
 ## 2026-12-31 · Protect inputs from the first frame (0.2.188 development preview)
 
 [Source 6b6b293](https://github.com/jihuisoftware/orange-streaming/commit/6b6b2937301bbdb4b699c20f66c168b4c518c2f1) · [Operator guide](opening-inputs.md) · [Measurements and hashes](evidence/windows-opening-inputs-0.2.188.json)
