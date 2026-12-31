@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Windows 0.2.189 beta and sound checks after takeover
+
+[Source 911a6e35](https://github.com/jihuisoftware/orange-streaming/commit/911a6e35aa361792f9895b7f39a8df5faf954a06) · [Windows packages](windows-beta.md) · [Operator guide](recovery.md) · [Measurements and hashes](evidence/windows-beta-0.2.189.json)
+
+The unsigned portable folder, desktop MSI and node ZIP passed verification. Both MSI inspection tests passed against the 0.2.188 baseline without installing. The desktop recorded 10.069 seconds at 25.01 fps in the synthetic 720p check. Team services require [schema 27](team-upgrades.md). Back up the database and route files before upgrading. Personal studios need no migration.
+
+For workers reporting both clocks, confirming a recovery with sound now requires a recent audio write on the same connection. The server rechecks the packet ages including report delay. The desk clears a stale selection and lets the operator save what they actually observed. Legacy workers retain the video check with a warning. Ordinary reports never confirm a takeover.
+
+Two local receivers decoded the protective picture 1,118 ms after the planned transfer request and 3,877 ms after the fallback request. The recovered workers reported recent audio packets on both outputs. Decoded PCM was silent and the controlled observations correctly reported no sound. Synthetic cases covered delayed and malformed audio. Three additional PostgreSQL tests passed, including schema 25 and 26 upgrades.
+
+The workspace passed 1,377 tests with 472 ignored. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687) was pending when checked. Clean installation, signing, real platforms, independent physical nodes, endurance and Mac acceptance remain open.
+
+
 ## 2026-12-31 · Independent opening preparation for mixed layouts (0.2.189 development preview)
 
 [Source 493e3d93](https://github.com/jihuisoftware/orange-streaming/commit/493e3d93ce2f41b57f412d7faf7bb47c156722ae) · [Operator guide](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts) · [Measurements](evidence/windows-layout-opening-0.2.189.json)

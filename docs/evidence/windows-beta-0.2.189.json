@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "version": "0.2.189",
+  "revision": "911a6e35aa361792f9895b7f39a8df5faf954a06",
+  "date": "2026-12-31",
+  "system": "Windows x64, build 26300",
+  "build": "Offline locked packaging profile, unsigned Windows x64. Source isolated from local changes.",
+  "portable": "target/portable-0.2.189",
+  "sha256": {
+    "orange-avatar-worker.exe": "5e87626e78951ad78866cb3464c1f4ea8a4d87348290ed95618aff2c3e9d9e30",
+    "orange-media-worker.exe": "665cecfb675e51be2a676f0085738a3238dff35815fc011dcd51ea12f5ca3006",
+    "orange-streaming.exe": "fee9c9a7ccd5a5603c6d003027d835af198c5e3ec5094614c6ac7901a1bb78ae",
+    "orange-team-server.exe": "d7a122ca5111cf0fbd8fe97cef1b41a60e54395460a1366eb03819abaa2fb4da",
+    "portable.json": "0da0e37cd91727918047e7748365f28aa0ec070fe6131fb220bdb5c42250672b",
+    "studio.md": "8003afef4f0dc49273e7f74b7726ce2a24d21821d467a4c99cc745e3d2d09daa"
+  },
+  "receipt": {
+    "architecture": "windows-x64",
+    "archives": {
+      "OrangeStreaming-0.2.189-x64.msi": {
+        "bytes": 57913344,
+        "sha256": "e9ee8fcb89d4e26d36c1d75aba87f1a83ddb477d171f54e6bcea57dea2684a6d"
+      },
+      "OrangeStreaming-Node-0.2.189-x64.zip": {
+        "bytes": 36376562,
+        "sha256": "7137d9a6630f22f74faed4fc07732b6ad90ae97e65944f4246db145de0f036be"
+      }
+    },
+    "database_schema": 27,
+    "format": "orange-windows-beta/1",
+    "portable_manifest_sha256": "0da0e37cd91727918047e7748365f28aa0ec070fe6131fb220bdb5c42250672b",
+    "version": "0.2.189"
+  },
+  "verified_portable_files": 11,
+  "verified_node_files": 9,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1377,
+      "failed": 0,
+      "ignored": 472,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, programme, sessions and team server on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "verify_packaged_release_without_installing",
+      "verify_staged_upgrade_without_installing",
+      "postgres_membership_revocation_and_draft_isolation",
+      "postgres_database_preflight_and_controlled_upgrade",
+      "postgres_team_alerts_persist_acknowledgement_and_recovery"
+    ],
+    "previous_msi": "0.2.188",
+    "embedded_guard_bytes": 140800
+  },
+  "programme": {
+    "mean_fps": 25.008054912767417,
+    "fps_samples": [
+      25.306769142210513,
+      24.951344877488896,
+      24.869254676089433,
+      25.23479276169087,
+      24.990381202275245,
+      24.8231754512543,
+      24.950008818868504,
+      25.23479276169087,
+      24.71197452333814
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10119,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 1,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 18383,
+      "inputs_us": 91862,
+      "composition_us": 162128,
+      "publish_us": 583396
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 3913,
+      "composition_us": 3244,
+      "publish_us": 11226
+    }
+  },
+  "database_upgrade": {
+    "ambiguous_check_refused": true,
+    "applied": {
+      "applied": 2,
+      "from": 25,
+      "installed_schema": 27,
+      "version": "0.2.189"
+    },
+    "blocked_activity": [
+      "active",
+      "due",
+      "recent_worker"
+    ],
+    "concurrent_winners": 1,
+    "current": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 27,
+      "pending_migrations": 0,
+      "required_schema": 27,
+      "status": "current",
+      "version": "0.2.189"
+    },
+    "ddl_rollback": true,
+    "empty_audio_target_rejected": true,
+    "initial": {
+      "activity": {
+        "active_shows": 1,
+        "due_now": 1,
+        "recent_workers": 1,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 25,
+      "pending_migrations": 2,
+      "required_schema": 27,
+      "status": "upgrade_required",
+      "version": "0.2.189"
+    },
+    "invalid_commands": 9,
+    "preserved_schedules": 4,
+    "prior_alert_preserved": true,
+    "read_only": true,
+    "refused": [
+      "unrecognized",
+      "wrong_baseline",
+      "newer",
+      "gap",
+      "missing_column"
+    ],
+    "strict_start": true
+  },
+  "transfer": {
+    "backup_silent": true,
+    "cancelled": true,
+    "claims_after_stop": 0,
+    "cross_team_refused": true,
+    "draining_refused": true,
+    "early_claim_blocked": true,
+    "expired": true,
+    "fallback_frames": [
+      58,
+      58
+    ],
+    "fallback_release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3880,
+        "heard_sound": false,
+        "video_report_ms": 3694
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 3980,
+        "heard_sound": false,
+        "video_report_ms": 3694
+      }
+    ],
+    "fallback_release_to_send_ms": 3688,
+    "fallback_request_to_decoded_ms": [
+      3877,
+      3877
+    ],
+    "first_confirmation_preserved": true,
+    "frozen_scene": true,
+    "generations": 3,
+    "idempotent": true,
+    "logical_nodes": 2,
+    "loopback_platform_recognition_rejected": true,
+    "maintenance_checked": true,
+    "metered_generations": 3,
+    "operator_and_viewer_refused": true,
+    "ordinary_observation_excluded": true,
+    "original_frames": [
+      46,
+      46
+    ],
+    "outputs": 2,
+    "pending_impact": true,
+    "protected_frames": [
+      60,
+      60
+    ],
+    "release_to_report": [
+      {
+        "audio_recent": true,
+        "confirmed_ms": 1079,
+        "heard_sound": false,
+        "video_report_ms": 805
+      },
+      {
+        "audio_recent": true,
+        "confirmed_ms": 1191,
+        "heard_sound": false,
+        "video_report_ms": 805
+      }
+    ],
+    "release_to_sending_ms": 787,
+    "request_to_decoded_ms": [
+      1118,
+      1118
+    ],
+    "request_to_sending_ms": 1337,
+    "revocation_aborted": true,
+    "same_node_refused": true,
+    "stale_generation_refused": true,
+    "stale_recognition_rejected": true,
+    "stalled_target_simulated": true,
+    "supervisors_survived": true,
+    "unchanged_end": true,
+    "version": "0.2.189"
+  },
+  "audio": {
+    "audio_alerts": 2,
+    "export_redacted": true,
+    "first_audio_grace_ms": 3000,
+    "foreign_denied": true,
+    "legacy_held": true,
+    "live_clocks": [
+      {
+        "audio_age_ms": 42,
+        "elapsed_ms": 342,
+        "video_age_ms": 42
+      },
+      {
+        "audio_age_ms": 43,
+        "elapsed_ms": 342,
+        "video_age_ms": 43
+      }
+    ],
+    "malformed_held": true,
+    "new_incident": true,
+    "stale_alerts": 1,
+    "stale_held": true,
+    "video_alerts": 1,
+    "video_recovered_first": true,
+    "viewer_read_only": true
+  },
+  "alerts": {
+    "ack_audits": 2,
+    "another_service": true,
+    "cross_team_refused": true,
+    "first_recovered": true,
+    "from": 26,
+    "healthy_connection_kept": true,
+    "healthy_frames": 377,
+    "healthy_samples": 720896,
+    "late": true,
+    "missed": true,
+    "normal_end_quiet": true,
+    "pages": 5,
+    "pending_failure_preserved": true,
+    "redacted": true,
+    "replacement_seen": true,
+    "revoked": true,
+    "second_ended": true,
+    "seeded_terminal_rows": 131,
+    "service_restarted": true,
+    "stale_report_held": true,
+    "to": 27,
+    "two_occurrences": true,
+    "unique_entries": 140,
+    "viewer_read_only": true
+  },
+  "method": [
+    "cargo test --locked --workspace -- --test-threads=2",
+    "Run package-beta and verify-beta with the workspace xtask. Check the MSI against 0.2.188 as described in docs/windows-beta.md.",
+    "Run the packaged desktop with --check-programme in an isolated profile. Read its JSON with tools/test-support/native-trial-report.mjs.",
+    "Use the tenancy test harness with temporary loopback PostgreSQL, ORANGE_TEST_TEAM_SERVER set to the packaged executable, ORANGE_TEST_OLD_TEAM_SERVER set to the 0.2.188 room health build, ORANGE_TEST_PRIOR_SERIES set to 0.2.178 and ORANGE_TEST_TRANSFER_TOOLS and ORANGE_TEST_REPLY_TOOLS set to the FFmpeg 9.0.2 tools directory. Run the listed ignored database tests sequentially.",
+    "The recovery guard fixture uses synthetic reports, including a remote-labelled output and malformed audio. The transfer fixture checks two local receivers, actual decoded protective pictures and silent PCM. Its observations are submitted by the harness."
+  ],
+  "open": [
+    "Installation, upgrade and rollback on a clean Windows system",
+    "Signing and distribution",
+    "Human recognition, real devices, platform accounts, WAN faults, physical nodes and long broadcasts",
+    "Native macOS acceptance"
+  ],
+  "native_workflow_at_check": {
+    "id": 52979792687,
+    "run_number": 245,
+    "head_sha": "911a6e35aa361792f9895b7f39a8df5faf954a06",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52979792687"
+  }
+}
