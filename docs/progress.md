@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Independent capture holds (0.2.188 development preview)
+
+[Source bd96b5c7](https://github.com/jihuisoftware/orange-streaming/commit/bd96b5c72e52dd4036824eed9d53a748df42dc4f) · [Operator guide](capture-holds.md) · [Windows measurements](evidence/windows-capture-holds-0.2.188.json)
+
+A local scene can freeze one capture layer while other copies and audio continue. A confirmed release starts the layer's delay again from live input. Source loss, resize, replacement, cover or standby drops the stored picture and leaves a placeholder. Each new scene visit starts without held images.
+
+At 25 and 30 fps the packaged Windows worker held one delayed copy of a dedicated colour window for 50 and 58 frames respectively. Both RTMP receivers and a clean MP4 agreed on the release sample. The live copy kept changing and the receivers reported zero skips and retries. The local preview is at `target/portable-0.2.188-capture-holds`.
+
+The workspace passed 1,300 tests with 450 ignored. Five additional packaged regressions passed. Strict Clippy passed on Windows and for both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52926218950) was pending when checked. Physical cameras, displays, native Mac capture, production accounts and release qualification remain open.
+
 ## 2026-12-31 · Reviewed keyword replies (0.2.188 development preview)
 
 [Source 8c8bac39](https://github.com/jihuisoftware/orange-streaming/commit/8c8bac39856576e192af6c7b179aece041869c4c) · [Operator guide](keyword-replies.md) · [Windows measurements](evidence/windows-keyword-replies-0.2.188.json)

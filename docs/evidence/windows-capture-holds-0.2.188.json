@@ -1,0 +1,310 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "bd96b5c72e52dd4036824eed9d53a748df42dc4f",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-capture-holds",
+  "sha256": {
+    "orange-avatar-worker.exe": "b2125c4c08021068fd90f3e8b5fd4c8db2114cb515945e452357e889f23e96e2",
+    "orange-media-worker.exe": "8508848db5e7830d309dd46dc23203a774594fc0e162386ba7c7bcead1e22056",
+    "orange-streaming.exe": "eb5bd5a52d78d69090791fa89a72a51dba66a5723e5c83751c0f72b8e0d0218b",
+    "orange-team-server.exe": "7dea85334f75a460dfddee8d1bb1259e044879b81488991e35e21cb645459504",
+    "portable.json": "e68530badbf335e6b034d10689c8f784fbe52a5a6dbc20399688de3c88e9e67c",
+    "studio.md": "bf25b25662599ab68bb787def11b96b0b74b98def82dfb0933a30d7a27330b32"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1300,
+      "failed": 0,
+      "ignored": 450,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays",
+      "capture_hold_keeps_one_copy_still_and_restarts_its_delay",
+      "opening_inputs_cover_first_encoded_frames_on_all_outputs",
+      "capture_curtain_prearms_both_groups_and_survives_reattachment",
+      "opening_inputs_start_at_zero_and_survive_reattachment"
+    ]
+  },
+  "method": [
+    "Built the Windows preview in an isolated source directory. Used the packaged worker with a non-activating test window owned by the test process. No desktop, personal window, physical camera or external platform was a source or destination.",
+    "Two layers followed the same capture. The left copy was live. The right copy had a 600 ms delay. At each frame rate the worker froze the right copy while the window changed from red to green to black to green. It resumed before the delay interval could run out. A separate corner overlay was excluded from the clean recording.",
+    "The outputs are a clean landscape MP4, landscape RTMP receiver and portrait RTMP receiver. FFmpeg decoded every output frame and scaled it to 32 by 32 pixels. At the sampled point on the right, red had to persist until the published release sample. Every subsequent sample had to be green. The left side had to show green and black during the hold. The corner sample checked overlay exclusion. All three outputs had to agree with the 48 kHz receipt boundaries.",
+    "The test generated a continuous 500 Hz input. Each interior 1920-sample block of decoded mono PCM during the hold needed a peak above 500. The test checked stale commands, continuous connections and redaction of the window class and test scene name.",
+    "Additional packaged tests covered both group controls, opening input protection, a dissolve and controller reattachment. State and UI tests exercised the delay reset, memory cap, lost and resized sources, producer replacement, expired confirmation, standby, locked layers and outgoing scene ownership."
+  ],
+  "holds": [
+    {
+      "delay_ms": 600,
+      "events": [
+        {
+          "layers": [
+            {
+              "blank": false,
+              "layer": 3
+            }
+          ],
+          "revision": 3,
+          "sample_48k": 71040
+        },
+        {
+          "layers": [],
+          "revision": 5,
+          "sample_48k": 167040
+        }
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "before_frozen_after": [
+            37,
+            50,
+            32
+          ],
+          "clean": true,
+          "frames": 119,
+          "live_black": 11,
+          "live_green": 36,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_frozen_after": [
+            37,
+            50,
+            32
+          ],
+          "clean": false,
+          "frames": 119,
+          "live_black": 11,
+          "live_green": 36,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_frozen_after": [
+            37,
+            50,
+            32
+          ],
+          "clean": false,
+          "frames": 119,
+          "live_black": 11,
+          "live_green": 36,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    },
+    {
+      "delay_ms": 600,
+      "events": [
+        {
+          "layers": [
+            {
+              "blank": false,
+              "layer": 3
+            }
+          ],
+          "revision": 3,
+          "sample_48k": 72000
+        },
+        {
+          "layers": [],
+          "revision": 5,
+          "sample_48k": 164800
+        }
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "before_frozen_after": [
+            45,
+            58,
+            38
+          ],
+          "clean": true,
+          "frames": 141,
+          "live_black": 13,
+          "live_green": 42,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_frozen_after": [
+            45,
+            58,
+            38
+          ],
+          "clean": false,
+          "frames": 141,
+          "live_black": 13,
+          "live_green": 42,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_frozen_after": [
+            45,
+            58,
+            38
+          ],
+          "clean": false,
+          "frames": 141,
+          "live_black": 13,
+          "live_green": 42,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    }
+  ],
+  "covers": [
+    {
+      "fps": 25,
+      "opening": false,
+      "same_connections": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        99,
+        99,
+        99
+      ]
+    },
+    {
+      "fps": 30,
+      "opening": false,
+      "same_connections": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        119,
+        119,
+        119
+      ]
+    },
+    {
+      "fps": 25,
+      "opening": true,
+      "same_connections": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        100,
+        100,
+        100
+      ]
+    },
+    {
+      "fps": 30,
+      "opening": true,
+      "same_connections": true,
+      "skips": 0,
+      "retries": 0,
+      "frames": [
+        119,
+        119,
+        119
+      ]
+    }
+  ],
+  "desk": {
+    "events": [
+      {
+        "mask": {
+          "cameras": false,
+          "screens": true
+        },
+        "revision": 1,
+        "sample_48k": 38400
+      },
+      {
+        "mask": {
+          "cameras": true,
+          "screens": true
+        },
+        "revision": 2,
+        "sample_48k": 53760
+      },
+      {
+        "mask": {
+          "cameras": false,
+          "screens": true
+        },
+        "revision": 3,
+        "sample_48k": 74880
+      },
+      {
+        "mask": {
+          "cameras": false,
+          "screens": false
+        },
+        "revision": 4,
+        "sample_48k": 92160
+      }
+    ],
+    "real_devices": false,
+    "same_mix": true,
+    "same_recording": true,
+    "same_session": true
+  },
+  "opening": {
+    "mute": {
+      "input": "both",
+      "locks": {
+        "microphone": true,
+        "system": true
+      },
+      "outcome": "muted",
+      "revision": 1,
+      "sample_48k": 0
+    },
+    "same_recording": true,
+    "same_session": true,
+    "sample_48k": 0,
+    "selection": {
+      "audio": {
+        "microphone": true,
+        "system": true
+      },
+      "picture": {
+        "cameras": true,
+        "screens": true
+      }
+    }
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10112,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52926218950",
+  "limits": [
+    "Only dedicated Windows window captures were used for the packaged freeze exercise. Synthetic state tests covered other capture types. Actual displays, physical cameras, native Mac capture, live viewing and long-duration operation remain unverified."
+  ]
+}
