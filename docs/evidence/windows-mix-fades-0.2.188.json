@@ -1,0 +1,653 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "2d22fb655a8d510d309dce2db493d4db822ee661",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-mix-fades",
+  "sha256": {
+    "orange-avatar-worker.exe": "c8bda06482d8bfbcc546be5d3b04b8566dde4482e9992fadcfd15a8f46e0317e",
+    "orange-media-worker.exe": "b092ca214fd712a53f3765344fe56f4924cd3d798b481b1cd264d8d4b6c7af13",
+    "orange-streaming.exe": "75d7dfe230ec9b7140b83c2abed2636cada2915d56b580c142342b9088cc1d17",
+    "orange-team-server.exe": "a9c18c7f6905cfa666dbb7d3650fb5fd9e9cd024938d0b75069d863452158cb8",
+    "portable.json": "a87e5b18b81bc04ddc6fff2ff4c97113d591dd7fdd71305015132c2977ca57f9",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "additional_tests": [
+      "production::tests::media_fade::memory::recall_fades_follow_the_mixer_and_both_types_of_scene_take",
+      "production::tests::media_fade::automatic_mix::automatic_mix_switches_while_detached_and_on_early_take",
+      "production::tests::media_fade::memory::session_mix_memories_restore_three_buses_after_handoff",
+      "production::tests::media_fade::take_mix::linked_take_recalls_mix_at_first_picture_on_both_streams_and_recording",
+      "relay::live_tests::mix_memory::room_memories_keep_master_mute_and_reject_stale_recalls",
+      "relay::switching::tests::automatic_mix_in_windows_room_cancels_a_stale_plan_without_a_cut",
+      "relay::switching::tests::linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "rust": {
+      "bins": 38,
+      "passed": 1327,
+      "failed": 0,
+      "ignored": 459,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "format_checked": true
+  },
+  "method": [
+    "Used disposable Windows profiles, the media worker from the verified portable build, synthetic video, a 750 Hz tone, two local RTMP listeners, an MP4 recording and software monitor PCM. No microphone, platform account or loudspeaker was involved.",
+    "At 25 and 30 fps each run stored A at full level and B at 50 percent with the stream and monitor sends disabled. After detaching and reopening, recall A then B directly, with manual scene changes or with scheduled takes. All six fade runs used a one-second amplitude ramp. Six control runs used the default immediate change.",
+    "Read each RMS array in order of 200, 500, 800 and 1250 ms after A, then the same offsets after B. Each window spans 80 ms. Wide and tall are decoded RTMP captures, recording is the decoded MP4 and monitor is the software listener. The reference RMS was 2900. Expected RMS at the middle of the first ramp was 1450 on both receivers and the monitor, and 2175 on the recording. The tolerance was 180. The closed sends had to remain below 4 on every measurement.",
+    "Linked takes also required uninterrupted frames and identical picture and mix change samples. At the raw monitor boundary, the newly opened send had to begin below peak 50 in the first 512 samples and the closed send had to reach zero immediately. The first scheduled take ran while the controller was detached. The second was paused and taken early.",
+    "Windows room controls exercised a 600 ms linked dissolve, two-second scheduled and independent recalls, immediate master mute, a stale request and a direct mixer override. In-memory tests checked source-specific ramps, hard mutes, inactive routes, sample boundaries inside a block, integer limits and old command compatibility."
+  ],
+  "rms_offsets_ms": [
+    200,
+    500,
+    800,
+    1250
+  ],
+  "fades": [
+    {
+      "fps": 25,
+      "mode": "Standalone",
+      "applied_samples": [
+        53760,
+        176640,
+        314880
+      ],
+      "wide": [
+        583,
+        1449,
+        2317,
+        2892,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        583,
+        1449,
+        2317,
+        2892,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2172,
+        2606,
+        2890,
+        2606,
+        2171,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    },
+    {
+      "fps": 25,
+      "mode": "Manual",
+      "applied_samples": [
+        53760,
+        203520,
+        370560
+      ],
+      "wide": [
+        582,
+        1449,
+        2317,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        582,
+        1449,
+        2317,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2171,
+        2606,
+        2890,
+        2606,
+        2172,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frames": [
+        271,
+        271,
+        271
+      ],
+      "scene_mix_aligned": true,
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    },
+    {
+      "fps": 25,
+      "mode": "Automatic",
+      "applied_samples": [
+        53760,
+        666240,
+        846720
+      ],
+      "wide": [
+        583,
+        1449,
+        2317,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        583,
+        1449,
+        2317,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2172,
+        2606,
+        2890,
+        2606,
+        2172,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frames": [
+        518,
+        518,
+        518
+      ],
+      "scene_mix_aligned": true,
+      "detached_delay_48k": 480000,
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    },
+    {
+      "fps": 30,
+      "mode": "Standalone",
+      "applied_samples": [
+        54400,
+        174400,
+        312000
+      ],
+      "wide": [
+        582,
+        1449,
+        2317,
+        2891,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        582,
+        1449,
+        2317,
+        2891,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2171,
+        2606,
+        2890,
+        2606,
+        2172,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    },
+    {
+      "fps": 30,
+      "mode": "Manual",
+      "applied_samples": [
+        52800,
+        196800,
+        356800
+      ],
+      "wide": [
+        582,
+        1449,
+        2316,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        582,
+        1449,
+        2316,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2171,
+        2606,
+        2890,
+        2606,
+        2172,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frames": [
+        314,
+        314,
+        314
+      ],
+      "scene_mix_aligned": true,
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    },
+    {
+      "fps": 30,
+      "mode": "Automatic",
+      "applied_samples": [
+        54400,
+        675200,
+        852800
+      ],
+      "wide": [
+        582,
+        1449,
+        2316,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tall": [
+        582,
+        1449,
+        2316,
+        2890,
+        0,
+        0,
+        0,
+        0
+      ],
+      "recording": [
+        1737,
+        2172,
+        2606,
+        2891,
+        2606,
+        2171,
+        1737,
+        1446
+      ],
+      "monitor": [
+        583,
+        1449,
+        2317,
+        2896,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frames": [
+        624,
+        624,
+        624
+      ],
+      "scene_mix_aligned": true,
+      "detached_delay_48k": 480000,
+      "receivers_kept": true,
+      "locks_preserved": true,
+      "max_packet_time_error_us": 667
+    }
+  ],
+  "immediate_controls": [
+    {
+      "fps": 25,
+      "mode": "Automatic",
+      "applied_samples": [
+        53760,
+        668160,
+        825600
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    },
+    {
+      "fps": 30,
+      "mode": "Automatic",
+      "applied_samples": [
+        52800,
+        678400,
+        827200
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    },
+    {
+      "fps": 25,
+      "mode": "Standalone",
+      "applied_samples": [
+        51840,
+        168960,
+        266880
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    },
+    {
+      "fps": 30,
+      "mode": "Standalone",
+      "applied_samples": [
+        52800,
+        174400,
+        272000
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    },
+    {
+      "fps": 25,
+      "mode": "Manual",
+      "applied_samples": [
+        55680,
+        199680,
+        318720
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    },
+    {
+      "fps": 30,
+      "mode": "Manual",
+      "applied_samples": [
+        57600,
+        196800,
+        313600
+      ],
+      "wide": [
+        0,
+        2890,
+        0
+      ],
+      "tall": [
+        0,
+        2890,
+        0
+      ],
+      "recording": [
+        1446,
+        2890,
+        1446
+      ],
+      "monitor": [
+        0,
+        2896,
+        0
+      ]
+    }
+  ],
+  "windows_rooms": [
+    {
+      "cancel_kept_mix": true,
+      "direct_edit_ended_fade": true,
+      "fade_ms": 2000,
+      "master_mute_kept": true,
+      "overwrite_gain": 27,
+      "receipts": 3,
+      "rejected_stale": true,
+      "rejected_standby": true,
+      "sealed": true
+    },
+    {
+      "applied_48k": 92160,
+      "cancelled_48k": 74880,
+      "cancelled_on_edit": true,
+      "fade_ms": 2000,
+      "master_mute_preserved": true,
+      "mix_applied_48k": 92160,
+      "receipts": 6,
+      "recording_sealed": true
+    },
+    {
+      "end_48k": 101760,
+      "fade_ms": 600,
+      "master_mute_preserved": true,
+      "mix_applied_48k": 72960,
+      "recording_sealed": true,
+      "stale_review_cancelled": true,
+      "start_48k": 72960
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Native Mac execution, live publishing platforms, actual input and monitoring devices, long sessions and release signing remain open."
+  ],
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52941575181",
+  "prior_native_run": {
+    "revision": "d8fc92e3bcecf6baad686fca796e6169eb7fcac5",
+    "windows": "success",
+    "intel": {
+      "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938/job/163879815973",
+      "failure": "initial recording and playlist output skipped frames, timer step exited 1",
+      "storage": {
+        "source": "apps/media-worker/tests/interop/storage_volume.rs:80",
+        "skipped": 1,
+        "lagged": 0,
+        "late": 1,
+        "peak_encode_us": 159733,
+        "peak_dispatch_us": 96,
+        "reused": 279,
+        "replies": 354
+      },
+      "playlist": {
+        "source": "apps/desktop/src/production/tests/rotation/timing.rs:269",
+        "fps": 25,
+        "output": 0,
+        "skipped": 5,
+        "lagged": 0,
+        "encoder_skips": 8,
+        "late": 7,
+        "peak_encode_us": 801053,
+        "peak_dispatch_component_us": 97,
+        "reused": 314,
+        "replies": 796
+      }
+    },
+    "apple_silicon": {
+      "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938/job/163879816100",
+      "failure": "timer step exited 1"
+    },
+    "note": "These checks predate the mixer changes and per-case timer diagnostics. The two skipped-frame assertions remain in place. The timing counters do not identify the cause of the timer exits."
+  }
+}

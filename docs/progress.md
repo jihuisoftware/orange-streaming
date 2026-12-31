@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Gradual mixer recall (0.2.188 development preview)
+
+[Source 2d22fb65](https://github.com/jihuisoftware/orange-streaming/commit/2d22fb655a8d510d309dce2db493d4db822ee661) · [Operator guide](mix-memories.md#fade-between-two-mixes) · [Measurements](evidence/windows-mix-fades-0.2.188.json)
+
+Mixer memories can now apply a 100 ms to 10 second fader change in the studio and Windows rooms. The duration belongs to a single review. A manual or scheduled scene take can use the same duration as the visual transition. Muting, closing a send or setting it to zero silences that channel immediately.
+
+Six Windows trials combined direct recall, manual takes and scheduled takes at 25 and 30 fps. At the halfway point of a one-second fade, a newly opened stream and monitor measured 1,449 RMS. Recording rose from half level to 2,171–2,172 RMS, about three quarters of full level. Both receivers kept their connections. Six immediate control runs and three Windows room checks also passed. The local preview is at `target/portable-0.2.188-mix-fades`.
+
+The workspace passed 1,327 tests with 459 ignored. Seven additional packaged tests covered those 15 trials. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52941575181) was queued when checked. On an [earlier Intel Mac build](https://github.com/jihuisoftware/orange-streaming/actions/runs/52930859938/job/163879815973), initial recording and playlist checks reported one and five skipped frames respectively. Both Mac architectures failed the receiver timer step before per-case diagnostics were available. Device and account trials remain open.
+
 ## 2026-12-31 · Presenter reactions to approved keywords (0.2.188 development preview)
 
 [Source 80c7ec5d](https://github.com/jihuisoftware/orange-streaming/commit/80c7ec5d770069393f376ba7c698d582f81d5ad2) · [Rehearsal guide](keyword-replies.md#let-the-presenter-react) · [Measurements](evidence/windows-keyword-actions-0.2.188.json)
