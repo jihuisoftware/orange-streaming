@@ -144,6 +144,7 @@ impl Switcher {
         }
     }
 
+    #[cfg(test)]
     pub fn consume_preload(
         &self,
         id: &str,
@@ -152,6 +153,18 @@ impl Switcher {
         scene: Scene,
         transition: Transition,
     ) -> Result<Stage, &'static str> {
+        self.consume_for_take(id, expected, gate, scene, transition, None)
+    }
+
+    pub fn consume_for_take(
+        &self,
+        id: &str,
+        expected: u64,
+        gate: u64,
+        scene: Scene,
+        transition: Transition,
+        mix_recall: Option<super::MixRecall>,
+    ) -> Result<Stage, &'static str> {
         transition.validate()?;
         let _exclusive = self
             .preparing
@@ -159,7 +172,7 @@ impl Switcher {
             .map_err(|_| "scene change pending")?;
         let mut prepared = {
             let mut s = self.state.lock().unwrap();
-            if let Some(version) = Self::check(&s, expected, &scene, transition)? {
+            if let Some(version) = Self::check(&s, expected, &scene, transition, mix_recall)? {
                 return Ok(Stage::AlreadyAccepted(version));
             }
             if !s.preload.as_ref().is_some_and(|slot| {
@@ -173,6 +186,7 @@ impl Switcher {
             s.preload.take().unwrap().ready.unwrap()
         };
         prepared.transition = transition;
+        prepared.mix_recall = mix_recall;
         self.activate(prepared).map(Stage::Ready)
     }
     // Move the cached assets out while opening the explicitly authorised

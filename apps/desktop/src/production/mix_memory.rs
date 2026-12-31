@@ -1,5 +1,6 @@
 //! Compare the acknowledged on-air mixer with an in-session memory. No
 //! preview edits, input identifiers or credentials enter a memory command.
+pub(crate) mod take;
 use eframe::egui;
 use orange_program::mix::{
     Channels, Compressor, DuckTarget, DuckTrigger, Fader, Levels,
@@ -192,6 +193,14 @@ fn confirmation(
     }
 }
 
+fn read(mix: &Value) -> Option<(Status, Levels, orange_program::mix::input_mute::Status, u64)> {
+    let memory: Status = serde_json::from_value(mix.get("memory")?.clone()).ok()?;
+    let levels: Levels = serde_json::from_value(mix["levels"].clone()).ok()?;
+    let locks = super::input_mute::status(mix)?;
+    let version = mix["version"].as_u64()?;
+    levels.valid().then_some((memory, levels, locks, version))
+}
+
 impl Panel {
     pub(crate) fn show(
         &mut self,
@@ -201,14 +210,7 @@ impl Panel {
         gate: Option<u64>,
         enabled: bool,
     ) -> Option<Edit> {
-        let read = || {
-            let memory: Status = serde_json::from_value(mix.get("memory")?.clone()).ok()?;
-            let levels: Levels = serde_json::from_value(mix["levels"].clone()).ok()?;
-            let locks = super::input_mute::status(mix)?;
-            let version = mix["version"].as_u64()?;
-            levels.valid().then_some((memory, levels, locks, version))
-        };
-        let Some((memory, levels, locks, version)) = read() else {
+        let Some((memory, levels, locks, version)) = read(mix) else {
             self.review = None;
             return None;
         };

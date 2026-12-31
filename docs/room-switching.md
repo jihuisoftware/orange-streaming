@@ -4,6 +4,8 @@ From 0.2.162, open **直播中控 → 场景制作**. A local scene recording is
 
 Find a saved layout in the [scene overview](scene-overview.md). Selecting a layout opens it for preview before any manual take.
 
+For a manual change of picture and sound, [link a preloaded scene to a mix memory](scene-mix-take.md). Recheck all three sends before confirming.
+
 ## Rehearse the transition
 
 1. Save two scenes. Choose **转场预演…** and select the outgoing and incoming layouts. Inspect the landscape and portrait compositions, play through the effect or move one frame at a time. The preview uses static layouts and placeholders for live inputs and avatars. First frames of local video are optional.

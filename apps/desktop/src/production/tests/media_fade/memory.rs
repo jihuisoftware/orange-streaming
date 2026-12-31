@@ -27,8 +27,8 @@ fn verify(pcm: &[i16], origin: u64, marks: [u64; 3], recording: bool) -> Value {
     json!({"rms":rms,"samples":pcm.len()})
 }
 
-fn trial(rate: Rate) -> Value {
-    let (dir, _, mut p) = prepare(&format!("mix-memory-{}", rate.fps()));
+pub(super) fn trial(rate: Rate, linked: bool) -> Value {
+    let (dir, _, mut p) = prepare(&format!("mix-memory-{linked}-{}", rate.fps()));
     let _cleanup = background::Cleanup;
     let mut desk = PlacementDesk::with_deck(&background::root(), source(&dir));
     ready(&mut desk);
@@ -101,16 +101,25 @@ fn trial(rate: Rate) -> Value {
     let click = |p: &mut Panel, desk: &mut PlacementDesk, label: &str| {
         preload::click_in(&ctx, p, &mut desk.editor, label, &["studio-check"])
     };
-    for label in ["本场混音记忆", "调用 A…"] {
-        click(&mut p, &mut desk, label);
+    if linked {
+        take_mix::switch(&mut p, &mut desk, &ctx, "Stage 2", "A");
+    } else {
+        for label in ["本场混音记忆", "调用 A…"] {
+            click(&mut p, &mut desk, label);
+        }
+        assert_eq!(active(&p).state().snapshot["mix"]["version"], v + 1);
+        click(&mut p, &mut desk, "确认调用 A");
     }
-    assert_eq!(active(&p).state().snapshot["mix"]["version"], v + 1);
-    click(&mut p, &mut desk, "确认调用 A");
     let second = stable(&p, 3, v + 2);
     assert_eq!(second["mix"]["levels"], json!(initial));
     thread::sleep(Duration::from_millis(1650));
-    for label in ["调用 B…", "确认调用 B"] {
-        click(&mut p, &mut desk, label);
+    if linked {
+        take_mix::switch(&mut p, &mut desk, &ctx, "Stage 1", "B");
+        click(&mut p, &mut desk, "本场混音记忆");
+    } else {
+        for label in ["调用 B…", "确认调用 B"] {
+            click(&mut p, &mut desk, label);
+        }
     }
     let third = stable(&p, 4, v + 3);
     assert_eq!(third["mix"]["levels"], json!(alternate));
@@ -125,6 +134,19 @@ fn trial(rate: Rate) -> Value {
     assert!(done["mix"]["memory"]["slots"][0].is_null());
     assert_eq!(done["recording"]["run"], before["recording"]["run"]);
     let marks = [&first, &second, &third].map(|s| s["mix"]["applied_sample"].as_u64().unwrap());
+    if linked {
+        for (index, state) in [&second, &third].into_iter().enumerate() {
+            assert_eq!(state["scene"]["version"], index + 1);
+            assert_eq!(
+                state["scene"]["mix_take"]["start_sample_48k"],
+                marks[index + 1]
+            );
+            assert_eq!(state["scene"]["mix_take"]["slot"], ["A", "B"][index]);
+        }
+        wait(active(&p), |s| {
+            s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 7100
+        });
+    }
     thread::sleep(Duration::from_millis(1750));
     for i in 0..2 {
         assert_eq!(
@@ -169,13 +191,30 @@ fn trial(rate: Rate) -> Value {
         assert!(e.valid());
         assert_eq!(e.revision, i as u64 + 1);
     }
-    json!({"fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
+    let video = linked.then(|| {
+        // The software monitor is not AAC encoded. Verify the raw samples
+        // on both sides of the cut before checking the encoded files.
+        let [on, off] = [marks[1], marks[2]].map(|t| (t - start) as usize);
+        let peak = |block: &[i16]| block.iter().map(|x| x.unsigned_abs()).max().unwrap();
+        assert_eq!(peak(&pcm[on - 512..on]), 0);
+        assert!(peak(&pcm[on..on + 512]) > 3000);
+        assert!(peak(&pcm[off - 512..off]) > 3000);
+        assert_eq!(peak(&pcm[off..off + 512]), 0);
+        assert_eq!(records[2].through_48k, marks[1]);
+        assert_eq!(records[3].through_48k, marks[2]);
+        [
+            take_mix::check_frames(&dir.join("wide.flv"), rate, origin(0), marks),
+            take_mix::check_frames(&dir.join("tall.flv"), rate, origin(1), marks),
+            take_mix::check_frames(&files[0], rate, 0, marks),
+        ]
+    });
+    json!({"video":video, "fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
 }
 
 #[test]
 #[ignore = "packaged worker, local RTMP receivers, FFmpeg and software monitor"]
 fn session_mix_memories_restore_three_buses_after_handoff() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        eprintln!("Mix memory evidence {}", trial(rate));
+        eprintln!("Mix memory evidence {}", trial(rate, false));
     }
 }

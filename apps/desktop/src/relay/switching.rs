@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 use super::{Manager, Snapshot, request, transitions};
-use crate::production::{automation, preload, transition_preview};
+use crate::production::{automation, mix_memory::take, preload, transition_preview};
 use eframe::egui;
 use serde_json::{Value, json};
 use std::{
@@ -88,6 +88,7 @@ pub(super) struct Desk {
     address: SocketAddr,
     token: String,
     session: Option<String>,
+    mix_take: take::Panel,
     preload: preload::Panel,
     automatic: automation::Panel,
     pub rehearsal: transition_preview::Preview,
@@ -103,6 +104,7 @@ impl Desk {
             address: m.address,
             token: m.token.clone(),
             session: None,
+            mix_take: Default::default(),
             preload: Default::default(),
             automatic: Default::default(),
             rehearsal: Default::default(),
@@ -115,12 +117,14 @@ impl Desk {
     }
     pub fn leave(&mut self) {
         self.automatic.clear();
+        self.mix_take = Default::default();
         self.rehearsal.close();
     }
     pub fn poll(&mut self, s: Option<&Snapshot>) {
         let id = s.and_then(|v| v.session_id.as_deref());
         if id != self.session.as_deref() {
             self.session = id.map(str::to_owned);
+            self.mix_take = Default::default();
             self.automatic = Default::default();
             self.preload = Default::default();
             self.loading = None;
@@ -194,7 +198,8 @@ impl Desk {
         enabled: bool,
         previewing: bool,
     ) {
-        let state = json!({"session_id":s.session_id,"source":s.source,"scene":s.scene,"standby":s.standby});
+        let mut state = json!({"session_id":s.session_id,"source":s.source,"scene":s.scene,"standby":s.standby});
+        let mut linked = std::mem::take(&mut self.mix_take);
         let stale = s.received.elapsed() >= Duration::from_secs(3);
         let connected = s.session_id.is_some() && s.session_id == self.session && !stale;
         let available = enabled && connected && !self.pending();
@@ -242,26 +247,28 @@ impl Desk {
                 let manual = can_prepare
                     && !matches!(take, preload::Take::Disabled)
                     && !self.automatic.reviewing();
-                let clicked = ui
-                    .horizontal_wrapped(|ui| {
-                        self.manual.controls(
-                            ui,
-                            &draft.name,
-                            manual,
-                            s.scene.get("transition").is_some(),
-                            "切到直播",
-                            !previewing && !recalling,
-                        )
-                    })
-                    .inner;
-                if let Some(effect) = clicked {
-                    let mut cmd = json!({"command":"take_scene","expected":s.scene["version"],"scene":draft,
-                        "captures":draft.bindings(),"transition":effect});
-                    if let preload::Take::Loaded(id) = take {
-                        cmd["preload"] = id.into();
-                    }
+                if matches!(take, preload::Take::Loaded(_)) {
+                    state["mix"] = s.mix.clone();
+                }
+                let decision = linked.controls(
+                    ui,
+                    &state,
+                    draft,
+                    &take,
+                    &mut self.manual,
+                    take::Controls {
+                        manual,
+                        supported: s.scene.get("transition").is_some(),
+                        label: "切到直播",
+                        allow_key: !previewing && !recalling,
+                        allow_mix: !previewing && !recalling,
+                    },
+                );
+                self.mix_take = linked;
+                if let Some(cmd) = decision.command {
                     control.send(cmd);
                 } else if can_prepare
+                    && !decision.occupied
                     && state["standby"]["active"] == false
                     && let preload::Take::Loaded(id) = take
                 {

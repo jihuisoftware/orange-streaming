@@ -158,6 +158,7 @@ pub(crate) struct Panel {
     opening_inputs: opening::Opening,
     curtain: curtain::Panel,
     input_mute: input_mute::Panel,
+    mix_take: mix_memory::take::Panel,
     mix_memory: mix_memory::Panel,
     captions: crate::programme::captions::live::Panel,
     backup_voice: backup_voice::Panel,
@@ -329,6 +330,7 @@ impl Panel {
             opening_inputs: Default::default(),
             curtain: Default::default(),
             input_mute: Default::default(),
+            mix_take: Default::default(),
             mix_memory: Default::default(),
             captions: Default::default(),
             backup_voice: Default::default(),
@@ -1751,12 +1753,8 @@ impl Panel {
             self.chat.editing_card(),
         );
         crate::relay::transitions::progress(ui, &scene["transition"]);
-        if scene["take_failed"] == true {
-            ui.colored_label(
-                ui.visuals().warn_fg_color,
-                "切场前来源已失效，保留原场景。请检查预览和设备后重试。",
-            );
-        }
+        mix_memory::take::status(ui, scene);
+        let mut linked = std::mem::take(&mut self.mix_take);
         let list_enabled = !self.ending
             && !self.automatic.reviewing()
             && status.loading_slot.is_none()
@@ -1816,34 +1814,33 @@ impl Panel {
             }
             if !compatible {
                 ui.label("当前节目未预载此形象");
-            } else if let (Some(ready), Some(expected)) = (ready, version) {
+            } else if let (Some(ready), Some(_)) = (ready, version) {
                 let manual = enabled
                     && !matches!(take, preload::Take::Disabled)
                     && !self.automatic.reviewing();
-                let clicked = ui
-                    .horizontal_wrapped(|ui| {
-                        self.transition.controls(
-                            ui,
-                            &ready.name,
-                            manual,
-                            true,
-                            "切到预览",
-                            allow_take
-                                && !recalling
-                                && !editor.browsing(ui.ctx())
-                                && !previewing
-                                && !self.chat.editing_card()
-                                && !self.card_deck.reviewing(),
-                        )
-                    })
-                    .inner;
-                if let Some(transition) = clicked {
-                    let mut cmd = json!({"command":"take_scene","expected":expected,"scene":ready,"captures":ready.bindings(),"transition":transition});
-                    if let preload::Take::Loaded(id) = take {
-                        cmd["preload"] = json!(id);
-                    }
+                let clear = !recalling
+                    && !previewing
+                    && !self.chat.editing_card()
+                    && !self.card_deck.reviewing();
+                let decision = linked.controls(
+                    ui,
+                    s,
+                    ready,
+                    &take,
+                    &mut self.transition,
+                    mix_memory::take::Controls {
+                        manual,
+                        supported: true,
+                        label: "切到预览",
+                        allow_key: allow_take && clear && !editor.browsing(ui.ctx()),
+                        allow_mix: clear && !run.stopping() && !status.stale(),
+                    },
+                );
+                self.mix_take = linked;
+                if let Some(cmd) = decision.command {
                     run.send(cmd);
                 } else if enabled
+                    && !decision.occupied
                     && s["standby"]["active"] == false
                     && let preload::Take::Loaded(id) = take
                 {

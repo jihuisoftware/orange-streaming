@@ -11,6 +11,8 @@ Use **本场混音记忆** in the independent studio or a local Windows room to 
 
 Recalling a mix can restore a channel that was muted or routed away from the audience. Review the sends even while master mute or an [input lock](sound-desk.md) is active. Those protections stay in place and the recalled mix will be audible when you remove them. Existing media fades, per-layer sends and local playback volume remain independent.
 
+To recall A or B when a new scene starts, [link the memory to a preloaded take](scene-mix-take.md). The review includes the target scene and the routing changes.
+
 ## Scope and timing
 
 - Each memory contains four channel faders and their mutes, all three output send matrices, ducking, compressor settings, noise reduction, limiting and timing offsets. The master mute, input locks, devices and scene layers are excluded. Recall updates the live mix and leaves the preview draft alone.

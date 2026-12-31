@@ -623,6 +623,90 @@ fn windows_recall_after_reopen_uses_only_verified_saved_layouts() {
     );
 }
 
+#[test]
+#[ignore = "packaged worker and isolated Windows recording profile"]
+fn linked_take_in_windows_room_rechecks_mix_and_applies_on_dissolve_start() {
+    use orange_program::mix::{
+        Levels,
+        memory::{Action as Operation, Edit, Slot},
+    };
+    let dir = folder("switch-linked-mix");
+    let m = manager();
+    let (mut run, _, initial) = local_scene(&m, &dir, 1, 1, colour(1, [220, 20, 10]), false);
+    let before = run.wait(|s| s.mix["memory"]["ready"] == true);
+    let v = before.mix["version"].as_u64().unwrap();
+    let gate = standby(&before)["revision"].as_u64().unwrap();
+    let store = Edit {
+        action: Operation::Store,
+        slot: Slot::A,
+        revision: 0,
+        mix: v,
+        gate,
+        locks: 0,
+    };
+    run.send(Action::MixMemory(store)).unwrap();
+    let mut alt = Levels {
+        mute_all: true,
+        ..Default::default()
+    };
+    alt.routes.stream.programme = false;
+    run.send(Action::SetLevels(v, alt)).unwrap();
+    run.wait(|s| s.mix["applied_version"] == v + 1);
+    let target = colour(2, [20, 180, 36]);
+    let mut op = Operator::open(&m, &target);
+    op.desk.manual.set(Transition {
+        effect: Effect::Dissolve,
+        duration_ms: 600,
+    });
+    let loaded = op.load(&run);
+
+    let recall = Edit {
+        action: Operation::Recall,
+        revision: 1,
+        mix: v + 1,
+        ..store
+    };
+    let mut cmd = json!({"command":"take_scene","expected":0,"scene":target,"session_id":run.1,"mix_recall":recall});
+    assert!(request(m.address, &m.token, cmd.clone()).is_err());
+    cmd["preload"] = loaded.scene["preload"]["id"].clone();
+    cmd["mix_recall"] = json!(store);
+    assert!(request(m.address, &m.token, cmd).is_err());
+
+    op.press(&run, "切场并调用混音 A…");
+    assert!(op.desk.mix_take.reviewing());
+    alt.programme.percent = 42;
+    run.send(Action::SetLevels(v + 1, alt)).unwrap();
+    run.wait(|s| s.mix["applied_version"] == v + 2);
+    op.key(&run);
+    assert!(!op.desk.pending() && !op.desk.mix_take.reviewing());
+    let unchanged = run.snapshot();
+    assert_eq!(unchanged.scene["version"], 0);
+    assert_eq!(
+        unchanged.scene["preload"]["id"],
+        loaded.scene["preload"]["id"]
+    );
+    op.press(&run, "切场并调用混音 A…");
+    op.press(&run, "确认切场并调用 A");
+    let done = op.wait(&run, |s| {
+        s.scene["version"] == 1 && s.mix["applied_version"] == v + 3
+    });
+    assert_eq!(done.recording["run"], initial.recording["run"]);
+    assert_eq!(done.mix["memory"]["revision"], 2);
+    assert_eq!(done.mix["levels"]["mute_all"], true);
+    assert_eq!(done.mix["levels"]["routes"], before.mix["levels"]["routes"]);
+    let at = done.mix["applied_sample"].as_u64().unwrap();
+    let end = done.scene["sample_48k"].as_u64().unwrap();
+    assert_eq!(done.scene["mix_take"]["start_sample_48k"], at);
+    assert_eq!(done.scene["mix_take"]["slot"], "A");
+    assert_eq!(end - at, 600 * 48);
+    assert!(history(&mut run).is_empty());
+    println!(
+        "Room linked take evidence {}",
+        json!({"start_48k":at,"end_48k":end,"mix_applied_48k":at,
+        "recording_sealed":true,"master_mute_preserved":true,"stale_review_cancelled":true})
+    );
+}
+
 fn standby(s: &Snapshot) -> Value {
     serde_json::to_value(s.standby).unwrap()
 }

@@ -269,6 +269,9 @@ impl Connection {
                 }
                 Some("preload changed") => "预载已过期或内容不匹配，原节目保持不变",
                 Some("preloaded host unavailable") => "预载角色画面不可用，原节目保持不变",
+                Some("mixer memory changed" | "linked mix unavailable") => {
+                    "无法调用本场混音，请核对输入、预载和混音记忆"
+                }
                 Some("scene change pending") => "上一次预载或转场尚未结束",
                 Some("invalid standby scene") => "备用素材不可用，原备用画面保持不变",
                 Some("standby pending" | "standby changed") => "备用画面状态已变化，请核对本场输出",

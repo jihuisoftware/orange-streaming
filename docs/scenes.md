@@ -162,6 +162,10 @@ Prepare a holding scene and [schedule the first playlist entry](timed-playlist.m
 
 Use [指定时刻](clock-takes.md) for an announced start time. Verify the displayed date and UTC offset, then approve the prepared copy. The worker records the clock decision and the programme sample for both orientations.
 
+## Scene and mix timing
+
+A [linked take](scene-mix-take.md) applies the reviewed session mix at the first frame of a preloaded scene. On a dissolve, the scene version changes after the transition. The mix starts at entry. Neither mix slots nor their selection travel with the scene file.
+
 ## 0.2.162 Preload and schedule a room scene
 
 The [Windows room switcher](room-switching.md) uses the same preview checks as the independent studio. An operator can inspect a transition locally, preload the next scene, take it manually or confirm a trigger on the programme clock. The worker checks both the approved content and the device bindings. The active room list reports recent plans without exposing raw event details.

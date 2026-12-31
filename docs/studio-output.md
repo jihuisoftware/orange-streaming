@@ -272,6 +272,8 @@ To [cover windows and displays or cameras](capture-curtain.md) across both orien
 - 在「场景轮播」的空列表点「填入配色示例」，可用本房间前两个已保存场景生成五项草稿。第一项直接切入第二个场景，随后依次演示四个新效果。先检查内容和采集来源。要保留设置，点「保存本房间轮播」。建议先只录制排练，核对后再确认轮播。
 - 自选色转场随轮播保存，包含这些效果的轮播、房间包和备份需要 0.2.168 或更新版本。白场、上下擦除、推移、开合及圆形转场至少需要 0.2.101。向旧版本移交时可取消勾选轮播。
 
+To switch picture and audio together, [preload a scene and select a saved mix](scene-mix-take.md). Check each send before confirming. A plain F9 take keeps the current mixer.
+
 ### 预载下一场景
 
 使用本机场景开始录制或推流，编辑好下一场景。在独立工作台的「节目监看」下方或 Windows 房间的「直播中控」中点「预载预览素材」。媒体进程会提前载入两种画幅的图文、音视频首帧及当前场次已配置的角色。原节目继续，预载本身不会切场，也不会打开新的采集设备。预览中已选设备仍按原设置采集。

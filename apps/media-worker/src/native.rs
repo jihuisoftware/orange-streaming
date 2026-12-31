@@ -881,18 +881,24 @@ async fn broadcast_scene<const N: usize>(
         let frame_start = Instant::now();
         let sample = frame_sample(tick, fps).ok_or("clock overflow")?;
         let prior = room.standby.frame();
-        let levels = inputs.begin();
-        let delay = if !prior.active && levels.programme_audible() {
-            levels.effects.media_ms
-        } else {
-            0
+        let mut levels = inputs.begin();
+        let media_delay = |levels: orange_program::mix::Levels| {
+            if !prior.active && levels.programme_audible() {
+                levels.effects.media_ms
+            } else {
+                0
+            }
         };
         if room.local_standby
             && let Some(s) = &room.scenes
         {
             let stopping = {
                 let permit = room.standby.permit().ok();
-                s.advance_auto(sample, permit.as_ref().map(|p| p.revision()), delay)
+                s.advance_auto(
+                    sample,
+                    permit.as_ref().map(|p| p.revision()),
+                    media_delay(levels),
+                )
             };
             if stopping {
                 // Do not generate an extra video frame or read new inputs.
@@ -903,7 +909,22 @@ async fn broadcast_scene<const N: usize>(
                 return result;
             }
         }
-        let changed = programme.sample_inputs(room.scenes.as_ref(), sample);
+        let changed = programme.sample_inputs(room.scenes.as_ref(), sample, |s| {
+            // Keep the same lock order as control requests. Drop the permit
+            // before sampling the new visit and checking capture loss.
+            let permit = room.standby.permit().ok();
+            s.begin_frame_with(sample, |edit| {
+                let Some(gate) = permit.as_ref() else {
+                    return false;
+                };
+                let Ok(recalled) = inputs.recall_for_take(edit, gate.revision(), sample) else {
+                    return false;
+                };
+                levels = recalled;
+                true
+            })
+        });
+        let delay = media_delay(levels);
         let (standby, rejected) = room.standby.prepare_frame(
             prior,
             programme.capture_loss(&canvases),

@@ -1471,6 +1471,12 @@ Use an MP4 review copy for FLV or a completed recovery copy for interrupted reco
 
 选择「调用 A…」或「调用 B…」，核对推流、录像、监听的发送通道、音量和处理参数后确认。调用可能使某一路声音重新公开。全场静音和输入静音锁仍保持原状，解除前请核对新路由。调用不会修改预演草稿或更换设备。可以覆盖或清除已保存的记忆。后台运行时关闭工作台不会丢失记忆，更换或重连音频设备会清空两组记忆。本场结束后不保留。
 
+### Switch the picture and mixer together
+
+With a local scene live, save an applied mix in **本场混音记忆**, apply a different mix, then select and preload the next scene with **预载预览素材**. Choose **切场并调用混音 A…** or the corresponding B button. Review the scene, effect, sends, faders and processing before confirming. A recall can put private sound on air. The master mute and input locks remain in force.
+
+New routes apply to both sides of the transition from its first frame. **取消联动** and Escape cancel the review. F9 is suspended during review and otherwise takes the picture with the existing mix. If the inputs or settings changed, verify the current programme and preload again.
+
 ## 节目混音
 
 场景制作中，「素材与测试音」和「角色语音」可以单独调节。角色静音只影响声音，口型和字幕继续。如需停止本次手动讲解，请用「打断」。独立角色节目和测试信号仍使用「节目原声」。

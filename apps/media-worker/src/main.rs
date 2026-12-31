@@ -247,6 +247,8 @@ enum Command {
         expected: u64,
         #[serde(default)]
         preload: Option<String>,
+        #[serde(default)]
+        mix_recall: Option<orange_program::mix::memory::Edit>,
         scene: orange_program::scene::Scene,
         #[serde(default)]
         transition: orange_program::scene::transition::Transition,
@@ -1184,10 +1186,15 @@ fn control(
         | Command::PreloadScene { .. }
         | Command::ReleasePreload { .. }
         | Command::TakeScene {
+            mix_recall: Some(_),
+            ..
+        }
+        | Command::TakeScene {
             preload: Some(_), ..
         } => serde_json::json!({"error":"local control required"}),
         Command::TakeScene {
             preload: None,
+            mix_recall: None,
             expected,
             mut scene,
             transition,
@@ -2033,14 +2040,22 @@ async fn management_reply(
     }
     if let Command::TakeScene {
         preload,
+        mix_recall,
         expected,
         mut scene,
         transition,
         captures,
     } = cmd
     {
-        let reply = if scene.guards_capture() && !room.local_standby && !room.config.preview_only()
+        let reply = if let Some(edit) = mix_recall
+            && (preload.is_none()
+                || !room.supports_scene_controls()
+                || room.config.mix.is_none()
+                || edit.action != orange_program::mix::memory::Action::Recall
+                || *stop.borrow())
         {
+            serde_json::json!({"error":"linked mix unavailable"})
+        } else if scene.guards_capture() && !room.local_standby && !room.config.preview_only() {
             serde_json::json!({"error":"standby unavailable"})
         } else if let Some(switcher) = &room.scenes {
             let frame = room.standby.frame();
@@ -2052,14 +2067,35 @@ async fn management_reply(
                 let switcher = worker.scenes.as_ref().unwrap();
                 match preload {
                     Some(id) => {
-                        switcher.consume_preload(&id, expected, frame.revision(), scene, transition)
+                        if let Some(edit) = mix_recall
+                            && (frame.active || frame.revision() != edit.gate)
+                        {
+                            return Err("standby changed");
+                        }
+                        switcher.consume_for_take(
+                            &id,
+                            expected,
+                            frame.revision(),
+                            scene,
+                            transition,
+                            mix_recall,
+                        )
                     }
                     None => switcher.prepare(expected, scene, transition),
                 }
             })
             .await
             .map_err(io::Error::other)?;
-            match stage.and_then(|p| room.standby.stage(frame, || switcher.enqueue(expected, p))) {
+            match stage.and_then(|p| {
+                room.standby.stage(frame, || {
+                    if let Some(edit) = mix_recall
+                        && matches!(p, scenes::Stage::Ready(_))
+                    {
+                        room.mixer.check_take(edit, frame.revision())?;
+                    }
+                    switcher.enqueue(expected, p)
+                })
+            }) {
                 Ok(version) => serde_json::json!({"accepted":version}),
                 Err(e) => serde_json::json!({"error":e}),
             }

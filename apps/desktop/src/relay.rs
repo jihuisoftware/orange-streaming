@@ -1546,12 +1546,7 @@ impl Relay {
                         }
                     }
                 }
-                if snapshot.scene["take_failed"] == true {
-                    ui.colored_label(
-                        ui.visuals().error_fg_color,
-                        "切换时来源已失效，原场景继续播出。",
-                    );
-                }
+                crate::production::mix_memory::take::status(ui, &snapshot.scene);
                 if let Some(issues) = snapshot.scene["capture_issues"].as_object() {
                     for (id, issue) in issues {
                         ui.colored_label(

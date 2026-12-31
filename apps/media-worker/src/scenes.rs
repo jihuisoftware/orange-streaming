@@ -1,5 +1,7 @@
 mod automation;
 mod curtain;
+#[cfg(test)]
+mod take_mix_tests;
 pub(crate) use automation::clock::Deadline;
 mod levels;
 mod media_cue;
@@ -11,7 +13,7 @@ mod text;
 mod timers;
 use orange_avatar::layer::{Feed as HostFeed, Frame as HostFrame};
 use orange_program::canvas::Canvas;
-use orange_program::mix::MediaBuses;
+use orange_program::mix::{MediaBuses, memory::Edit as MixRecall};
 #[cfg(test)]
 use orange_program::monitor_feed::SAMPLES;
 use orange_program::scene::automation::Phase;
@@ -25,6 +27,7 @@ use std::sync::{Arc, Mutex, Weak};
 /// Both canvases and the audio send always move together.
 pub struct Prepared {
     // Set on the first accepted programme frame, never during preload.
+    mix_recall: Option<MixRecall>,
     motion_origin: Option<u64>,
     timer_revision: u64,
     resolution: Resolution,
@@ -95,6 +98,7 @@ impl Prepared {
             inputs.sync_in(scene.bindings(), switcher.and_then(|s| s.scope.as_ref()));
         }
         let prepared = Self {
+            mix_recall: None,
             motion_origin: None,
             timer_revision: 0,
             resolution: profile.resolution,
@@ -296,14 +300,19 @@ impl OnAir {
         pcm: &mut MediaBuses<N>,
         delay_ms: u16,
     ) -> bool {
-        let changed = self.sample_inputs(switcher, sample);
+        let changed = self.sample_inputs(switcher, sample, |s| s.begin_frame(sample));
         self.sample_media(switcher, sample, pcm, delay_ms);
         changed
     }
 
-    pub fn sample_inputs(&mut self, switcher: Option<&Switcher>, sample: u64) -> bool {
+    pub fn sample_inputs(
+        &mut self,
+        switcher: Option<&Switcher>,
+        sample: u64,
+        select: impl FnOnce(&Switcher) -> Option<Prepared>,
+    ) -> bool {
         let mut changed = false;
-        if let Some(mut next) = switcher.and_then(|s| s.begin_frame(sample)) {
+        if let Some(mut next) = switcher.and_then(select) {
             self.start = sample;
             self.current.quality.finish();
             if next.transition.samples() > 0 {
@@ -446,6 +455,7 @@ pub enum Stage {
 }
 
 struct Applying {
+    mix_recall: Option<MixRecall>,
     scene: Scene,
     transition: Transition,
     start: u64,
@@ -480,6 +490,8 @@ struct State {
     playlist: playlist::Playlist,
     pending: Option<Prepared>,
     applying: Option<Applying>,
+    last_mix_recall: Option<MixRecall>,
+    mix_take_failed: bool,
     last_transition: Transition,
 }
 
@@ -631,6 +643,7 @@ impl Switcher {
         expected: u64,
         scene: &Scene,
         transition: Transition,
+        mix_recall: Option<MixRecall>,
     ) -> Result<Option<u64>, &'static str> {
         if state.levels.pending() {
             return Err("layer mix changed");
@@ -656,6 +669,7 @@ impl Switcher {
         if expected != state.version {
             if expected.checked_add(1) == Some(state.version)
                 && active == scene
+                && state.last_mix_recall == mix_recall
                 && state.last_transition == transition
             {
                 return Ok(Some(state.version));
@@ -663,13 +677,18 @@ impl Switcher {
             return Err("scene changed");
         }
         let next = expected.checked_add(1).ok_or("scene sequence exhausted")?;
-        if let Some((other, effect)) = state
+        if let Some((other, effect, mix)) = state
             .pending
             .as_ref()
-            .map(|p| (&p.scene, p.transition))
-            .or_else(|| state.applying.as_ref().map(|a| (&a.scene, a.transition)))
+            .map(|p| (&p.scene, p.transition, p.mix_recall))
+            .or_else(|| {
+                state
+                    .applying
+                    .as_ref()
+                    .map(|a| (&a.scene, a.transition, a.mix_recall))
+            })
         {
-            return if other == scene && effect == transition {
+            return if other == scene && effect == transition && mix == mix_recall {
                 Ok(Some(next))
             } else {
                 Err("scene change pending")
@@ -684,9 +703,13 @@ impl Switcher {
         transition: Transition,
     ) -> Result<Stage, &'static str> {
         transition.validate()?;
-        if let Some(version) =
-            Self::check(&self.state.lock().unwrap(), expected, &scene, transition)?
-        {
+        if let Some(version) = Self::check(
+            &self.state.lock().unwrap(),
+            expected,
+            &scene,
+            transition,
+            None,
+        )? {
             return Ok(Stage::AlreadyAccepted(version));
         }
         let _guard = self
@@ -703,12 +726,18 @@ impl Switcher {
             Stage::AlreadyAccepted(version) => return Ok(version),
         };
         let mut state = self.state.lock().unwrap();
-        if let Some(version) = Self::check(&state, expected, &prepared.scene, prepared.transition)?
-        {
+        if let Some(version) = Self::check(
+            &state,
+            expected,
+            &prepared.scene,
+            prepared.transition,
+            prepared.mix_recall,
+        )? {
             return Ok(version);
         }
         let old = state.preload.take();
         state.pending = Some(prepared);
+        state.mix_take_failed = false;
         state.take_failed = false;
         drop(state);
         drop(old);
@@ -723,11 +752,20 @@ impl Switcher {
         self.enqueue(expected, self.prepare(expected, scene, transition)?)
     }
     pub fn begin_frame(&self, sample: u64) -> Option<Prepared> {
+        self.begin_frame_with(sample, |_| false)
+    }
+
+    pub fn begin_frame_with(
+        &self,
+        sample: u64,
+        recall: impl FnOnce(MixRecall) -> bool,
+    ) -> Option<Prepared> {
         let mut state = self.state.lock().unwrap();
         if state.command.is_some() {
             return None;
         }
         let next = state.pending.take()?;
+        state.mix_take_failed = false;
         if !next.players.ready()
             || !next.inputs.sample_for(&next.scene).issues.is_empty()
             || next
@@ -740,10 +778,18 @@ impl Switcher {
             self.end_playlist(&mut state, orange_program::scene::playlist::Phase::Failed);
             return None;
         }
+        // This is the last fallible step. No scene or audio state changes
+        // before both sides are ready for this exact programme sample.
+        if next.mix_recall.is_some_and(|edit| !recall(edit)) {
+            state.take_failed = true;
+            state.mix_take_failed = true;
+            return None;
+        }
         state
             .playlist
             .clear_cue("take", sample, self.reporter.as_ref());
         state.applying = Some(Applying {
+            mix_recall: next.mix_recall,
             scene: next.scene.clone(),
             transition: next.transition,
             start: sample,
@@ -764,6 +810,7 @@ impl Switcher {
             let version = state.version;
             state.version += 1;
             self.auto_result(&mut state, Phase::Applied, sample);
+            state.last_mix_recall = next.mix_recall;
             state.last_transition = next.transition;
             state.texts = Default::default();
             state.levels = Default::default();
@@ -845,6 +892,11 @@ impl Switcher {
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()});
         if local {
+            out["mix_take"] = json!({
+                "failed":state.mix_take_failed && state.take_failed,
+                "slot":state.last_mix_recall.map(|e| e.slot),
+                "start_sample_48k":state.scene_start,
+            });
             out["capture_cover"] = json!(state.curtain.status());
             out["recent"] = json!(state.recent.visits());
             out["placement"] = json!(self.placement_status(&state, active));
