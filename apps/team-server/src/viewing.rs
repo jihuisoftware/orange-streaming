@@ -2,7 +2,7 @@ pub(crate) mod recovery;
 use crate::store::{Api, audit};
 use axum::http::StatusCode;
 use orange_program::team::recovery::Recognition;
-use orange_program::viewing::{Check, Delivery, Observation};
+use orange_program::viewing::{Check, Observation};
 use tokio_postgres::Transaction;
 const DB: StatusCode = StatusCode::SERVICE_UNAVAILABLE;
 
@@ -67,16 +67,21 @@ pub async fn save(
     {
         return Err(StatusCode::CONFLICT);
     }
-    let status=tx.query_opt("SELECT (value->'delivery')::text FROM os_control_status WHERE schedule=$1 AND generation=$2",&[&show,&generation]).await.map_err(|_|DB)?;
-    let targets: Vec<Delivery> = status
-        .and_then(|r| r.get::<_, Option<String>>(0))
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default();
-    if !targets.iter().any(|d| {
-        d.destination == check.destination
-            && d.connection == check.connection
-            && d.state == "sending"
-    }) {
+    // The viewer may observe buffered media during an outage. Keep
+    // ordinary reports independent of optional worker telemetry.
+    let sending: bool = tx
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM os_control_status c
+         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.value->'delivery')='array'
+             THEN c.value->'delivery' END) d
+         WHERE c.schedule=$1 AND c.generation=$2 AND d->>'state'='sending'
+             AND d->'destination'=to_jsonb($3::text) AND d->'connection'=to_jsonb($4::bigint))",
+            &[&show, &generation, &check.destination, &check.connection],
+        )
+        .await
+        .map_err(|_| DB)?
+        .get(0);
+    if !sending {
         return Err(StatusCode::CONFLICT);
     }
     if let Some(mark) = recognition {
@@ -84,7 +89,7 @@ pub async fn save(
         if !offers.get(&check.destination).is_some_and(|offer| {
             offer.connection == check.connection
                 && offer.expected == mark
-                && offer.accepts(check.receiver)
+                && offer.accepts(check.receiver, check.sound)
         }) {
             return Err(StatusCode::CONFLICT);
         }

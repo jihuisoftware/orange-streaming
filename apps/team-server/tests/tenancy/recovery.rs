@@ -118,7 +118,12 @@ pub(super) async fn recognize(
         assert_eq!(desk["recovery"]["origin"], origin);
         let lanes = desk["recovery"]["targets"].as_array().unwrap();
         assert_eq!(lanes.len(), 2);
-        if lanes.iter().all(|t| t["offer"]["connection"].is_i64()) {
+        // AAC packets carry silence on the protective scene. Check the
+        // worker clocks independently of the decoded audio observation.
+        if lanes
+            .iter()
+            .all(|t| t["offer"]["connection"].is_i64() && t["offer"]["audio_recent"] == true)
+        {
             break lanes.clone();
         }
         assert!(Instant::now() < until, "recovery unavailable: {lanes:?}");
@@ -174,7 +179,8 @@ pub(super) async fn recognize(
         let delay = proof["elapsed_ms"].as_i64().unwrap();
         let sent = t["first_video_report_ms"].as_i64().unwrap();
         assert!(delay >= sent && sent >= 0);
-        ms.push(json!({"video_report_ms":sent,"confirmed_ms":delay}));
+        ms.push(json!({"video_report_ms":sent,"confirmed_ms":delay,
+            "audio_recent":t["offer"]["audio_recent"],"heard_sound":proof["sound"]}));
         if i == 0 {
             assert!(first["recovery"]["targets"][1]["controlled"].is_null())
         }

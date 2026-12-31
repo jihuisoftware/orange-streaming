@@ -1,10 +1,10 @@
-# Orange Streaming · 0.2.189 开发预览
+# Orange Streaming · Windows 0.2.189 内测
 
-The 0.2.189 preview adds [team audio alerts](team-audio-alerts.md) and requires PostgreSQL schema 27. Use [maintenance checks](team-upgrades.md) before starting a team service. The 0.2.188 Windows beta and its installer remain separate.
+[Windows 0.2.189](windows-beta.md) adds [team audio alerts](team-audio-alerts.md) and [separate sound checks for recovery](recovery.md). Team services require PostgreSQL schema 27. Follow the [maintenance procedure](team-upgrades.md) before starting the service. Windows packages are unsigned. Keep a matching database backup for rollback to 0.2.188.
 
 [Windows 0.2.188](windows-beta.md) includes [dual-stack publishing and connection history](dual-stack.md), [server checks without a key](route-check.md) and [PNG export from recordings](recording-stills.md). The unsigned packages retain team schema 26. Connection details are local, optional and readable without a profile conversion.
 
-2026-12-30 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
+2026-12-31 · Windows x64 内测。个人直播主流程已能试用。真实平台和生产环境尚未验收，macOS 仍是开发版本。Windows 首发、团队完整版和 Mac 发行可分别判断进度。
 
 [Windows 0.2.187](windows-beta.md) includes [capture binding review](capture-bindings.md), [size locks](native-capture.md#lock-the-reviewed-capture-size), [comment holds](comment-hold.md), [maintenance overlap checks](node-maintenance.md#compare-overlapping-shows) and [explicit MP4 audio timing](recording-timing.md#check-the-aac-start-of-an-older-mp4). The unsigned packages retain team schema 26. Confirm compatibility before rollback. New size locks and MP4 metadata require matching readers. Native Mac playback verification remains open.
 

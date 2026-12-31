@@ -11,6 +11,8 @@ A failed destination can [retry immediately](team-retry.md) from the team consol
 3. Select **记录实际观看结果** for that destination and choose the receiver, picture and sound separately. A silent protective scene can have a picture and no sound. An optional screenshot or recording stays on the operator's computer. Only its SHA-256 is submitted.
 4. If the observed picture matches the new run, check **我在观看端辨认出本代接管后的…** and save. Otherwise save an ordinary observation. A switch, connection change or stale video report may require refreshing and checking again.
 
+For **听到声音**, the service also checks recent audio writes on the same connection when the worker provides track clocks. A receiver might still play buffered sound after an interruption. If the checkbox disappears, keep your actual answers, save an ordinary observation, refresh and listen again. Never select **没有声音** just to get a confirmation. On older nodes the desk warns that only the video clock is available.
+
 Check both orientations before returning to the main scene. To restart presenter speech, [choose a segment](team-programme.md) after the return. Confirmations do not switch scenes, stop a worker or grant it a lease. They record what the operator identified. The system cannot authenticate what a person saw.
 
 ## Reading a run
@@ -52,6 +54,8 @@ For `console`, find a target in `recovery.targets`. Its optional `offer` contain
 }
 ```
 
+An offer with `audio_recent: true` permits a positive sound result. With `false`, only a picture observed without sound can be explicitly recognized. The service adds time since the last changed report to each packet age. Both limits are inclusive at 3,000 ms. A missing, malformed or impossible audio age in a track report fails the sound check. Only a legacy report with no `tracks` field omits `audio_recent` and retains the earlier video-only check. Ordinary observations remain available in all three cases while the connection is sending.
+
 Use a fresh request ID per observation. An identical retry returns the current console without duplicating the record. A changed payload for the same ID conflicts. A negative picture cannot be marked. The server rechecks the active generation, lease, receiver type, connection, scene revision, pending switches and the three-second video progress window under the schedule lock. A fixed safety picture or full-screen presenter has no switch revision. A new picture cannot be assumed from the preview or from an earlier connection. A committed first recognition remains part of the run after a reconnect.
 
 ## Reproduce the local checks
@@ -61,6 +65,6 @@ Use the [transfer fixture](node-transfers.md#local-verification) and enable the 
 - [Receiver probes](../apps/team-server/tests/tenancy/recovery.rs) start one local FFmpeg process per canvas. Each records the original streams and writes decoded RGB frames to a pipe. The test timestamps the first complete frame on each pipe using the harness monotonic clock, checks the protective colour and continues draining the pipe.
 - `request_to_decoded_ms` starts immediately before the transfer request. `fallback_request_to_decoded_ms` also includes the simulated receiver failure and its priority window. `owner_exit_to_decoded_ms` starts just before stopping the owner process and includes lease expiry. Arrays list landscape then portrait.
 - The fixture submits controlled observations programmatically. `release_to_report`, `fallback_release_to_report` and `lease_expiry_to_report` use the database clock. Their `confirmed_ms` includes the time taken to run validation checks. These values cannot measure a human response.
-- The [database fixture](../apps/team-server/tests/tenancy/recovery_guard.rs) injects synthetic statuses for a remote-labelled output, stale video and a disconnected second output. It never accesses a platform.
+- The [database fixture](../apps/team-server/tests/tenancy/recovery_guard.rs) injects synthetic statuses for a remote-labelled output, stale video, missing and delayed audio, a legacy worker and a disconnected second output. It never accesses a platform.
 
 Independent physical machines, actual platform players, sustained streaming and WAN faults still require separate acceptance.

@@ -60,12 +60,56 @@ pub(super) async fn verify(
     assert!(lane["controlled"].is_null());
     assert_eq!(lane["platform"]["recognized"]["picture"], "presenter");
     assert!(lane["platform"]["elapsed_ms"].is_null());
+    // The form opened against a live connection. Age just its audio before
+    // saving, while video continues to arrive. A real observation remains
+    // valid, but it cannot certify recovery of both tracks.
+    let mut heard = request.clone();
+    heard["check"]["request_id"] = json!("c".repeat(32));
+    heard["check"]["receiver"] = json!("controlled_receiver");
+    for (audio, delay, recent) in [
+        (json!(8), 0, true),
+        (json!(3500), 0, false),
+        (json!(1800), 2, false),
+        (json!(null), 0, false),
+        (json!("4"), 0, false),
+    ] {
+        status["delivery"][0]["tracks"] = json!({
+            "elapsed_ms":5000,"video_age_ms":7,"audio_age_ms":audio
+        });
+        db.execute("UPDATE os_control_status SET value=$2::text::jsonb,received_at=clock_timestamp()-$3::integer*interval '1 second' WHERE schedule=$1",
+            &[&show,&status.to_string(),&delay]).await.unwrap();
+        let console = ok(client, url, key, query.clone()).await;
+        let first = &console["recovery"]["targets"][0];
+        assert_eq!(first["offer"]["audio_recent"], recent);
+        assert!(first["controlled"].is_null());
+        if !recent {
+            assert_eq!(
+                call(client, url, key, heard.clone()).await.0,
+                StatusCode::CONFLICT
+            );
+        }
+    }
+    let mut observation = heard.clone();
+    observation.as_object_mut().unwrap().remove("recognition");
+    observation["check"]["request_id"] = json!("d".repeat(32));
+    let observed = ok(client, url, key, observation).await;
+    assert!(observed["recovery"]["targets"][0]["controlled"].is_null());
     let mut local = request.clone();
+    local["check"]["sound"] = json!(false);
     local["check"]["request_id"] = json!("b".repeat(32));
     local["check"]["receiver"] = json!("controlled_receiver");
     let both = ok(client, url, key, local).await;
     let both = &both["recovery"]["targets"][0];
     assert_eq!(both["platform"], lane["platform"]);
+    assert_eq!(both["controlled"]["sound"], false);
+    status["delivery"][0]["tracks"]["audio_age_ms"] = json!(30);
+    db.execute("UPDATE os_control_status SET value=$2::text::jsonb,received_at=clock_timestamp() WHERE schedule=$1",
+        &[&show,&status.to_string()]).await.unwrap();
+    let refreshed = ok(client, url, key, heard).await;
+    assert_eq!(
+        refreshed["recovery"]["targets"][0]["controlled"],
+        both["controlled"]
+    );
     assert_ne!(both["controlled"]["sequence"], both["platform"]["sequence"]);
     db.execute(
         "UPDATE os_schedules SET state='ended',ends=946685000 WHERE id=$1",

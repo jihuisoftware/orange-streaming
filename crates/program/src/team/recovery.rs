@@ -32,11 +32,15 @@ pub struct Recognition {
 pub struct Offer {
     pub connection: i64,
     pub expected: Recognition,
+    /// None for legacy workers that only report the video clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_recent: Option<bool>,
     pub loopback: bool,
 }
 impl Offer {
-    pub fn accepts(self, receiver: Receiver) -> bool {
-        !self.loopback || receiver == Receiver::ControlledReceiver
+    pub fn accepts(self, receiver: Receiver, sound: bool) -> bool {
+        (!self.loopback || receiver == Receiver::ControlledReceiver)
+            && (!sound || self.audio_recent != Some(false))
     }
 }
 

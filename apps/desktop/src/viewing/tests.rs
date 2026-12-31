@@ -141,6 +141,7 @@ fn recovery_needs_a_fresh_positive_identification_at_the_same_receiver() {
     let offer = |revision| {
         Some(Offer {
             loopback: true,
+            audio_recent: Some(false),
             connection: 4,
             expected: Recognition {
                 picture: Picture::Backup,
@@ -176,6 +177,49 @@ fn recovery_needs_a_fresh_positive_identification_at_the_same_receiver() {
         );
     }
 }
+#[test]
+fn stale_audio_clears_a_mark_without_changing_the_observed_result() {
+    let ctx = egui::Context::default();
+    let expected = Recognition {
+        picture: orange_program::team::recovery::Picture::Presenter,
+        revision: None,
+    };
+    for (initial, audio, accepted) in [
+        (Some(true), Some(true), true),
+        (None, None, true),
+        (Some(true), None, false),
+        (Some(true), Some(false), false),
+    ] {
+        let mut form = Editor::default();
+        let mut press = |button, audio_recent| {
+            click_with_offer(
+                &ctx,
+                &mut form,
+                4,
+                button,
+                Some(Offer {
+                    loopback: false,
+                    connection: 4,
+                    expected,
+                    audio_recent,
+                }),
+            )
+        };
+        for button in [
+            "记录实际观看结果",
+            "平台观看端",
+            "看到画面",
+            "听到声音",
+            "我在观看端辨认出本代接管后的主持画面",
+        ] {
+            press(button, initial);
+        }
+        let (check, mark) = press("保存本次观察", audio).unwrap();
+        assert!(check.picture && check.sound);
+        assert_eq!(mark, accepted.then_some(expected));
+    }
+}
+
 #[test]
 fn evidence_hashes_only_finished_nonempty_files_and_honors_cancellation() {
     let dir = tempfile::tempdir().unwrap();

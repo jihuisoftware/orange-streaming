@@ -43,6 +43,26 @@ fn expected(
     })
 }
 
+/// Workers mirror the video clock for older services. A missing tracks
+/// object is the legacy protocol. Invalid audio must never suppress a
+/// valid picture-only confirmation or appear to be a legacy report.
+fn progress(lane: &serde_json::Value, delay: u64) -> Option<(i64, Option<bool>)> {
+    let fresh = |age: u64| age.saturating_add(delay) <= orange_program::viewing::SEND_PROGRESS_MS;
+    let connection = lane["connection"].as_i64().filter(|n| *n > 0)?;
+    let video = lane["video_age_ms"].as_u64().filter(|age| fresh(*age))?;
+    let Some(tracks) = lane.get("tracks") else {
+        return Some((connection, None));
+    };
+    let elapsed = tracks["elapsed_ms"].as_u64()?;
+    if video > elapsed || tracks["video_age_ms"].as_u64()? != video {
+        return None;
+    }
+    let audio = tracks["audio_age_ms"]
+        .as_u64()
+        .is_some_and(|age| age <= elapsed && fresh(age));
+    Some((connection, Some(audio)))
+}
+
 pub(super) async fn offers(
     tx: &Transaction<'_>,
     team: i64,
@@ -67,12 +87,21 @@ pub(super) async fn offers(
                     Err(_) => continue,
                 },
             };
-            if let Some(expected) = expected(row.get(3), row.get(4), control) {
+            let Ok(lane) = serde_json::from_str(row.get(2)) else {
+                continue;
+            };
+            let Ok(delay) = u64::try_from(row.get::<_, i64>(6)) else {
+                continue;
+            };
+            if let Some((connection, audio_recent)) = progress(&lane, delay)
+                && let Some(expected) = expected(row.get(3), row.get(4), control)
+            {
                 result.insert(
                     row.get(0),
                     Offer {
                         loopback: row.get(1),
-                        connection: row.get(2),
+                        connection,
+                        audio_recent,
                         expected,
                     },
                 );
@@ -127,6 +156,29 @@ pub(crate) async fn live(
         target.offer = offered.remove(&target.destination);
     }
     Ok(Some(summary))
+}
+
+#[test]
+fn recognition_uses_both_clocks_on_one_connection() {
+    use serde_json::json;
+    let mut lane = json!({"connection":5,"video_age_ms":1});
+    assert_eq!(progress(&lane, 2999), Some((5, None)));
+    assert_eq!(progress(&lane, 3000), None);
+    lane["tracks"] = json!(null);
+    assert_eq!(progress(&lane, 0), None);
+    lane["tracks"] = json!({"elapsed_ms":100,"video_age_ms":1,"audio_age_ms":100});
+    assert_eq!(progress(&lane, 2900), Some((5, Some(true))));
+    assert_eq!(progress(&lane, 2901), Some((5, Some(false))));
+    for audio in [json!(101), json!(-1), json!(null), json!("5"), json!(1.5)] {
+        lane["tracks"]["audio_age_ms"] = audio;
+        assert_eq!(progress(&lane, 0), Some((5, Some(false))));
+    }
+    lane["tracks"]["video_age_ms"] = json!(3);
+    assert_eq!(progress(&lane, 0), None);
+    lane["tracks"]["video_age_ms"] = json!(1);
+    assert_eq!(progress(&lane, u64::MAX), None);
+    lane["connection"] = json!("5");
+    assert_eq!(progress(&lane, 0), None);
 }
 
 #[test]

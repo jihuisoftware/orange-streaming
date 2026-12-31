@@ -70,7 +70,7 @@ struct Form {
     picture: Option<bool>,
     sound: Option<bool>,
     attachment: Evidence,
-    recognized: Option<(Receiver, Recognition)>,
+    recognized: Option<(Receiver, Offer, bool)>,
 }
 
 #[derive(Default)]
@@ -259,18 +259,36 @@ impl Editor {
             ui.selectable_value(&mut f.sound, Some(true), "听到声音");
             ui.selectable_value(&mut f.sound, Some(false), "没有声音");
         });
+        if let Some(o) = offer
+            && f.picture == Some(true)
+            && f.sound == Some(true)
+        {
+            match o.audio_recent {
+                Some(false) => {
+                    ui.weak("当前连接缺少最近三秒内的音频发送记录。可以保存实际观看结果，暂不能用有声结果确认接管。");
+                }
+                None => {
+                    ui.weak("旧版节点没有音频时钟，请在观看端核实声音是否来自本代节目。");
+                }
+                Some(true) => {}
+            }
+        }
         let available = offer.and_then(|o| {
             let receiver = f.site?;
-            (f.picture == Some(true) && o.accepts(receiver)).then_some((receiver, o.expected))
+            let sound = f.sound?;
+            (f.picture == Some(true) && o.accepts(receiver, sound)).then_some((receiver, o, sound))
         });
         if f.recognized != available {
             f.recognized = None;
         }
-        if let Some((_, expected)) = available {
+        if let Some((_, offer, _)) = available {
             let mut marked = f.recognized.is_some();
             ui.checkbox(
                 &mut marked,
-                format!("我在观看端辨认出本代接管后的{}", expected.picture.label()),
+                format!(
+                    "我在观看端辨认出本代接管后的{}",
+                    offer.expected.picture.label()
+                ),
             );
             ui.weak("请核对实际播放内容。若只看到发送状态、预览或无法排除旧画面，请留空。");
             f.recognized = if marked { available } else { None };
@@ -293,7 +311,7 @@ impl Editor {
                         sound: f.sound?,
                         evidence_sha256: f.attachment.evidence.take(),
                     };
-                    let recognition = f.recognized.map(|(_, v)| v);
+                    let recognition = f.recognized.map(|(_, offer, _)| offer.expected);
                     self.form = None;
                     return Some((check, recognition));
                 }
