@@ -495,6 +495,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+For [Windows node deployment](node-package.md), verify the extracted ZIP offline against the portable build. Reject unlisted files, mismatched schemas, swapped executables and a rewritten manifest paired with a different worker. Check the refusal before opening PostgreSQL or starting any candidate worker.
+
 Windows 0.2.191 includes the [installed decoder check](native-media.md#check-the-installed-decoders). Exercise built-in fixtures through the same player as scene media and retain per-format results. Verify failures are isolated, no assets remain in a user profile and a report cannot overwrite an existing file.
 
 For [deep Windows media folders](native-media.md#deep-local-folders-on-windows), verify import, native playback, sample position after seeking, scene transfer and a recording round trip. Preserve the original file and collision behaviour. Check ordinary folders and both Apple targets as well.

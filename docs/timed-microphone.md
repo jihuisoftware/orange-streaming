@@ -61,7 +61,7 @@ Use a fresh Windows PowerShell session, a matching desktop and worker, and a loc
 ```powershell
 cargo test --workspace --locked -q -- input_mute:: mixer::mutes:: native::programme_runtime_drives_io_and_audio_ticks_together
 $env:FFMPEG_BIN = (Resolve-Path 'target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin').Path
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.192-microphone-runtime/orange-media-worker.exe').Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path 'target/portable-0.2.192/orange-media-worker.exe').Path
 $env:ORANGE_TEST_NATIVE_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid()))).FullName
 cargo test --workspace --locked --bin orange-media-worker -- mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect --ignored --exact --nocapture
 cargo test --workspace --locked --bin orange-media-worker -- timed_microphone_cuts_both_streams_then_only_the_recording --ignored --test-threads=1 --nocapture

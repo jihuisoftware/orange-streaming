@@ -2,11 +2,19 @@
 
 节点依赖及角色署名见同目录的 `THIRD-PARTY-NOTICES.txt` 和 `components.json`。两份文件均在 `manifest.json` 的 SHA-256 清单内，随节点版本一起更新。
 
-**当前 0.2.192 开发版节点需要团队数据库版本 28。** 0.2.191 测试包和早期 0.2.192 预览版使用版本 27。 先运行 `orange-team-server --version`，核对输出与 `manifest.json` 中的版本和 `database_schema`。升级数据库前请备份并安排停播窗口。详见同目录 `team-service.md`。
+**当前 0.2.192 内测版节点需要团队数据库版本 28。** 0.2.191 测试包和早期 0.2.192 预览版使用版本 27。先运行 `orange-team-server --version`，核对输出与 `manifest.json` 中的版本和 `database_schema`。升级数据库前请备份并安排停播窗口。详见同目录 `team-service.md`。
 
 本包用于部署团队服务或受信任的播出工作站。需要独立 PostgreSQL 数据库、Windows 媒体组件和中文字体。使用角色语音时还需在运行账号下安装对应音色。纯场景播出可以不配置角色、语音或模型。
 
 1. 默认内测包未签名。收到签名版时，先在可信的同版本源码中用 `cargo xtask verify-windows-signed 发行目录` 验证整个发行目录。校验失败请停止部署。再核对 ZIP 旁的 SHA-256，将 ZIP 解压到专用空目录，核对 `manifest.json` 中的文件校验值，三个程序保留在同一目录。
+   先在另一份可信的同版本安装目录或免安装目录运行以下命令。把示例目录改为待部署的节点目录。检查不会启动该目录内的程序，也不访问数据库。
+
+   ```powershell
+   .\orange-team-server.exe check-node-package 'C:\OrangeStage\Node' --match-local
+   ```
+
+   退出码应为 0，结果应包含 `verified`、`files_verified` 为 9 和 `matched_local` 为 true。缺文件、多余文件、清单不兼容或组件不一致时停止部署。单独省略 `--match-local` 只能检查目录内部是否一致。此检查无法证明来源可信，请先核对独立取得的安装包校验值。
+
 2. 按 `team-service.md` 准备数据库。首次连接前设置好环境中的数据库地址，运行 `orange-team-server check-database` 只读检查。请统一更新服务与节点。回退需要旧数据库备份和匹配版本的程序。
 3. 通过部署环境为进程提供 `ORANGE_DATABASE_URL`，为每台节点设置稳定且唯一的 `ORANGE_NODE_ID`，并按实际容量设置 `ORANGE_NODE_SLOTS`。数据库口令和平台密钥不得保存到配置示例或归档中。
 4. 复制 `route.example.json` 到独立的私有配置目录，换成实际团队、房间编号和已授权的推流服务器地址。由部署环境提供 `ORANGE_OUTPUT_PRIMARY`。只在已取得目标授权后使用真实平台。示例域名不会连接实际平台。

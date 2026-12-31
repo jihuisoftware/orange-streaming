@@ -1,14 +1,16 @@
-# Orange Streaming · 0.2.192 development preview
+# Orange Streaming · 0.2.192 Windows beta
+
+The [unsigned Windows beta](windows-beta.md) adds an [offline node check](node-package.md). Run it against the extracted ZIP from a trusted matching installation. Compare all three executables and the team guide before the off-air database upgrade.
 
 A [brief delay on a private recording](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) can finish within the following tick without splitting the file. Network sends keep the shared 55 ms budget. Check the recording counters and saved files. Native Mac verification remains open.
 
 The [microphone protection check](timed-microphone.md#read-the-nine-protected-blocks) now uses the scene mixer's I/O and timer configuration and records each of the nine protected reads. Both Mac architectures need native retesting after earlier interruptions.
 
-[Live handoffs](node-transfers.md#capacity-during-a-handoff) now protect the last target slot while the old publisher stops. This preview needs [team schema 28](team-upgrades.md). The earlier 0.2.192 preview used schema 27. Check the binary before deploying.
+[Live handoffs](node-transfers.md#capacity-during-a-handoff) now protect the last target slot while the old publisher stops. This beta needs [team schema 28](team-upgrades.md). The earlier 0.2.192 preview used schema 27. Check the binary before deploying.
 
-[Whole-show maintenance planning](node-maintenance.md#keep-one-node-throughout-a-show) checks whether a single alternate node can cover each show throughout the next 24 hours. The read-only report distinguishes conflicts from incomplete searches. Windows 0.2.191 remains the latest packaged beta.
+[Whole-show maintenance planning](node-maintenance.md#keep-one-node-throughout-a-show) checks whether a single alternate node can cover each show throughout the next 24 hours. The read-only report distinguishes conflicts from incomplete searches.
 
-The [unsigned Windows beta](windows-beta.md) includes a [local media decoder check](native-media.md#check-the-installed-decoders) in both quick-start panels. The team service remains on schema 27. Native Mac verification and hardware acceptance are open.
+The 0.2.191 beta introduced a [local media decoder check](native-media.md#check-the-installed-decoders) in both quick-start panels. That beta used team schema 27. Native Mac verification and hardware acceptance are open.
 
 [Timed microphone recovery](timed-microphone.md#how-the-reader-handles-a-burst-after-release) preserves fresh speech during a brief buffer wait after unlock. The packaged check uses the live programme clock and records delivery gaps and scheduling lateness on failure.
 

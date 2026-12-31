@@ -29,7 +29,7 @@ On a network output, when a reply misses the deadline, subsequent ticks poll the
 
 ## A brief delay on a private recording
 
-In the 0.2.192 preview, the [recording path](../apps/media-worker/src/native/isolated/deferred.rs) can keep one outstanding picture for one more tick. This applies to a local recording with its own concurrent encoder and no publishing subscribers. It covers a separate clean encoder and a layout used only for recording. The current recording must already be writing. A shared network encoder, a supervised team publisher and the separate Windows hardware path retain their previous timing.
+In the 0.2.192 beta, the [recording path](../apps/media-worker/src/native/isolated/deferred.rs) can keep one outstanding picture for one more tick. This applies to a local recording with its own concurrent encoder and no publishing subscribers. It covers a separate clean encoder and a layout used only for recording. The current recording must already be writing. A shared network encoder, a supervised team publisher and the separate Windows hardware path retain their previous timing.
 
 The programme sends public packets first. All video work still shares 55 ms of reply waiting per programme tick. An eligible recording can use the time left on the following tick to finish its original picture. At most one call is in flight per encoder. The second wait ends at the earlier of the next shared deadline and 110 ms from the original request. A normal end uses one final shared wait before draining AAC. A single slow submission can still delay a programme tick.
 

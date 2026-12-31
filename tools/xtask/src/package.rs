@@ -345,6 +345,32 @@ fn node_archive(
             beta::same_file(&check.path().join(&name), &portable.join(&name))?;
         }
     }
+    // Verify the extracted result through the same offline entry point
+    // available on a deployment host, without launching a staged worker.
+    let mut verifier = Command::new(
+        paths
+            .get("orange-team-server")
+            .ok_or("missing team service")?,
+    );
+    verifier
+        .arg("check-node-package")
+        .arg(check.path())
+        .env_remove("ORANGE_DATABASE_URL");
+    if portable.is_some() {
+        verifier.arg("--match-local");
+    }
+    let report = verifier.output()?;
+    let checked: Value = serde_json::from_slice(&report.stdout)?;
+    if !report.status.success()
+        || checked["status"] != "verified"
+        || checked["version"] != version
+        || checked["database_schema"] != orange_program::team::DATABASE_SCHEMA
+        || checked["matched_local"] != portable.is_some()
+        || checked["files_verified"] != sums.len()
+        || checked["manifest_sha256"] != sums["manifest.json"]
+    {
+        return Err("extracted node failed offline verification".into());
+    }
     fs::rename(zip, &path)?;
     println!("Verified {} node files", sums.len());
     Ok(path)

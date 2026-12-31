@@ -1,6 +1,6 @@
 # Check the impact of maintaining a team node
 
-Use this read-only check before draining a logical node. The 0.2.192 preview uses the matching desktop and team service on [database schema 28](team-upgrades.md). It never changes maintenance policy, moves an output or makes a reservation.
+Use this read-only check before draining a logical node. The 0.2.192 beta uses the matching desktop and team service on [database schema 28](team-upgrades.md). It never changes maintenance policy, moves an output or makes a reservation.
 
 ## Operator procedure
 

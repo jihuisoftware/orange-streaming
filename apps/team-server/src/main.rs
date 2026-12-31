@@ -3,6 +3,7 @@ mod assets;
 mod audience;
 mod billing;
 mod control;
+mod node_package;
 mod nodes;
 mod package_check;
 mod playout;
@@ -141,9 +142,20 @@ async fn api(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    const USAGE: &str = "orange-team-server --version | check-database | migrate-database --from SCHEMA | [--require-current] (serve | create-team TEAM ADMIN | playout PROFILE.json [--bind-scene DIGEST] | youtube-chat TEAM SHOW VIDEO_ID) | verify-alerts FILE.csv | verify-quality FILE.csv | verify-usage FILE.csv | youtube-authorize NEW_FILE";
+    const USAGE: &str = "orange-team-server --version | check-node-package DIRECTORY [--match-local] | check-database | migrate-database --from SCHEMA | [--require-current] (serve | create-team TEAM ADMIN | playout PROFILE.json [--bind-scene DIGEST] | youtube-chat TEAM SHOW VIDEO_ID) | verify-alerts FILE.csv | verify-quality FILE.csv | verify-usage FILE.csv | youtube-authorize NEW_FILE";
     if args.is_empty() || matches!(args.as_slice(),[v] if v=="--help"||v=="-h") {
         println!("{USAGE}");
+        return Ok(());
+    }
+    if let [op, path, flags @ ..] = args.as_slice()
+        && op == "check-node-package"
+    {
+        let local = match flags {
+            [] => false,
+            [flag] if flag == "--match-local" => true,
+            _ => return Err(USAGE.into()),
+        };
+        node_package::run(std::path::Path::new(path), local)?;
         return Ok(());
     }
     if let [op, path] = args.as_slice()

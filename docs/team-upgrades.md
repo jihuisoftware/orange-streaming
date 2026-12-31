@@ -1,8 +1,10 @@
 # Check and upgrade a team database
 
-The current 0.2.192 preview uses **schema 28** for [handoff capacity](node-transfers.md#capacity-during-a-handoff). The first 0.2.192 preview used schema 27. Compare the reported schema even when the application versions match. Back up the database and route files and stop all team publishers and services before upgrading.
+The Windows 0.2.192 beta uses **schema 28** for [handoff capacity](node-transfers.md#capacity-during-a-handoff). The first 0.2.192 preview used schema 27. Compare the reported schema even when the application versions match. Back up the database and route files and stop all team publishers and services before upgrading.
 
 Orange Streaming 0.2.189 through 0.2.191 use PostgreSQL schema 27. The [alert migration](../apps/team-server/src/audio_alerts.sql) retains existing incidents and extends the permitted kinds and destination constraint. The original 0.2.178 packages and development previews did not all use the same schema. Check the binary and the database separately before connecting a service or playout worker. Local Windows rooms and the independent studio do not use this database.
+
+[Check the extracted Windows node](node-package.md) against a separate trusted build before setting up database access.
 
 ## Inspect without applying migrations
 
@@ -68,6 +70,6 @@ Use a fresh temporary PostgreSQL cluster and the previous schema 25 and 27 build
 $env:ORANGE_TEST_PG_BIN = (Resolve-Path target/postgres-tests/pgsql/bin).Path
 $env:ORANGE_TEST_PRIOR_SERIES = (Resolve-Path target/portable-0.2.178/orange-team-server.exe).Path
 $env:ORANGE_TEST_PRIOR_CAPACITY = (Resolve-Path target/portable-0.2.191/orange-team-server.exe).Path
-$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.192-transfer-capacity/orange-team-server.exe).Path
+$env:ORANGE_TEST_TEAM_SERVER = (Resolve-Path target/portable-0.2.192/orange-team-server.exe).Path
 cargo test --workspace --locked --test tenancy -- postgres_database_preflight_and_controlled_upgrade postgres_capacity_upgrade_from_schema_27 --ignored --test-threads=1 --nocapture
 ```
