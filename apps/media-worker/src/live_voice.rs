@@ -1122,6 +1122,12 @@ impl Track {
         {
             s.timings.audible(self.id, sample);
         }
+        if s.turn.is_none()
+            && s.pending_stop.is_none()
+            && s.preparation.advance(std::time::Instant::now(), audible)
+        {
+            voice.jobs.send_replace(None);
+        }
         let Some(turn) = s.turn.as_mut().filter(|t| t.id == self.id) else {
             self.completed.clear();
             return;
@@ -1150,7 +1156,11 @@ impl Track {
         let start = turn.first_sample.unwrap_or(turn.end_sample);
         if let Some(question) = turn.question {
             s.remember(question, text.clone());
-            if turn.first_audible.is_some() && s.preparation.queue(turn.id) {
+            let now = std::time::Instant::now();
+            if turn.first_audible.is_some()
+                && s.preparation.queue(turn.id, now)
+                && s.preparation.advance(now, audible)
+            {
                 voice.jobs.send_replace(None);
             }
         }

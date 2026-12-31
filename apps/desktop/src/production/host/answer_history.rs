@@ -1,7 +1,7 @@
 //! Render only acknowledged limits. Switching the next prompt's context
 //! never deletes the six-turn conversation or changes independent answers.
 use eframe::egui;
-use orange_program::presenter::HISTORY_LIMIT;
+use orange_program::presenter::{FOLLOWUP_DELAYS_MS, HISTORY_LIMIT};
 use serde_json::{Value, json};
 
 fn settings(memory: &Value) -> Option<(usize, usize, u64)> {
@@ -16,6 +16,13 @@ fn settings(memory: &Value) -> Option<(usize, usize, u64)> {
     Some((limit, retained, memory["revision"].as_u64()?))
 }
 
+fn counts(state: &Value) -> Option<String> {
+    let skipped = state["skipped"].as_u64()?;
+    let completed = state["completed"].as_u64()?;
+    let cancelled = state["cancelled"].as_u64()?;
+    let attempts = state["attempts"].as_u64()?;
+    (completed.checked_add(cancelled)?<=attempts).then(||format!("本场预备 · 调用前跳过 {skipped} 次 · 已发起 {attempts} 次 · 完成 {completed} 次 · 中途取消 {cancelled} 次"))
+}
 pub(crate) fn show(ui: &mut egui::Ui, memory: &Value, enabled: bool) -> Option<Value> {
     let (limit, retained, expected) = settings(memory)?;
     let allowed = enabled && memory["can_change"] == true && memory["busy"] == false;
@@ -44,7 +51,41 @@ pub(crate) fn show(ui: &mut egui::Ui, memory: &Value, enabled: bool) -> Option<V
             command=Some(json!({"command":"prepare_followups","expected":expected,"enabled":next}));
         }
         if on {
+            if let Some(ms) = state["delay_ms"]
+                .as_u64()
+                .filter(|v| FOLLOWUP_DELAYS_MS.contains(v))
+            {
+                ui.horizontal_wrapped(|ui|{
+                    ui.label("回答后等待");
+                    ui.add_enabled_ui(allowed,|ui|{
+                        for (value,label) in FOLLOWUP_DELAYS_MS.into_iter().zip(["立即","1.5 秒","3 秒","5 秒"]){
+                            if ui.selectable_label(value==ms,label).clicked() && ms!=value{
+                                command=Some(json!({"command":"prepare_followups","expected":expected,
+                                    "enabled":true,"delay_ms":value}));
+                            }
+                        }
+                    });
+                }).response.on_hover_text("在等待结束前提交新问题，或启动受保护的语音提问，本次不调用模型。改变等待时间会重置首音统计。");
+                if let Some(ticket) = state["ticket"].as_u64() {
+                    let label = if state["phase"] == "waiting" {
+                        "跳过本次预备"
+                    } else {
+                        "停止本次预备"
+                    };
+                    if ui.add_enabled(allowed, egui::Button::new(label)).clicked() {
+                        command = Some(json!({"command":"skip_followup","ticket":ticket}));
+                    }
+                }
+                if let Some(text) = counts(state) {
+                    ui.weak(text);
+                }
+            }
             match state["phase"].as_str() {
+                Some("waiting") => {
+                    if let Some(ms) = state["remaining_ms"].as_u64() {
+                        ui.weak(format!("等待提问 · {:.1} 秒后开始预备", ms as f64 / 1000.));
+                    }
+                }
                 Some("working") => {
                     ui.weak("正在预备 · 可直接提问，无需等待");
                 }
@@ -68,6 +109,14 @@ pub(crate) fn show(ui: &mut egui::Ui, memory: &Value, enabled: bool) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn counters_distinguish_skips_and_cancellations() {
+        assert!(counts(&Value::Null).is_none());
+        let mut state = json!({"attempts":4,"completed":2,"cancelled":1,"skipped":9});
+        assert!(counts(&state).unwrap().contains("调用前跳过 9 次"));
+        state["completed"] = 4.into();
+        assert!(counts(&state).is_none());
+    }
     #[test]
     fn desk_requires_supported_and_consistent_memory() {
         assert!(settings(&json!({"turns":4,"revision":4})).is_none());

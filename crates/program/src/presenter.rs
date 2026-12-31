@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 /// fewer exchanges in its model requests without deleting the rest.
 pub const HISTORY_LIMIT: usize = 6;
 
+/// Milliseconds of idle programme time before optional local inference.
+pub const FOLLOWUP_DELAYS_MS: [u64; 4] = [0, 1500, 3000, 5000];
+pub const DEFAULT_FOLLOWUP_DELAY_MS: u64 = FOLLOWUP_DELAYS_MS[1];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Presenter {

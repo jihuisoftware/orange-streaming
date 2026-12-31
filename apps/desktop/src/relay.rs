@@ -425,6 +425,7 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "input mute changed" | "input mute unavailable" => {
                 "节目输入或静音状态已变化，请重新核对。"
             }
+            "preparation changed" => "本次预备已结束或已切换，未影响新的提问。",
             "dialogue context changed" => "问答记忆已变化，请在本轮结束后核对参考范围。",
             "dictation expired" | "dictation changed" => {
                 "语音提问已超时或主持状态变化，请重新提问。"

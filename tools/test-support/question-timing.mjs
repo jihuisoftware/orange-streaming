@@ -76,14 +76,48 @@ export function summarize(data) {
         reviewed:Object.fromEntries([...review,"onset_ms"].map(k => [k,rows.at(-1)[k]]))};
 }
 
+// Audit the mixed-gap integration trial without exposing arbitrary report
+// fields, paths, input text or model replies.
+export function mixedSummary(rows, report) {
+    const result = summarize(rows);
+    check(result.input === "typed" && result.context_limit === 6 && result.direct === 30);
+    check(report?.direct === result.direct && report.context_limit === result.context_limit &&
+        report.distinct_prompts === true && report.duplicate_stable === true && report.clear_verified === true &&
+        report.p50_ms === result.stages.onset_ms.p50 && report.p95_ms === result.stages.onset_ms.p95 &&
+        report.review_ms === result.reviewed.review_ms && count(report.series_ms) && report.series_ms > 0);
+    const p = report.preparation;
+    check(p?.enabled === true && p.phase === "idle" && p.delay_ms === 1500 && p.ticket === null &&
+        p.remaining_ms === null && p.attempts === 6 && p.completed === 6 && p.cancelled === 0 && p.skipped === 18);
+    check(report.rapid === 7 && report.manual_skips === 6 && report.protected_holds === 5);
+    check(Array.isArray(report.quiet_peaks) && report.quiet_peaks.length === 6 &&
+        report.quiet_peaks.every(n=>count(n) && n<=8));
+    check(Array.isArray(report.decoded_peaks) && report.decoded_peaks.length === rows.length &&
+        report.decoded_peaks.every(n=>count(n) && n>500 && n<=32768));
+    const groups = {rapid:[], manual:[], protected:[], idle:[]};
+    for (let i=7;i<30;i++) {
+        const group = ["manual","idle","protected","rapid"][i%4];
+        check((rows[i].preparation_ms != null) === (group === "idle"));
+        groups[group].push(rows[i].onset_ms);
+    }
+    return {delay_ms:p.delay_ms, attempts:p.attempts, completed:p.completed,
+        skipped:p.skipped, cancelled:p.cancelled, series_ms:report.series_ms,
+        direct_onset_ms:groups, reviewed_draft_ms:result.reviewed.draft_ms,
+        quiet_intervals:report.quiet_peaks.length, decoded_replies:report.decoded_peaks.length};
+}
+
+function readReport(file) {
+    const info=statSync(file);
+    check(info.isFile() && info.size<=128*1024);
+    return JSON.parse(readFileSync(file,"utf8"));
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
     try {
-        check(process.argv.length === 3);
-        const info = statSync(process.argv[2]);
-        check(info.isFile() && info.size <= 128 * 1024);
-        console.log(JSON.stringify(summarize(JSON.parse(readFileSync(process.argv[2],"utf8")))));
+        check(process.argv.length === 3 || process.argv.length === 4);
+        const data=readReport(process.argv[2]);
+        console.log(JSON.stringify(process.argv.length === 3 ? summarize(data) : mixedSummary(data,readReport(process.argv[3]))));
     } catch {
-        console.error("Expected one complete local presenter timing file with a final reviewed answer");
+        console.error("Expected a complete presenter timing file and, optionally, its matching mixed-gap report");
         process.exitCode = 1;
     }
 }

@@ -18,14 +18,14 @@ Each input type keeps a separate rolling window of the latest 30 direct audible 
 
 The measurement adds no saved question, model name, audio or reply to the timing report. Clearing conversation memory clears both windows. Team replies, comment selections and material drafts retain their separate approval paths.
 
-If [follow-up preparation](answer-preparation.md) is enabled, compare its separate cost with post-submission latency. A completed preparation is recorded only for a matching operator request. Review and background time stay out of direct-answer onset calculations.
+If [follow-up preparation](answer-preparation.md) is enabled, compare its separate cost with post-submission latency. The initial [idle delay](answer-preparation.md#leave-room-for-a-quick-question) is outside both preparation time and response time. A completed preparation is recorded only for a matching operator request. Review and background time stay out of direct-answer onset calculations.
 
 ## Reproduce the Windows recording trial
 
 Use an already installed local model, a matching packaged worker and avatar worker, a Mandarin system voice, and FFmpeg. Keep the question model on loopback. The default trial runs two direct prompts and one reviewed answer per built-in presenter. Set `ORANGE_TEST_TEXT_SERIES=1` for 30 direct answers each. The trial writes local recordings and timing files to a new scratch directory.
 
 ```powershell
-$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.193-answer-preparation/orange-media-worker.exe).Path
+$env:ORANGE_TEST_MEDIA_WORKER = (Resolve-Path target/portable-0.2.193-followup-delay/orange-media-worker.exe).Path
 $env:ORANGE_TEST_NATIVE_MODEL = 'gemma4:26b'
 $env:ORANGE_TEST_DESK_THREADS = '12'
 $env:FFMPEG_BIN = (Resolve-Path target/interop/tools/ffmpeg/ffmpeg-9.0.2-essentials_build/bin).Path

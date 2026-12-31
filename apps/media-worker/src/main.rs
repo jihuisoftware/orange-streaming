@@ -342,6 +342,11 @@ enum Command {
     PrepareFollowups {
         expected: u64,
         enabled: bool,
+        #[serde(default)]
+        delay_ms: Option<u64>,
+    },
+    SkipFollowup {
+        ticket: u64,
     },
     SetDialogueContext {
         expected: u64,
@@ -711,6 +716,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::SkipFollowup { .. }
             | Command::PrepareFollowups { .. }
             | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
@@ -747,6 +753,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::SkipFollowup { .. }
             | Command::PrepareFollowups { .. }
             | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
@@ -1545,12 +1552,26 @@ fn control(
             Ok(id) => serde_json::json!({"generation":id}),
             Err(e) => serde_json::json!({"error":e}),
         },
-        Command::PrepareFollowups { expected, enabled } => match room
+        Command::SkipFollowup { ticket } => match room
             .voice
             .as_ref()
             .filter(|_| room.local_handoff && !*stop.borrow())
             .ok_or("no live presenter")
-            .and_then(|voice| voice.prepare_followups(expected, enabled))
+            .and_then(|voice| voice.skip_followup(ticket))
+        {
+            Ok(()) => serde_json::json!({"skipped":true}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::PrepareFollowups {
+            expected,
+            enabled,
+            delay_ms,
+        } => match room
+            .voice
+            .as_ref()
+            .filter(|_| room.local_handoff && !*stop.borrow())
+            .ok_or("no live presenter")
+            .and_then(|voice| voice.prepare_followups(expected, enabled, delay_ms))
         {
             Ok(()) => serde_json::json!({"updated":true}),
             Err(e) => serde_json::json!({"error":e}),
@@ -1615,6 +1636,9 @@ fn control(
             });
             match accepted {
                 Ok((next, ticket)) => {
+                    if !interrupt {
+                        voice.yield_for_question(next);
+                    }
                     if interrupt && let Some(s) = &room.scenes {
                         let _ = s.mute_narration(None);
                     }

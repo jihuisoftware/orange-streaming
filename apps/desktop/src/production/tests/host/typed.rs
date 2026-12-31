@@ -12,7 +12,7 @@ fn operator_questions_measure_only_delivered_text_answers() {
         2
     };
     for actor in ["orange-duck", "studio-fox", "seed-san"] {
-        exercise_questions(actor, &model, count, None, false);
+        exercise_questions(actor, &model, count, None, Policy::Off);
     }
 }
 
@@ -21,7 +21,7 @@ fn operator_questions_measure_only_delivered_text_answers() {
 fn compare_operator_history_windows() {
     let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
     for limit in [6, 2] {
-        exercise_questions("orange-duck", &model, 30, Some(limit), false);
+        exercise_questions("orange-duck", &model, 30, Some(limit), Policy::Off);
     }
 }
 
@@ -29,8 +29,96 @@ fn compare_operator_history_windows() {
 #[ignore = "paired six-turn trials with a local model, packaged workers and FFmpeg"]
 fn prepare_six_turn_followups() {
     let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
-    for enabled in [false, true] {
-        exercise_questions("orange-duck", &model, 30, Some(6), enabled);
+    for policy in [Policy::Off, Policy::Wait] {
+        exercise_questions("orange-duck", &model, 30, Some(6), policy);
+    }
+}
+
+#[test]
+#[ignore = "mixed foreground, protected input and idle gaps, local model and release workers"]
+fn rapid_followups_yield_before_local_model_dispatch() {
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    exercise_questions("orange-duck", &model, 30, Some(6), Policy::Mixed);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Policy {
+    Off,
+    Wait,
+    Mixed,
+}
+
+// The schedule repeats four cases on a rolling six-turn window.
+// The last reviewed question deliberately arrives before the timeout.
+#[derive(Default)]
+struct Gaps {
+    previous: Option<u64>,
+    immediate: usize,
+    manual: usize,
+    protected: usize,
+    ready: usize,
+}
+
+impl Gaps {
+    fn gap(&mut self, run: &worker::Run, i: usize, review: bool) -> bool {
+        let snapshot = || run.fixture_command(json!({"command":"snapshot"})).unwrap();
+        let before = snapshot();
+        let generation = before["cue"]["generation"].as_u64().unwrap();
+        let host = &before["handoff"]["revision"];
+        assert_eq!(generation, i as u64);
+        let prep = &before["dialogue_memory"]["preparation"];
+        assert_eq!(prep["phase"], "waiting");
+        assert_eq!(prep["delay_ms"], 1500);
+        assert!((1..=1500).contains(&prep["remaining_ms"].as_u64().unwrap()));
+        let ticket = prep["ticket"].as_u64().unwrap();
+        let skip = |ticket| json!({"command":"skip_followup","host_revision":host,"ticket":ticket});
+        if let Some(old) = self.previous.replace(ticket) {
+            assert_ne!(old, ticket);
+            assert!(run.fixture_command(skip(old)).is_err());
+            assert_eq!(
+                snapshot()["dialogue_memory"]["preparation"]["ticket"],
+                ticket
+            );
+        }
+        if review || i % 4 == 3 {
+            self.immediate += 1;
+            return false;
+        }
+        if i % 4 == 1 {
+            self.ready += 1;
+            return true;
+        }
+        if i.is_multiple_of(4) {
+            run.fixture_command(skip(ticket)).unwrap();
+            assert!(run.fixture_command(skip(ticket)).is_err());
+            self.manual += 1;
+        } else {
+            let answer=run.fixture_command(json!({"command":"protect_question",
+                "host_revision":host,"scene_version":before["scene"]["version"],
+                "renderer_pid":before["scene"]["renderer_pid"],"standby_revision":before["standby"]["revision"],
+                "generation":generation,"interrupt":false})).unwrap();
+            let input = answer["question_ticket"].as_u64().unwrap();
+            assert_eq!(answer["interrupted"], false);
+            wait(run, |v| {
+                v["mix"]["question_input"]["ticket"] == input
+                    && v["mix"]["question_input"]["sample_48k"].is_number()
+            });
+            run.fixture_command(json!({"command":"finish_question_input","ticket":input}))
+                .unwrap();
+            self.protected += 1;
+        }
+        let after = snapshot();
+        let current = &after["dialogue_memory"]["preparation"];
+        assert_eq!(current["phase"], "idle");
+        assert_eq!(current["attempts"], prep["attempts"]);
+        assert_eq!(current["skipped"], prep["skipped"].as_u64().unwrap() + 1);
+        assert_eq!(after["cue"]["generation"], generation);
+        assert_eq!(
+            after["dialogue_memory"]["revision"],
+            before["dialogue_memory"]["revision"]
+        );
+        assert_eq!(after["text_timing"], before["text_timing"]);
+        false
     }
 }
 
@@ -39,9 +127,13 @@ fn exercise_questions(
     model: &str,
     count: usize,
     comparison: Option<u8>,
-    prepare_next: bool,
+    policy: Policy,
 ) {
-    let name = if prepare_next {
+    let prepare_next = policy != Policy::Off;
+    let mixed = policy == Policy::Mixed;
+    let name = if mixed {
+        "mixed-6".to_owned()
+    } else if prepare_next {
         "prepared-6".to_owned()
     } else {
         comparison.map_or_else(|| format!("text-{actor}"), |n| format!("context-{n}"))
@@ -139,10 +231,17 @@ fn exercise_questions(
         "兔子",
     ];
     let mut endings = Vec::new();
+    let mut gaps = Gaps::default();
     let series_start = Instant::now();
     for i in 0..=count {
         let review = i == count;
-        let prior = if prepare_next && i > usize::from(limit) && !review {
+        let eligible = prepare_next && i > usize::from(limit);
+        let should_wait = if mixed && eligible {
+            gaps.gap(run, i, review)
+        } else {
+            eligible && !review
+        };
+        let prior = if should_wait {
             let ready = wait(run, |v| {
                 let p = &v["dialogue_memory"]["preparation"];
                 assert_ne!(p["phase"], "failed", "failed to prepare history");
@@ -151,14 +250,21 @@ fn exercise_questions(
             let p = &ready["dialogue_memory"]["preparation"];
             assert_eq!(ready["cue"]["state"], "finished");
             assert_eq!(ready["dialogue_memory"]["busy"], false);
-            assert_eq!(p["completed"], i - usize::from(limit));
+            assert_eq!(
+                p["completed"],
+                if mixed {
+                    gaps.ready
+                } else {
+                    i - usize::from(limit)
+                }
+            );
             assert_eq!(p["attempts"], p["completed"]);
             assert_eq!(ready["text_timing"]["last"], *rows.last().unwrap());
             Some(p["elapsed_ms"].as_u64().unwrap())
         } else {
             None
         };
-        if prepare_next && review {
+        if policy == Policy::Wait && review {
             // Do not wait for the final background request to finish.
             wait(run, |v| {
                 v["dialogue_memory"]["preparation"]["attempts"] == count - usize::from(limit)
@@ -256,7 +362,16 @@ fn exercise_questions(
     let wall_ms = series_start.elapsed().as_millis();
     let status = state["dialogue_memory"]["preparation"].clone();
     assert_eq!(status["phase"], "idle");
-    if prepare_next {
+    if mixed {
+        assert_eq!(
+            (gaps.immediate, gaps.manual, gaps.protected, gaps.ready),
+            (7, 6, 5, 6)
+        );
+        assert_eq!(status["attempts"], 6);
+        assert_eq!(status["completed"], 6);
+        assert_eq!(status["skipped"], 18);
+        assert_eq!(status["cancelled"], 0);
+    } else if prepare_next {
         assert_eq!(status["attempts"], 24);
         assert_eq!(status["completed"], 23);
         assert_eq!(status["cancelled"], 1);
@@ -326,7 +441,10 @@ fn exercise_questions(
             quiet.push(high);
         }
     }
-    let data = json!({"actor":actor,"quiet_peaks":quiet,"series_ms":wall_ms,"preparation":status,"context_limit":limit,"distinct_prompts":comparison.is_some(),"warm_ms":warm.as_millis(),"direct":count,"p50_ms":direct[direct.len().div_ceil(2)-1],
+    if mixed {
+        assert_eq!(quiet.len(), gaps.ready);
+    }
+    let data = json!({"actor":actor,"rapid":gaps.immediate,"manual_skips":gaps.manual,"protected_holds":gaps.protected,"quiet_peaks":quiet,"series_ms":wall_ms,"preparation":status,"context_limit":limit,"distinct_prompts":comparison.is_some(),"warm_ms":warm.as_millis(),"direct":count,"p50_ms":direct[direct.len().div_ceil(2)-1],
         "p95_ms":direct[(direct.len()*95).div_ceil(100)-1],"review_ms":rows.last().unwrap()["review_ms"],
         "decoded_peaks":peaks,"duplicate_stable":true,"clear_verified":true});
     println!("Typed question evidence {data}");

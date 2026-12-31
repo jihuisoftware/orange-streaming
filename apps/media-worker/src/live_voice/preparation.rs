@@ -1,6 +1,7 @@
 //! Optional work in the idle gap after a completed direct answer. It uses
 //! the existing cancellable model lane. The audio thread only queues a hint.
 use super::{Dialogue, Host, Origin, Prompt, Reply, State, Voice};
+use orange_program::presenter::{DEFAULT_FOLLOWUP_DELAY_MS, FOLLOWUP_DELAYS_MS};
 use serde_json::{Value, json};
 use std::{
     sync::Mutex,
@@ -18,6 +19,10 @@ enum Phase {
         generation: u64,
         model: String,
     },
+    Waiting {
+        model: String,
+        due: Instant,
+    },
     Queued(String),
     Running,
     Ready {
@@ -30,6 +35,8 @@ enum Phase {
 pub(super) struct Preparation {
     enabled: bool,
     phase: Phase,
+    delay_ms: Option<u64>,
+    skipped: u64,
     serial: u64,
     attempts: u64,
     completed: u64,
@@ -37,9 +44,13 @@ pub(super) struct Preparation {
 }
 
 impl Preparation {
+    fn delay(&self) -> u64 {
+        self.delay_ms.unwrap_or(DEFAULT_FOLLOWUP_DELAY_MS)
+    }
     pub(super) fn status(&self) -> Value {
         let phase = match self.phase {
             Phase::Idle | Phase::Armed { .. } => "idle",
+            Phase::Waiting { .. } => "waiting",
             Phase::Queued(_) | Phase::Running => "working",
             Phase::Ready { .. } => "ready",
             Phase::Failed => "failed",
@@ -49,7 +60,19 @@ impl Preparation {
         } else {
             None
         };
-        json!({"enabled":self.enabled,"phase":phase,"elapsed_ms":ms,"attempts":self.attempts,"completed":self.completed,"cancelled":self.cancelled})
+        let remaining = match self.phase {
+            Phase::Waiting { due, .. } => {
+                Some(due.saturating_duration_since(Instant::now()).as_millis() as u64)
+            }
+            _ => None,
+        };
+        let ticket = matches!(
+            self.phase,
+            Phase::Waiting { .. } | Phase::Queued(_) | Phase::Running
+        )
+        .then_some(self.serial);
+        json!({"delay_ms":self.delay(),"remaining_ms":remaining,"skipped":self.skipped,
+            "ticket":ticket,"enabled":self.enabled,"phase":phase,"elapsed_ms":ms,"attempts":self.attempts,"completed":self.completed,"cancelled":self.cancelled})
     }
 
     pub(super) fn reset(&mut self) {
@@ -57,8 +80,10 @@ impl Preparation {
         self.enabled = false;
     }
     pub(super) fn invalidate(&mut self) {
-        if matches!(self.phase, Phase::Running) {
-            self.cancelled += 1;
+        match self.phase {
+            Phase::Waiting { .. } | Phase::Queued(_) => self.skipped += 1,
+            Phase::Running => self.cancelled += 1,
+            _ => {}
         }
         self.serial = self.serial.wrapping_add(1);
         self.phase = Phase::Idle;
@@ -92,14 +117,49 @@ impl Preparation {
             };
         }
     }
-    pub(super) fn queue(&mut self, id: u64) -> bool {
+    pub(super) fn queue(&mut self, id: u64, now: Instant) -> bool {
         if !matches!(self.phase,Phase::Armed{generation,..} if generation==id) {
             return false;
         }
         let Phase::Armed { model, .. } = std::mem::take(&mut self.phase) else {
             unreachable!()
         };
+        self.phase = Phase::Waiting {
+            model,
+            due: now + Duration::from_millis(self.delay()),
+        };
+        true
+    }
+
+    // Only a delivered programme tick can start the request. No timer
+    // thread, extra model slot or blocking wait in the audio path.
+    pub(super) fn advance(&mut self, now: Instant, audible: bool) -> bool {
+        let Phase::Waiting { due, .. } = self.phase else {
+            return false;
+        };
+        if !audible {
+            self.invalidate();
+            return false;
+        }
+        if now < due {
+            return false;
+        }
+        let Phase::Waiting { model, .. } = std::mem::take(&mut self.phase) else {
+            unreachable!()
+        };
         self.phase = Phase::Queued(model);
+        true
+    }
+    fn skip(&mut self, ticket: u64) -> bool {
+        if ticket != self.serial
+            || !matches!(
+                self.phase,
+                Phase::Waiting { .. } | Phase::Queued(_) | Phase::Running
+            )
+        {
+            return false;
+        }
+        self.invalidate();
         true
     }
     fn complete(&mut self, serial: u64, model: String, ms: u64, ok: bool) {
@@ -116,11 +176,21 @@ impl Preparation {
 }
 
 impl State {
-    fn configure_preparation(&mut self, expected: u64, enabled: bool) -> Result<(), &'static str> {
+    fn configure_preparation(
+        &mut self,
+        expected: u64,
+        enabled: bool,
+        delay_ms: Option<u64>,
+    ) -> Result<(), &'static str> {
         if expected != self.memory_revision || self.turn.is_some() || self.pending_stop.is_some() {
             return Err("dialogue context changed");
         }
-        if enabled != self.preparation.enabled {
+        let delay = delay_ms.unwrap_or_else(|| self.preparation.delay());
+        if !FOLLOWUP_DELAYS_MS.contains(&delay) {
+            return Err("dialogue context changed");
+        }
+        if enabled != self.preparation.enabled || delay != self.preparation.delay() {
+            self.preparation.delay_ms = Some(delay);
             self.preparation.invalidate();
             self.preparation.enabled = enabled;
             self.memory_revision += 1;
@@ -132,13 +202,41 @@ impl State {
 }
 
 impl Voice {
-    pub fn prepare_followups(&self, expected: u64, enabled: bool) -> Result<(), &'static str> {
+    /// A delayed click must not stop work from another question.
+    pub fn skip_followup(&self, ticket: u64) -> Result<(), &'static str> {
+        let mut s = self.state.lock().expect("live voice");
+        if !s.preparation.skip(ticket) {
+            return Err("preparation changed");
+        }
+        self.jobs.send_replace(None);
+        Ok(())
+    }
+    /// Yield when protected microphone capture is actually granted. No
+    /// interruption receipt is needed for an idle, silent presenter.
+    pub fn yield_for_question(&self, generation: u64) {
+        let mut s = self.state.lock().expect("live voice");
+        if self.generation.load(std::sync::atomic::Ordering::Acquire) == generation
+            && s.turn.is_none()
+        {
+            let ticket = s.preparation.serial;
+            if s.preparation.skip(ticket) {
+                self.jobs.send_replace(None);
+            }
+        }
+    }
+    pub fn prepare_followups(
+        &self,
+        expected: u64,
+        enabled: bool,
+        delay_ms: Option<u64>,
+    ) -> Result<(), &'static str> {
         if self.review_answers || crate::supervisor::has_lease() {
             return Err("dialogue context changed");
         }
         let mut s = self.state.lock().expect("live voice");
-        s.configure_preparation(expected, enabled)?;
-        if !enabled {
+        let revision = s.memory_revision;
+        s.configure_preparation(expected, enabled, delay_ms)?;
+        if revision != s.memory_revision {
             self.jobs.send_replace(None);
         }
         Ok(())

@@ -1,6 +1,6 @@
 # Orange Streaming · 0.2.193 development preview
 
-Direct-answer presenters can optionally [prepare a follow-up](answer-preparation.md) during idle gaps after the conversation window rolls over. The desk reports the cost separately. The feature starts off and requires one additional local model call per eligible answer.
+Optional local [follow-up preparation](answer-preparation.md#leave-room-for-a-quick-question) now waits 1.5 seconds by default. The studio and Windows rooms can adjust this delay, skip one preparation and inspect skipped and cancelled counts. Each dispatched preparation can use one extra local inference request. Preparation is off by default.
 
 During local presenter shows, choose [how many prior exchanges to include](answer-history.md). A shorter window can reduce prompt processing. The worker keeps the six most recent exchanges available until cleared or replaced. Independent questions remain isolated.
 
@@ -11,6 +11,8 @@ The [unsigned Windows beta](windows-beta.md) adds an [offline node check](node-p
 A [brief delay on a private recording](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) can finish within the following tick without splitting the file. Network sends keep the shared 55 ms budget. Check the recording counters and saved files. Native Mac verification remains open.
 
 The [microphone protection check](timed-microphone.md#read-the-nine-protected-blocks) now uses the scene mixer's I/O and timer configuration and records each of the nine protected reads. The packaged microphone check, stalled-reader relock, runtime test, shared audio and routing trials passed on [Apple silicon](https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164208251146) and [Intel Mac](https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741/job/164208251236) at revision 28126a8b. That run predates the private recording wait and answer timing changes.
+
+A later [Apple silicon run at 513e0748](https://github.com/jihuisoftware/orange-streaming/actions/runs/53038104153/job/164238540354) failed repeated shared-audio continuity. The timed microphone, stalled-reader and audio routing checks passed in that job. The cause remains open. The [shared-audio runner](../tools/test-support/audio-check.mjs) now publishes bounded counts and timings on failure without exporting arbitrary report text. All continuity assertions remain in force.
 
 [Live handoffs](node-transfers.md#capacity-during-a-handoff) now protect the last target slot while the old publisher stops. This beta needs [team schema 28](team-upgrades.md). The earlier 0.2.192 preview used schema 27. Check the binary before deploying.
 

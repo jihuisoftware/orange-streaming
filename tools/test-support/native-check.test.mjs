@@ -1,5 +1,6 @@
 import { test } from "node:test";
-import { summarize } from "./question-timing.mjs";
+import { audioFailure } from "./audio-diagnostics.mjs";
+import { summarize, mixedSummary } from "./question-timing.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -63,6 +64,51 @@ test("history preparation is timed separately and cannot be attributed to a revi
         const copy=structuredClone(rows);
         copy[index].preparation_ms=value;
         assert.throws(()=>summarize(copy));
+    }
+});
+
+test("mixed follow-up evidence separates skipped work from cancelled inference", () => {
+    const rows=Array.from({length:31},(_,i)=>({
+        generation:i+1,onset_sample_48k:i*48000,reviewed:i===30,transcription_ms:null,
+        context_limit:6,context_turns:i===30?0:Math.min(i,6),direct_turns:Math.min(i+1,30),
+        delivery_ms:1,first_clause_ms:800,synthesis_ms:99,playback_ms:100,review_ms:i===30?300:null,
+        draft_ms:i===30?495:null,resume_ms:i===30?5:null,onset_ms:1000,p50_ms:1000,p95_ms:1000,
+        preparation_ms:i>6 && i%4===1?3300:null
+    }));
+    const report={direct:30,context_limit:6,distinct_prompts:true,duplicate_stable:true,clear_verified:true,
+        p50_ms:1000,p95_ms:1000,review_ms:300,series_ms:100000,private:"hidden",
+        rapid:7,manual_skips:6,protected_holds:5,quiet_peaks:Array(6).fill(0),decoded_peaks:Array(31).fill(4080),
+        preparation:{enabled:true,phase:"idle",delay_ms:1500,ticket:null,remaining_ms:null,
+            attempts:6,completed:6,cancelled:0,skipped:18}};
+    const summary=mixedSummary(rows,report);
+    assert.equal(summary.direct_onset_ms.idle.length,6);
+    assert.equal(summary.direct_onset_ms.protected.length,5);
+    assert.doesNotMatch(JSON.stringify(summary),/hidden/);
+    for(const change of [{skipped:17},{attempts:7},{cancelled:1},{ticket:4},{delay_ms:0}]) {
+        assert.throws(()=>mixedSummary(rows,{...report,preparation:{...report.preparation,...change}}));
+    }
+    for(const change of [{rapid:6},{manual_skips:0},{quiet_peaks:Array(6).fill(9)},{review_ms:0},{decoded_peaks:[]}]){
+        assert.throws(()=>mixedSummary(rows,{...report,...change}));
+    }
+    rows[9].preparation_ms=null;
+    assert.throws(()=>mixedSummary(rows,report));
+});
+
+test("shared audio failures expose the failing stage and numeric continuity counters only", () => {
+    const report={error:"private\n::notice::do not print",programme:{
+        instance:"private",verified_samples:75200,timeout_dropped:480,dropped:480,
+        gaps:0,max_read_gap_us:83500,max_late_us:42000,max_delivery_gap_us:73001,
+        min_queued_ms:12,max_queued_ms:131,first_queued_ms:80,space_waits:3,space_timeouts:1,
+    }};
+    const failure=audioFailure(2,"programme",report);
+    assert.match(failure,/round 2 .*reader timeout.*75200\/96000.*80\/12\/131 ms.*max read gap 83500 us.*73001 us.*42000 us/);
+    assert.doesNotMatch(failure,/private|notice|\n/);
+    assert.match(audioFailure(1,"report",null),/report, no programme counters/);
+    assert.match(audioFailure(3,"programme",{error:"节目采样点不连续"}),/sample sequence/);
+    assert.match(audioFailure(1,"programme",{programme:{verified_samples:0,gaps:1}}),/programme gap/);
+    for (const n of [1e15,-10,["private"],null,0.5,"private"]) {
+        const msg=audioFailure(n,"private",{programme:{verified_samples:1,dropped:n}});
+        assert.doesNotMatch(msg,/private|10000000|-10|0\.5/);
     }
 });
 
