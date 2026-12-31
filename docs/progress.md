@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Presenter interruption and takeover (0.2.191 development preview)
+
+[Source c81f1ceb](https://github.com/jihuisoftware/orange-streaming/commit/c81f1ceba2430b4368fca8898f20553958a53380) · [Operator guide](interruptions.md) · [Measurements](evidence/windows-interruptions-0.2.191.json)
+
+A stop now survives immediate operator replacement and missed encoder submissions. The next line waits until the old voice has stopped on at least one output. Repeated stops preserve the original clock. A hard takeover suppresses the fade and retains a pending team withdrawal. The desk shows P50 and P95 for up to 30 recent voiced operator interruptions.
+
+Windows speech synthesis initially failed inside the sandbox. With the installed Mandarin voice, 30 interruptions per rate measured local P95 of 48.634 ms at 25 fps and 46.530 ms at 30 fps. The live percentiles matched the stop receipts. The 30 takeover cases measured a worker P95 of 48 ms and controller P95 of 60 ms. Both local receivers and the file decoded 944 frames each. The separate PostgreSQL trial retained all 23 withdrawal receipts, including 20 operator withdrawals with a request-to-encoded P95 of 115 ms.
+
+Windows passed 1,395 workspace tests with 475 ignored, five additional cases and 29 diagnostic tests. Strict Clippy passed on Windows and both Apple targets. The unsigned preview is at `target/portable-0.2.191-interruptions`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52997278948) was pending. Real microphone, platform and Mac measurements remain open.
+
+
 ## 2026-12-31 · Windows 0.2.190 beta and short static visits
 
 [Source bd3a4b5c](https://github.com/jihuisoftware/orange-streaming/commit/bd3a4b5c0b33987812e60ed7502395c5a7ec5672) · [Windows packages](windows-beta.md) · [Encoding policy](static-encoding.md#one-second-slides-between-clock-boundaries) · [Measurements and hashes](evidence/windows-beta-0.2.190.json)

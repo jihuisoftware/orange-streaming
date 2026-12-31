@@ -1,0 +1,209 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.191",
+  "revision": "c81f1ceba2430b4368fca8898f20553958a53380",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile, locked sources isolated from local changes.",
+  "portable": "target/portable-0.2.191-interruptions",
+  "sha256": {
+    "orange-avatar-worker.exe": "84849fd37521966e1a9f9b4feef057cf90c84aa192f29675c9f71c663399174b",
+    "orange-media-worker.exe": "d4b50cf26484c7767a2251f1e88e2f000129dba4df3c5e500c91eb1cebae3445",
+    "orange-streaming.exe": "93257f5dcb44c2a3c2915ce89d29187e0f8cffe8e714c6a3e98323666ca3be39",
+    "orange-team-server.exe": "0d19854732e8c2a78f63f7ec5f78cff1059a31f5a130fca8b7818d6b379f6f4f",
+    "portable.json": "17dcbe98ede84c897ef7273dfecfa2063fd29cca941876e843325deb7696d3c7",
+    "studio.md": "802f81623217da61ed1951aad34ec8332e29709b92fb0f57aa3a5436191345a3"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1395,
+      "failed": 0,
+      "ignored": 475,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 29,
+    "additional_tests": [
+      "live_voice::tests::queued_operator_line_and_team_takeover_preserve_the_stop_boundary",
+      "host::handoff::mixed_speech_thirty_takeovers_across_dual_outputs_and_recording",
+      "routing::interrupt::interrupt_mixed_role_at_25fps",
+      "routing::interrupt::interrupt_mixed_role_at_30fps",
+      "postgres_team_withdrawal_releases_only_the_selected_answer"
+    ]
+  },
+  "interruptions": [
+    {
+      "audible": 30,
+      "audible_p95_us": 48634,
+      "event_count": 30,
+      "network": {
+        "max_tail_rms": 51.9829685981758,
+        "min_amplitude": [
+          3927.468779339927,
+          4006.8575051099388
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "os": "windows",
+      "ramps": 30,
+      "rate": "fps25",
+      "recording": {
+        "max_tail_rms": 51.9829685981758,
+        "min_amplitude": [
+          3927.468779339927,
+          4006.8575051099388
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "stop_us_max": 49375,
+      "stop_us_p50": 45172,
+      "stop_us_p95": 48634,
+      "tones_hz": [
+        3000,
+        5200
+      ],
+      "turns": 30,
+      "version": "0.2.191"
+    },
+    {
+      "audible": 30,
+      "audible_p95_us": 46530,
+      "event_count": 30,
+      "network": {
+        "max_tail_rms": 57.24126474413271,
+        "min_amplitude": [
+          3936.4822280807925,
+          3992.862504385479
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "os": "windows",
+      "ramps": 30,
+      "rate": "fps30",
+      "recording": {
+        "max_tail_rms": 57.24126474413271,
+        "min_amplitude": [
+          3936.4822280807925,
+          3992.862504385479
+        ],
+        "tail_ms_max": 0,
+        "tail_ms_p95": 0,
+        "windows": 900
+      },
+      "stop_us_max": 48210,
+      "stop_us_p50": 31455,
+      "stop_us_p95": 46530,
+      "tones_hz": [
+        3000,
+        5200
+      ],
+      "turns": 30,
+      "version": "0.2.191"
+    }
+  ],
+  "handoff": {
+    "controller_p95_ms": 60,
+    "recording": {
+      "frames": 944,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600,
+      "checks": 30
+    },
+    "server_p95_ms": 48,
+    "tall": {
+      "frames": 944,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600,
+      "checks": 30
+    },
+    "wide": {
+      "frames": 944,
+      "origin_ms": 0,
+      "tail_max_ms": 40,
+      "tail_p95_ms": 40,
+      "tone_max": 1439.893336159824,
+      "tone_min": 1423.6389792446994,
+      "tone_windows": 600,
+      "checks": 30
+    }
+  },
+  "withdrawals": {
+    "connections_kept": true,
+    "forget": 1,
+    "model_calls": 0,
+    "old_reader_compatible": true,
+    "operator": 20,
+    "operator_p95_ms": 115,
+    "outputs": [
+      {
+        "caption_max_after": 0,
+        "caption_min_before": 435,
+        "checks": 23,
+        "frames": 1237,
+        "max_residual_rms": 12,
+        "min_speech_rms": 12094,
+        "minimum_bed": 1837,
+        "samples": 2372608
+      },
+      {
+        "caption_max_after": 0,
+        "caption_min_before": 166,
+        "checks": 23,
+        "frames": 1237,
+        "max_residual_rms": 12,
+        "min_speech_rms": 12094,
+        "minimum_bed": 1837,
+        "samples": 2372608
+      }
+    ],
+    "outsider_denied": true,
+    "post_cleanup": true,
+    "provider_ban": 1,
+    "provider_remove": 1,
+    "rounds": 23,
+    "viewer_denied": true,
+    "worker_stop_p95_us": 50016,
+    "wrong_receipt_rejected": true,
+    "receipt_count": 23
+  },
+  "native_workflow_at_check": {
+    "id": 52997278948,
+    "run_number": 251,
+    "head_sha": "c81f1ceba2430b4368fca8898f20553958a53380",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52997278948"
+  },
+  "method": [
+    "Use docs/interruptions.md to run the generated PCM case separately. A deliberately missed submission left the original stop pending while a subsequent operator line was ready. The next tick submitted silence without a second ramp. The new line then began. A covered team withdrawal retained the original receipt.",
+    "The initial sandboxed Windows speech synthesizer returned 0x800455A0. The packaged worker trials were rerun with access to the installed local Mandarin voice, isolated temporary directories, FFmpeg 9.0.2 and loopback receivers. Compare the rolling voiced counts and P50/P95 to the stop receipts after each interruption. Inspect both generated tones and speech after the cut in the file and receiver.",
+    "For handoff, use the controller and worker acknowledgements separately from the decoded tail. Inspect 30 changes with the same background present in the recording and two receiver captures.",
+    "Follow docs/team-withdrawals.md using the matching server, a disposable loopback PostgreSQL instance, the local test collector and 23 withdrawal rounds. No user microphone, platform account or model service was used."
+  ],
+  "open": [
+    "Real microphones, provider events and remote viewer latency",
+    "Native Mac execution and speech timing",
+    "Independent physical nodes, endurance, signing and release acceptance"
+  ]
+}
