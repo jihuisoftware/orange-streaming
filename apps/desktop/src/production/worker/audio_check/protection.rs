@@ -71,6 +71,7 @@ fn label(stage: Stage) -> &'static str {
     match stage {
         Stage::Opening => "等待采集",
         Stage::Ready => "首次限时解锁",
+        Stage::Priming => "等待解锁后的首段声音",
         Stage::Voiced => "等待模拟中断",
         Stage::Stalled => "读取中断后首块",
         Stage::Resumed => "核对三路静音",
@@ -95,7 +96,7 @@ pub(super) fn show(ui: &mut egui::Ui, data: &Value) {
                 ui.weak(format!(
                     "{} fps · {outcome} · 中断 {} 次 · 静音保护 {}/9 块 · 重连 {} 次",
                     row.fps, row.new_breaks, row.protected_blocks, row.reconnects
-                ));
+                )).on_hover_text(format!("缺块 {} 次 · 等待空间 {} 次（超时 {} 次） · 调度最迟 {:.1} ms · 送达间隔最长 {:.1} ms",row.gaps,row.space_waits,row.space_timeouts,row.max_late_us as f64/1000.,row.max_delivery_gap_us as f64/1000.));
             }
         }
         ui.weak("本次主动制造缓冲溢出，仅验证合成信号。实机请另做试录。");

@@ -8,6 +8,7 @@ pub enum Stage {
     #[default]
     Opening,
     Ready,
+    Priming,
     Voiced,
     Stalled,
     Resumed,
@@ -37,6 +38,10 @@ pub struct Check {
     pub buffered_ms: u64,
     pub gaps: u64,
     pub reconnects: u64,
+    pub space_waits: u64,
+    pub space_timeouts: u64,
+    pub max_late_us: u64,
+    pub max_delivery_gap_us: u64,
 }
 
 impl Check {
@@ -66,6 +71,8 @@ impl Check {
             && self.protected_blocks == 9
             && self.buffered_ms <= 160
             && self.gaps == 0
+            && self.space_timeouts <= self.space_waits
+            && self.max_delivery_gap_us > 0
             && self.recovery_dropped == 7680 - block - reserve
             && self.dropped > self.recovery_dropped
     }
@@ -117,6 +124,10 @@ mod tests {
             buffered_ms: 40,
             gaps: 0,
             reconnects: 0,
+            space_waits: 1,
+            space_timeouts: 1,
+            max_late_us: 2500,
+            max_delivery_gap_us: 64200,
         }
     }
     #[test]
@@ -177,6 +188,14 @@ mod tests {
                 ..valid()
             },
             Check { gaps: 1, ..valid() },
+            Check {
+                space_timeouts: 2,
+                ..valid()
+            },
+            Check {
+                max_delivery_gap_us: 0,
+                ..valid()
+            },
             Check {
                 reconnects: 1,
                 ..valid()

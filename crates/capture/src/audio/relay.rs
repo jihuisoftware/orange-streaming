@@ -392,22 +392,23 @@ async fn deliver(
             // ring, blocking the mixer or pulling another packet. Resets
             // and sustained overload still take the normal loss path.
             let excess = (b.data.len() + p.pcm.len()).saturating_sub(MAX_FRAMES);
-            // Before the first read, active is still false and the first
-            // block owes a reset. A clean, unconsumed starting window can
-            // already supply a full block plus reserve, including Mac 30 fps.
-            // Never extend this exception across a clear, gap or reconnect.
-            let starting = !b.active
-                && b.data.len() >= MAX_FRAMES - super::SAMPLES
-                && b.total == b.data.len() as u64
+            // Both first playback and an intentional flush wait for a full
+            // block plus reserve. During a flush, signal_live survives only
+            // while the original stream remains continuous. The epoch check
+            // above excludes every packet requested before the flush.
+            let initial = b.total == b.data.len() as u64
                 && b.dropped == 0
                 && b.gaps == 0
                 && b.reconnects == 0;
+            let filling = !b.active
+                && b.data.len() >= MAX_FRAMES - super::SAMPLES
+                && (initial || b.signal_live);
             // A 30 fps read frees 1,600 samples, sometimes fewer than the
             // excess. Any further wake must share the same absolute deadline.
             if !timed_out
                 && p.status == PCM
                 && p.skipped == 0
-                && (starting || (b.active && !b.discontinuity))
+                && (filling || (b.active && !b.discontinuity))
                 && b.instance == Some(id)
                 && (1..=super::SAMPLES).contains(&excess)
                 && b.last
@@ -487,6 +488,8 @@ pub(super) fn subscribe(scope: &Scope, endpoint: Endpoint) -> Result<Track, &'st
     })
 }
 
+#[cfg(test)]
+mod rearm;
 #[cfg(test)]
 mod tests {
     use super::*;

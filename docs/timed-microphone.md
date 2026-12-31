@@ -36,6 +36,14 @@ Open **独立场景制作** and choose **麦克风静音保护自检** in the to
 
 If a row stops early, keep the real microphone locked. The row identifies the last stage reached and the number of protected blocks. Check the worker version and machine load, then repeat in an idle studio. This test cannot verify hardware mute buttons, real device permissions, acoustic echo or viewer playback.
 
+Hover over a result for missing blocks, buffer waits, timeouts, peak scheduling lateness and the longest delivery interval. The JSON report uses `space_waits`, `space_timeouts`, `max_late_us` and `max_delivery_gap_us`. Times are in microseconds. The `priming` stage begins after the first silent block confirms a release. A failure here means the test was waiting for fresh counter audio. Each rate uses the live programme timer. The intentional pause ends with a new cadence, so expired ticks do not consume a burst of samples. The report includes the final input counters even if the test stops between phases.
+
+### How the reader handles a burst after release
+
+The mixer clears the old speech queue at the unlock boundary. A healthy subscriber may then have enough new audio for a full block plus reserve before its first scheduled read. If a new packet would overflow the 7,680-sample buffer by up to 1,920 samples, the subscriber can hold that packet for up to 60 ms. The original 160 ms age limit still applies. The producer, other subscribers and the mixer continue independently.
+
+A second clear discards the pending packet. An input reset, missed samples, an excessive burst or an actual timeout with loss still interrupts the release. The [deterministic check](../crates/capture/src/audio/relay/rearm.rs) starts with a 106 ms residual queue at 30 fps, clears it and supplies 7,200 new samples followed by 960. It verifies all 8,160 fresh samples in order, excludes pre-release samples and tests both host reserves at both rates.
+
 Run the same check from a packaged Windows directory with `orange-streaming.exe --check-microphone NEW_REPORT.json`. On macOS use `"Orange Streaming.app/Contents/MacOS/orange-streaming" --check-microphone NEW_REPORT.json`. Supply a new filename. A failure returns a nonzero exit code. When a report can be saved it includes a fixed error message and any compatible counters. Neither raw audio nor the private test token is exported. The separate `--check-audio` test still checks uninterrupted programme audio while the preview is stalled.
 
 ## Reproduce the local checks

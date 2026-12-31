@@ -13,6 +13,7 @@ const launcher = "tools/test-support/native-check.mjs";
 function microphone(fps, os = "macos", extra = {}) {
     return "Signal break evidence " + JSON.stringify({
         fps, os, version, arch: "x86_64", new_breaks: 1, same_connection: true,
+        stage:"released", gaps:0, reconnects:0, space_waits:1, space_timeouts:1, max_late_us:3127, max_delivery_gap_us:62700,
         cut_48k: 48000, protected_blocks: 9, background_peaks: [125, 125, 125],
         relocked: true, stale_rejected: true, confirmed_again: true, voice_returned: true,
         dropped: 6000, recovery_dropped: os === "windows" ? (fps === 25 ? 3840 : 4160) : (fps === 25 ? 2880 : 2240),
@@ -72,12 +73,29 @@ test("native microphone jobs require both rates on the requested host", () => {
 test("microphone proof cannot hide bus leakage, a second break or missing speech", () => {
     for (const extra of [{ background_peaks: [125, 126, 125] }, { protected_blocks: 8 }, { new_breaks: 2 },
         { version: "0" }, { arch: "aarch64" }, { os: "windows" }, { cut_48k: 1919 }, { stale_rejected: false },
+        { stage:"priming" }, { space_timeouts:2 }, { max_late_us:-1 }, { max_delivery_gap_us:0 },
         { recovery_dropped: 0 }, { dropped: 2240 }, { voice_returned: false }, { fps: { toString: 0 } }]) {
         const d = new NativeDiagnostics("mic", "x86_64");
         d.line(microphone(25));
         d.line(microphone(30, "macos", extra));
         assert.match(d.annotations(0)[0], /incomplete microphone/);
     }
+});
+
+test("fresh voice failures retain timing on both the packaged and debug checks", () => {
+    const checks = [25,30].map(fps => JSON.parse(microphone(fps,"macos", {buffered_ms:60}).slice("Signal break evidence ".length)));
+    Object.assign(checks[1], {stage:"priming",new_breaks:1,protected_blocks:0});
+    const report = {version,os:"macos",arch:"x86_64",source:"synthetic_counter",rate:48000,elapsed_ms:2100,checks};
+    const failure = checkPackaged(report,version,"macos","x86_64");
+    assert.match(failure,/30 fps priming.*protected 0\/9.*waits 1, timeouts 1.*3127 us.*62700 us/);
+    checks[1].max_late_us = "private";
+    assert.doesNotMatch(checkPackaged(report,version,"macos","x86_64"),/private/);
+    const d = new NativeDiagnostics("mic");
+    d.line("Mic check 30 priming 0 106 1 0 0 480 0 1 1 3127 62700");
+    d.line("Mic check 30 priming 0 106 1 0 0 480 0 1 1 999999999 private");
+    const [note] = d.annotations(101);
+    assert.match(note,/30 fps priming.*queue 106 ms.*waits 1.*3127 us.*62700 us/);
+    assert.doesNotMatch(note,/private|999999999/);
 });
 
 test("microphone failures publish fixed stage labels and bounded counters only", () => {
