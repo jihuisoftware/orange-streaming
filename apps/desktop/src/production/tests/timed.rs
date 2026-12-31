@@ -1,6 +1,7 @@
 //! Exercise the actual media worker and verify how the session ended even
 //! when no desktop exists to send a shutdown command.
 mod recording;
+mod start;
 use super::background::{self, root};
 use super::*;
 use orange_program::end_timer::{Change, Edit, Status};

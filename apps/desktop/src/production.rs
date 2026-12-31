@@ -29,6 +29,7 @@ pub(crate) mod record_keep;
 mod record_live;
 pub(crate) mod record_move;
 pub(crate) mod record_split;
+pub(crate) mod record_start;
 mod rehearsal;
 #[cfg(windows)]
 mod saved_targets;
@@ -633,6 +634,9 @@ impl Panel {
                     input_mute::summary(ui, &status.snapshot["mix"]);
                     if let Some(timer) = end_timer::status(&status.snapshot) {
                         end_timer::countdown(ui, timer, status.age());
+                    }
+                    if let Some(start) = record_start::status(&status.snapshot) {
+                        record_start::countdown(ui, start, status.age());
                     }
                     if let Some(label) = automation::summary(&status.snapshot) {
                         ui.strong(label);
@@ -1392,7 +1396,8 @@ impl Panel {
         }
         if !self.destinations.is_empty() && !self.ending {
             let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
-            self.record_live.show(ui, run, s, self.external, available);
+            self.record_live
+                .show(ui, run, s, self.external, available, fresh);
         }
         let routes = watch::routes(s);
         let staged = s["publication"]["revision"].is_u64();

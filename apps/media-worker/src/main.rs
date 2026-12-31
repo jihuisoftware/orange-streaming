@@ -176,6 +176,9 @@ enum Command {
     MarkRecording {
         mark: orange_sessions::marks::Request,
     },
+    ScheduleRecording {
+        edit: orange_program::end_timer::start::Edit,
+    },
     StartRecording {
         #[serde(default)]
         expected_run: Option<u64>,
@@ -558,6 +561,9 @@ fn snapshot(
     s["recording"] = room
         .recorder
         .control_status(room.end_timer.is_some() && !room.config.destinations.is_empty());
+    if room.end_timer.is_some() && !room.config.destinations.is_empty() {
+        s["recording_start"] = serde_json::json!(room.recorder.start_status());
+    }
     s["recording_canvas"] =
         serde_json::json!(room.config.recording.as_ref().and_then(|r| r.canvas));
     if let Some(scenes) = &room.scenes {
@@ -1055,6 +1061,27 @@ fn control(
             Ok(number) => serde_json::json!({"bookmark_queued":number}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::ScheduleRecording { edit } => {
+            let result = (|| {
+                if room.end_timer.is_none() || room.config.destinations.is_empty() || *stop.borrow()
+                {
+                    return Err("recording start unavailable");
+                }
+                if let orange_program::end_timer::start::Edit::Arm { recording, .. } = &edit {
+                    recording.validate(room.config.generated())?;
+                    if recording.canvas.is_some_and(|c| !room.config.has_canvas(c))
+                        || !room.config.accepts_recording(recording)
+                    {
+                        return Err("recording view changed");
+                    }
+                }
+                room.recorder.edit_start(edit)
+            })();
+            match result {
+                Ok(revision) => serde_json::json!({"recording_start_revision": revision}),
+                Err(error) => serde_json::json!({"error":error}),
+            }
+        }
         Command::StartRecording {
             recording,
             expected_run,
@@ -1739,6 +1766,7 @@ async fn management(
         && !matches!(
             cmd,
             Command::StartPlaylist { .. }
+                | Command::ScheduleRecording { .. }
                 | Command::BackupVoice { .. }
                 | Command::TakeScene { .. }
                 | Command::PreloadScene { .. }
@@ -2782,6 +2810,14 @@ async fn worker() -> io::Result<()> {
             } => {
                 if !clean || room.recorder.status()["state"]=="failed" {break "worker_error";}
                 break "playlist_stop";
+            }
+            _ = room.recorder.wait_for_start(), if room.end_timer.is_some() && !room.config.destinations.is_empty() => {
+                if !*stopped.borrow() && !native_session.as_ref().is_some_and(|job| job.is_finished())
+                    && !room.end_timer.as_ref().is_some_and(|t| t.snapshot().remaining_ms == Some(0)) {
+                    room.recorder.start_due();
+                } else {
+                    room.recorder.end_start();
+                }
             }
             _ = room.recorder.wait_for_timer(), if room.end_timer.is_some() && !room.config.destinations.is_empty() => {}
             _ = end_timer::Timer::wait(room.end_timer.as_ref()) => {

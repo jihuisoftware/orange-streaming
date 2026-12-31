@@ -89,6 +89,7 @@ enum Action {
     DisconnectAudioInputs,
     SwitchInput(crate::production::inputs::Request),
     SetLevels(u64, Levels),
+    ScheduleRecording(orange_program::end_timer::start::Edit),
     StartRecording(Recording, Option<u64>),
     PauseRecording(bool, Option<u64>),
     KeepRecordingPart(orange_program::recording::retention::Keep),
@@ -202,6 +203,8 @@ struct Snapshot {
     media_fade: Value,
     #[serde(default)]
     recording: Value,
+    #[serde(default)]
+    recording_start: Option<orange_program::end_timer::start::Status>,
     #[serde(default)]
     recording_canvas: Option<Canvas>,
     #[serde(default)]
@@ -368,6 +371,9 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
             "monitor active" => "请先停止节目监听再更换系统声音",
             "audio input unavailable" | "invalid audio input" => "新音频设备不可用，请重新选择",
             "mix changed" => "节目混音已被其他窗口修改，请核对后重试",
+            "recording start changed" | "recording start unavailable" => {
+                "开录安排已变化或不可用，请核对最新状态"
+            }
             "recording timer changed" | "recording timer unavailable" => {
                 "停录定时已变化或不可用，请核对录像状态"
             }
@@ -640,6 +646,7 @@ impl Manager {
             Action::SetLevels(expected, levels) => {
                 json!({"command":"set_levels","expected":expected,"levels":levels})
             }
+            Action::ScheduleRecording(edit) => json!({"command":"schedule_recording","edit":edit}),
             Action::StartRecording(spec, _) => {
                 json!({"command":"start_recording","recording":spec})
             }

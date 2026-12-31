@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn edit(run: u64, expected: u64, change: Change) -> Value {
     json!({"command":"set_recording_timer","edit":{"run":run,"timer":Edit{expected,change}}})
 }
-fn media(file: &std::path::Path) -> Value {
+pub(super) fn media(file: &std::path::Path) -> Value {
     let bin =
         |tool: &str| path("FFMPEG_BIN").join(format!("{tool}{}", std::env::consts::EXE_SUFFIX));
     let probe = Command::new(bin("ffprobe"))

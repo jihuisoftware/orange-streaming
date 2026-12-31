@@ -506,6 +506,14 @@ fn write_packets(
                 // or codec configuration on the original volume.
                 if !moved && (manual || automatic) {
                     sequence += 1;
+                    // External publishers may not send a keyframe until
+                    // long after the deadline. Check the approved path again.
+                    if sequence == 1
+                        && let Some(approved) = &shared.approved_directory
+                    {
+                        super::start::check_folder(spec, approved)?;
+                        spec.directory.clone_from(approved);
+                    }
                     let next = Part::open(spec, ts, &h, sequence, &mut buf)?;
                     *draining = part.replace(next);
                 }

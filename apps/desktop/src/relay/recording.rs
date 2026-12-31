@@ -13,6 +13,7 @@ enum Mode {
 
 pub(super) struct Panel {
     marks: crate::history::marks::Live,
+    schedule: crate::production::record_start::Panel,
     timer: crate::production::end_timer::Panel,
     record_move: crate::production::record_move::Panel,
     instant: crate::history::instant::Live,
@@ -30,6 +31,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             marks: Default::default(),
+            schedule: Default::default(),
             timer: Default::default(),
             record_move: Default::default(),
             instant: Default::default(),
@@ -54,6 +56,7 @@ impl Panel {
         }
     }
     pub fn started(&mut self) {
+        self.schedule = Default::default();
         self.clean = false;
         self.rolling = false;
     }
@@ -328,7 +331,19 @@ impl Panel {
                     }
                 });
             }
-            if matches!(state, "off" | "failed" | "stopped") && s.session_id.is_some() {
+            let fresh = !busy && s.received.elapsed() < std::time::Duration::from_secs(3);
+            if let Some(edit) =
+                crate::production::record_start::pending(ui, s.recording_start, fresh)
+            {
+                action = Some(Action::ScheduleRecording(edit));
+            }
+            if s.recording_start.is_some_and(|t| t.remaining_ms.is_some()) {
+                self.schedule = Default::default();
+                return;
+            }
+            if matches!(state, "off" | "failed" | "stopped")
+                && let Some(session) = s.session_id.as_deref()
+            {
                 ui.collapsing("设置并开始本地录制", |ui| {
                     self.options(ui, generated, Some(s));
                     let mut spec = self.selection(generated);
@@ -342,6 +357,26 @@ impl Panel {
                             .is_none_or(|path| s.directory != std::path::Path::new(path))
                     });
                     let ready = r["can_restart"] != false || r["can_redirect"] == true;
+                    let idle =
+                        r.is_null() || (r["can_restart"] == true && r["draining_run"].is_null());
+                    if let Some(edit) = self.schedule.settings(
+                        ui,
+                        session,
+                        r["run"].as_u64().unwrap_or(0),
+                        s.recording_start,
+                        spec.as_ref(),
+                        fresh && idle && directory_free && s.source != "failed",
+                    ) {
+                        action = Some(Action::ScheduleRecording(edit));
+                        self.started();
+                        return;
+                    }
+                    if self.schedule.enabled {
+                        if !idle {
+                            ui.weak("请等上一段录像收尾完成再安排开录。");
+                        }
+                        return;
+                    }
                     if ui
                         .add_enabled(
                             !busy && ready && directory_free && s.source != "failed",
@@ -359,6 +394,9 @@ impl Panel {
         action
     }
 }
+
+#[cfg(test)]
+mod start_tests;
 
 #[cfg(test)]
 mod tests {

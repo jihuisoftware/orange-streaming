@@ -476,6 +476,10 @@ Windows 使用硬件编码时，每个画幅最多交给编码线程一帧，两
 
 25 fps 每帧前进 1,920 个采样，30 fps 前进 1,600 个采样。素材解码、角色语音、插播、节目单与混音使用相同的采样步长。AAC 每 1,024 个采样提交一次，独立录像音频在共同采样边界初始化。监听重新拼接为 1,920 个采样一块，沿用原版传输协议和 320×180 或 180×320 的缩略图。转场在不早于指定时长的首个画面完成，黑场中点按实际帧率对齐。
 
+## Scheduled recording
+
+The [start countdown](recording-start.md) belongs to the running worker and the previous recording run. It never stores a recording directory in a portable scene. Verify the active canvas and recording mix at the first keyframe.
+
 ## 0.2.18 录像空间与故障隔离
 
 - 每次新录制选择预留容量，32 MiB 至 1 TiB。旧配置默认 32 MiB，不改变容器或保留规则。开播检查试写目录。写入时每过约一秒节目时间、墙钟一秒或写入约 4 MiB，在下一次处理媒体时重新检查容量。超过默认预留值且容量不可读取时拒绝继续录制。阈值不锁定空间，外部写入可能抢先占用剩余容量。

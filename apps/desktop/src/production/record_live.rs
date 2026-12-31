@@ -25,6 +25,7 @@ struct Check {
 }
 #[derive(Default)]
 pub(super) struct Panel {
+    pub(super) schedule: super::record_start::Panel,
     stop_pending: Option<(String, u64)>,
     draft: Option<Request>,
     checking: Option<mpsc::Receiver<Check>>,
@@ -61,6 +62,7 @@ impl Panel {
         canvas: Option<Canvas>,
     ) {
         self.discard_pending = self.checking.is_some();
+        self.schedule = Default::default();
         let mut spec = default_recording(path);
         spec.canvas = canvas;
         self.draft = Some(Request {
@@ -132,11 +134,23 @@ impl Panel {
         s: &Value,
         external: bool,
         available: [bool; 2],
+        fresh: bool,
     ) {
         self.poll();
         let Some(session) = s["session_id"].as_str() else {
             return;
         };
+        let schedule = super::record_start::status(s);
+        let enabled = fresh && !run.stopping();
+        if let Some(edit) = super::record_start::pending(ui, schedule, enabled) {
+            run.send(json!({"command":"schedule_recording","edit":edit}));
+        }
+        if schedule.is_some_and(|v| v.remaining_ms.is_some()) {
+            self.checked = None;
+            self.draft = None;
+            self.schedule = Default::default();
+            return;
+        }
         let rec = &s["recording"];
         if !matches!(
             rec["state"].as_str(),
@@ -275,6 +289,35 @@ impl Panel {
                     ui.visuals().warn_fg_color,
                     "请检查画幅和目录。正在收尾的录像目录暂时不可用。",
                 );
+            }
+            let idle =
+                rec.is_null() || (rec["can_restart"] == true && rec["draining_run"].is_null());
+            let arm = self.schedule.settings(
+                ui,
+                session,
+                number,
+                schedule,
+                Some(&draft.spec),
+                enabled && valid && idle,
+            );
+            if self.schedule.enabled {
+                self.checked = None;
+                self.discard_pending = self.checking.is_some();
+                if !idle {
+                    ui.weak("请等上一段录像收尾完成再安排开录。");
+                }
+                if let Some(edit) = arm {
+                    if run.try_command(json!({"command":"schedule_recording","edit":edit})) {
+                        self.draft = None;
+                        self.schedule = Default::default();
+                    } else {
+                        ui.weak("控制通道繁忙，请重试");
+                    }
+                } else if ui.button("取消本次录像设置").clicked() {
+                    self.schedule = Default::default();
+                    self.draft = None;
+                }
+                return;
             }
             if self
                 .checked

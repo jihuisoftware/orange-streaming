@@ -196,6 +196,12 @@ The result separates connection time including DNS, TLS verification for RTMPS a
 
 外部 RTMP 直转、单独的测试信号、整屏角色模式和受管团队任务不提供此选项。需要给角色保存净版时，请把角色作为场景中的图层使用。
 
+### Schedule a recording start
+
+When streaming with no active recording, choose **选择目录并设置录像…** in the studio or **设置并开始本地录制** in a Windows room. Select the folder, file type, recording canvas and retention policy. Check **定时开录**, enter the delay and choose **检查定时开录设置**. Confirm within 30 seconds. Review any automatic deletion before approving.
+
+The countdown runs in the background. **取消定时开录** cancels a pending start. Ending the show also cancels it. At expiry the recorder checks the directory and waits for a keyframe. An external relay may still be waiting for its upstream. Check the recorded duration and available space. Set a stop timer separately after the recorder starts.
+
 ### 定时停录
 
 1. 本场已配置推流目标且录制已启动时，在独立工作台或 Windows 房间中展开「定时停录」。输入时、分、秒，或选择预设时长。点「设置停录倒计时」，核对后点「确认定时停录」。

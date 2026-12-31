@@ -10,9 +10,12 @@ prefix=production::tests::timed::
 local_cases='an_idle_external_input_expires_without_creating_a_recording
 cancelling_the_live_countdown_keeps_recording_until_manual_stop
 external_input_wait_and_rejoin_use_the_worker_deadline
+start::scheduled_recording_ends_with_the_idle_session_without_starting
 pause_and_deferred_routes_do_not_suspend_the_countdown'
 receivers='detached_scene_seals_recording_and_both_outputs_without_a_desktop
 recording::detached_recording_timer_closes_only_the_file_and_preserves_both_publishers
+start::scheduled_recording_starts_while_detached_without_reconnecting
+start::scheduled_recording_on_relay_waits_for_upstream_headers_after_expiry
 recording::recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input'
 case "$group" in
     local) cases=$local_cases ;;
@@ -58,9 +61,12 @@ if [ "$group" = local ]; then
     for trial in timer-cancel timed-external timed-paused; do
         test -s "$home/$trial/verified.json"
     done
+    grep -Fq 'Idle scheduled recording {' "$log"
     grep -Fq 'Idle timer {' "$log"
 else
     test -s "$home/timed-dual/verified.json"
     grep -Fq 'Recording deadline evidence {' "$log"
+    grep -Fq 'Recording start evidence {' "$log"
+    grep -Fq 'Scheduled relay evidence {' "$log"
     grep -Fq 'Idle recording deadline {' "$log"
 fi

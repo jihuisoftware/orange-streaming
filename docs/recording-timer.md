@@ -2,6 +2,8 @@
 
 Use **定时停录** when the recording should end before the broadcast. For example, keep the first 30 minutes of an interview and let the discussion continue live. This countdown belongs to the current recording run. It never starts a recording or enables a publisher.
 
+To skip the beginning of a show, [schedule a recording start](recording-start.md) when no recorder is running. You can add a stop timer once that recording starts.
+
 ## Choose the right timer
 
 | Control | What happens at expiry |

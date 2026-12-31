@@ -4,6 +4,7 @@ mod marks;
 mod replay;
 mod retention;
 mod split;
+mod start;
 #[cfg(test)]
 mod tests;
 mod timer;
@@ -121,6 +122,7 @@ impl Progress {
 }
 #[derive(Default)]
 struct Shared {
+    approved_directory: Option<std::path::PathBuf>,
     run: Option<(u64, Recording)>,
     queued_packets: AtomicUsize,
     peak_packets: AtomicUsize,
@@ -336,6 +338,8 @@ impl Job {
 
 #[derive(Default)]
 pub struct Recorder {
+    scheduled_start: Mutex<start::State>,
+    start_changed: tokio::sync::Notify,
     timer_changed: tokio::sync::Notify,
     clean_failed: AtomicBool,
     next: AtomicUsize,
@@ -369,6 +373,21 @@ impl Recorder {
         self.start_if(spec, None)
     }
     pub fn start_if(&self, spec: Recording, expected: Option<u64>) -> Result<(), &'static str> {
+        let mut schedule = self.scheduled_start.lock().unwrap();
+        if schedule.armed() {
+            return Err("recording start changed");
+        }
+        self.start_inner(spec, expected, None)?;
+        schedule.declined = false;
+        Ok(())
+    }
+
+    fn start_inner(
+        &self,
+        spec: Recording,
+        expected: Option<u64>,
+        approved_directory: Option<std::path::PathBuf>,
+    ) -> Result<(), &'static str> {
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if self.clean_failed.load(Ordering::Acquire) {
@@ -396,6 +415,7 @@ impl Recorder {
         let (tx, rx) = mpsc::sync_channel(MAX_PACKETS);
         let number = self.next.fetch_add(1, Ordering::Relaxed) as u64 + 1;
         let shared = Arc::new(Shared {
+            approved_directory,
             run: Some((number, spec.clone())),
             #[cfg(test)]
             injection: std::mem::take(&mut *self.inject.lock().unwrap()),
@@ -409,6 +429,9 @@ impl Recorder {
             .spawn(move || {
                 writer.report(false);
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    if let Some(folder) = &writer.approved_directory {
+                        start::check_folder(&settings, folder)?;
+                    }
                     writer::run(&settings, &writer, &rx)
                 }));
                 match run {
@@ -664,6 +687,7 @@ impl Recorder {
     // The programme has already drained its own encoders on a clean
     // shutdown. Never synthesize an extra tail for an encoder failure.
     pub fn stop(&self) {
+        self.end_start();
         if let Some(job) = self.job.lock().unwrap().as_mut() {
             job.cancel_wait();
             job.tail = Default::default();
@@ -672,6 +696,10 @@ impl Recorder {
         }
     }
     pub fn stop_if(&self, expected: Option<u64>) -> Result<(), &'static str> {
+        let schedule = self.scheduled_start.lock().unwrap();
+        if schedule.armed() {
+            return Err("recording start changed");
+        }
         let mut job = self.job.lock().unwrap();
         Self::check(job.as_ref(), expected)?;
         if let Some(job) = job.as_mut() {
@@ -680,6 +708,7 @@ impl Recorder {
         Ok(())
     }
     pub fn finish(&self) -> bool {
+        self.end_start();
         let mut complete = true;
         let job = self.job.lock().unwrap().take();
         let retiring = self.retiring.lock().unwrap().take();

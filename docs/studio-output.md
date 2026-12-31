@@ -46,6 +46,10 @@ $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.188/orange-m
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
+## Schedule recording during a live show
+
+Choose **选择目录并设置录像…** and enable [定时开录](recording-start.md). Check the folder and settings, confirm the delay and verify the countdown. The worker can start recording in the background. Cancel before expiry to prevent recording. A new file waits for the next eligible keyframe.
+
 ## 定时停录
 
 [仅为当前录像设置倒计时](recording-timer.md)。到时正常收尾，推流和采集继续。暂停录像、等待上游和后台运行都计时，下一次录像不会沿用旧设置。需要同时结束接流和全部输出时使用本场定时结束。
