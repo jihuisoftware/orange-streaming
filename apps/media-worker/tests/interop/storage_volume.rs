@@ -2,8 +2,7 @@
 //! Never fill a host filesystem. The full-volume case requires a new,
 //! verified, bounded Mac disk image. Other hosts only cross a high reserve.
 use super::*;
-#[path = "../../../../tools/test-support/encoder-observation.rs"]
-mod observation;
+use crate::observation;
 use crate::pattern::start_executable;
 use orange_program::recording::{Fault, MIB, recovery};
 use orange_sessions::storage::available;

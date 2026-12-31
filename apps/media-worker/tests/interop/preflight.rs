@@ -292,6 +292,7 @@ fn probes_real_encoders_and_assets_without_starting_a_session_or_publishing() {
 #[test]
 #[ignore = "packaged worker, offline estimates only, no real destinations"]
 fn estimates_network_and_storage_before_publishing() {
+    eprintln!("Orange check > capacity review");
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
     let folder = root.join("private-folder");
@@ -336,6 +337,7 @@ fn estimates_network_and_storage_before_publishing() {
 #[test]
 #[ignore = "packaged native workers, local RTMP, bundled synthetic media, no devices"]
 fn audio_review_matches_decoded_stream_and_recording() {
+    eprintln!("Orange check > route rehearsal");
     use super::pattern::{start_executable, wait_exit};
     use orange_program::scene::media::Clip;
     let home = tempfile::tempdir().unwrap();
@@ -381,6 +383,7 @@ fn audio_review_matches_decoded_stream_and_recording() {
     }
     assert!(matches!(listener.accept(),Err(e) if e.kind()==std::io::ErrorKind::WouldBlock));
     drop(listener);
+    eprintln!("Orange check > route receiver");
     let (mut sink, listen) = start_executable(
         &exe(),
         peer.path(),
@@ -390,44 +393,110 @@ fn audio_review_matches_decoded_stream_and_recording() {
             "recording":{"directory":peer.path(),"canvas":null,"container":"mp4","segment_seconds":120}
         }),
     );
+    eprintln!("Orange check > route source");
     let (mut source, control) = start_executable(&exe(), dir, json!([]), cfg);
+    let initial = await_status(&control, |s| s["programme"]["video_encoders"] == 2);
+    observation::report(&initial);
     await_status(&listen, |s| {
         s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 4100
     });
+    let live = admin(&control, json!({"command":"snapshot"}));
+    observation::report(&live);
+    let lanes = live["programme"]["encoder_health"].as_array().unwrap();
+    let timing = |canvas: &str| &lanes.iter().find(|v| v["canvas"] == canvas).unwrap()["timing"];
+    let portrait = timing("portrait");
+    let landscape = timing("landscape");
+    let opening = &portrait["opening"];
+    let reused = portrait["reused"].as_u64().unwrap();
+    assert!(landscape["opening"].is_null());
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(opening["renders"], 1);
+        assert_eq!(opening["frames"], 25);
+        assert_eq!(opening["ready"], true);
+        assert!(reused >= 25);
+    }
     let stop = |addr: &str| {
         assert_eq!(
             admin(addr, json!({"command":"shutdown","session_id":ID}))["stopping"],
             true
         );
     };
+    eprintln!("Orange check > route shutdown");
     stop(&control);
     wait_exit(&mut source);
     await_status(&listen, |s| s["source"] == "idle");
     stop(&listen);
     wait_exit(&mut sink);
-    let inspect = |path: &Path| {
+    let inspect = |path: &Path, portrait: bool| {
         let log = orange_sessions::record(&path.join(crate::WORKER_PROFILE), 1, ID).unwrap();
+        eprintln!(
+            "Route recording {} {} {}",
+            u8::from(portrait),
+            log.recordings.len(),
+            log.recordings.iter().filter(|f| f.complete).count()
+        );
         assert_eq!(log.recordings.len(), 1);
         let file = &log.recordings[0];
         assert!(file.complete);
         let mut reader = orange_capture::player::Review::open(Path::new(&file.path), 0).unwrap();
         let mut peak = 0;
         let mut blocks = 0;
+        let mut pictures = 0;
+        let mut distinct = 0;
+        let mut previous = None;
+        let mut marker = None;
         while let Some(block) = reader.read().unwrap() {
             peak = peak.max(block.pcm.iter().map(|n| n.unsigned_abs()).max().unwrap());
             blocks += 1;
+            if let Some(image) = block.image
+                && previous
+                    .as_ref()
+                    .is_none_or(|prev| !std::sync::Arc::ptr_eq(prev, &image))
+            {
+                let (w, h) = image.dimensions();
+                assert_eq!(w < h, portrait);
+                if portrait {
+                    // Only the authored dark background belongs on the public portrait.
+                    assert!(
+                        image
+                            .pixels()
+                            .step_by(97)
+                            .all(|p| p[0] < 65 && p[1] < 75 && p[2] < 90)
+                    );
+                } else {
+                    let flash = image.get_pixel(w / 2, h * 15 / 16)[0] > 175;
+                    if marker.is_some_and(|last| last != flash) {
+                        distinct += 1;
+                    }
+                    marker = Some(flash);
+                }
+                previous = Some(image);
+                pictures += 1;
+            }
         }
-        assert!(blocks > 80);
-        peak
+        eprintln!(
+            "Route decode {} {blocks} {pictures} {peak} {distinct}",
+            u8::from(portrait)
+        );
+        assert!(blocks > 80 && pictures > 80);
+        if !portrait {
+            assert!(distinct >= 4, "missing motion in the recorded clip");
+        }
+        (peak, pictures, distinct)
     };
-    let recorded = inspect(dir);
-    let streamed = inspect(peer.path());
+    eprintln!("Orange check > route local decode");
+    let (recorded, local_frames, flashes) = inspect(dir, false);
+    eprintln!("Orange check > route remote decode");
+    let (streamed, remote_frames, _) = inspect(peer.path(), true);
     assert_eq!(recorded, 0);
     assert!(streamed > 500);
     println!(
         "Audio routes {}",
         json!({"version":env!("CARGO_PKG_VERSION"),"arch":std::env::consts::ARCH,
         "os":std::env::consts::OS,"audio":plan,"hidden_video_warning":true,
+        "local_frames":local_frames,"remote_frames":remote_frames,"flash_changes":flashes,
+        "portrait_opening":opening,"portrait_reused":reused,"landscape_live":true,"portrait_hidden":true,
         "preflight_connections":0,"recorded_peak":recorded,"streamed_peak":streamed})
     );
 }

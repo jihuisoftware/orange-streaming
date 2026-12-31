@@ -12,13 +12,15 @@ Each session must open, prepare and return a valid test IDR before its header re
 
 On a Mac with concurrent outputs, the worker can prepare the first second of a holding slide or an exact repeating test signal. This gives the encoder time to handle expensive initial frames before the programme starts. One shared 1,500 ms budget covers all the encoders. A slow preparation can add to startup time. It never extends the live 55 ms frame deadline.
 
-- Eligible scenes contain only a background, solid layers, static text, still images or the generated pattern. Motion tracks, scrolling text, timers, slideshows, avatars, capture devices and media players skip preparation. Team switch configuration, opening output masks and delayed test video also skip it. The ordinary single-encoder path stays unchanged.
+- Each encoder considers its own visible layers. A landscape movie can play live while the portrait encoder prepares a static background. Hidden layers, zero-opacity layers and audio-only files do not prevent preparation. A clean recording can omit moving overlays. A visible avatar still needs the live path for its credit. There is no early media seek or capture request.
+- Backgrounds, solid layers, static text and still images need one initial composition. Each native encoder still builds the entire sequence of AVC packets. A visible generated sweep needs a new composition on each tick. Motion tracks on that layout, tickers, timers, slideshows, visible movies and live sources use the ordinary live path when they contribute to that output.
+- An opening output mask excludes the affected layout from preparation. Team switch configuration and delayed test video skip preparation. Single-encoder output is unchanged.
 - Each output prepares its own pictures. The public encoder keeps overlays. The separate clean encoder uses the clean composition. There is no extra codec thread, extra output or separate replay file. The existing two-history limit per lane still applies.
 - Only a complete one-second group within the normal payload and history limits can be reused. Every live picture is rendered again, including the first. The exact pixel comparison remains mandatory. A different opening, an emergency cover or any new overlay cannot borrow a mismatched frame. Each transition back to native encoding begins at an IDR.
 - If interrupted or incomplete, discard the partial group and require a new keyframe. A late preparation reply is discarded. It cannot appear on the live connection. Cancellation is checked between frames. A pending codec call can still use the rest of the startup budget.
 - The prepared pictures never enter a feed during preparation. The mixer and programme clock start afterwards. The native codec reserves one second of internal timestamps. The wrapper checks its packet timestamps and translates them back to programme time, beginning at sample zero. Audio, saved files and receivers see the original programme timeline.
 
-In **逐帧耗时**, **开场预编码已备妥** means a usable group was prepared. **开场预编码未复用** means the preparation did not produce a complete usable group. The count and elapsed time describe startup work only. Look at **重复画面复用** and the live skip counters to see what happened during playback. A successful preparation cannot guarantee timely encoding of later changes.
+In **逐帧耗时**, **开场预编码已备妥** means a usable group was prepared. **开场预编码未复用** means the preparation did not produce a complete usable group. **开场合成** counts calls to compose that output during preparation. A static layout can report one composition and 25 or 30 prepared frames. The count and elapsed time describe startup work only. Look at **重复画面复用** and the live skip counters to see what happened during playback. A successful preparation cannot guarantee timely encoding of later changes.
 
 ## Reusing a group of pictures
 
@@ -53,6 +55,10 @@ Run `cargo test --workspace --locked -- static_work` for the state and timing te
 ```sh
 cargo test --locked -p orange-media-worker --bin orange-media-worker -- --ignored --test-threads=1 --nocapture native::parallel::still::decode::
 ```
+
+The [mixed-layout check](../apps/media-worker/src/native/parallel/still/decode/layouts.rs) runs a moving landscape overlay alongside a static portrait and a clean landscape. It compares the live renderer to a fresh one and decodes all three streams. The landscape motion must begin at sample zero. Each static output must need only one opening composition.
+
+The [audio routing check](../apps/media-worker/tests/interop/preflight.rs) plays a clip visible only in the landscape recording. It sends the clip's audio to the portrait receiver and keeps the recording silent. It checks the hidden picture, the changing flash band in the recording and the audio peak on each output. On Mac it also requires the portrait opening to be ready and reused. Native CI includes the failing stage and numeric encoder or decoder observations when available.
 
 The [opening test](../apps/media-worker/src/native/parallel/still/decode/opening.rs) prepares two encoders together and decodes every frame from sample zero. A static red overlay covers a moving sweep on the public canvas, while the clean canvas retains the sweep. Both must change to the same opaque blue cover on the requested frame. Every cache hit must be available with zero wait.
 

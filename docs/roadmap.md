@@ -528,6 +528,8 @@ For the [local room overview](room-multiview.md#protect-a-clean-only-layout), ve
 
 For [live programme stills](live-stills.md), verify the original landscape and portrait pixel dimensions, visible overlays, separation from the clean recording, stale session and privacy checks, and uninterrupted local receivers. Include a recording-only room and a clean-only rejection.
 
+For [mixed opening layouts](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts), run a live landscape animation alongside a still portrait and a clean recording. Decode all three at both rates. Verify that hiding a movie for one layout leaves its audio routes intact and that the visible movie starts at its original first frame.
+
 For [opening preparation on a Mac](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts), check both live and clean outputs from sample zero. Confirm independent keyframes after interruption and exact cover timing. Record startup cost separately from live encoder time. Keep native receiver, storage and timer checks strict.
 
 For [returning slides and loops](static-encoding.md#returning-to-a-scene), verify every decoded frame on a full stream and a new subscription. Measure repeated picture counts, encoder wait time and missing frames independently on both Mac targets. Check recovery during an interrupted transition and keep the 55 ms dispatch deadline.

@@ -1,4 +1,5 @@
 use super::*;
+mod layouts;
 use crate::native::parallel::still::Encoder;
 use crate::scenes::Prepared;
 use bytes::Bytes;
@@ -75,6 +76,7 @@ fn static_work_preparation_never_advances_media_and_checks_the_real_first_pictur
     let status = lane.timing.opening.as_ref().unwrap();
     assert!(status.ready);
     assert_eq!(status.frames, 25);
+    assert_eq!(status.renders, 1);
     assert_eq!(lane.timing.replies, 0);
     assert_eq!(lane.next, 0);
     // The standby frame replaces the planned opening at sample zero.
@@ -141,18 +143,18 @@ fn static_work_late_preparation_is_discarded_without_queuing_another_picture() {
 fn static_work_live_devices_and_actors_cannot_be_sampled_ahead_of_the_clock() {
     let mut scene = Scene::new(1, "Device".into());
     scene.add(Input::Pattern).unwrap();
-    assert!(predictable(&scene));
+    assert_eq!(opening(&scene, Canvas::Landscape, false), Opening::Sweep);
     scene
         .add(Input::Avatar {
             digest: "a".repeat(64),
         })
         .unwrap();
-    assert!(!predictable(&scene));
+    assert_eq!(opening(&scene, Canvas::Landscape, false), Opening::Live);
     scene.layers[1].input = Input::Capture {
         source: orange_program::scene::capture::Kind::Camera,
         standby_on_loss: false,
         stretch: false,
         target: None,
     };
-    assert!(!predictable(&scene));
+    assert_eq!(opening(&scene, Canvas::Landscape, false), Opening::Live);
 }

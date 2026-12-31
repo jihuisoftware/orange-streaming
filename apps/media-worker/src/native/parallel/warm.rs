@@ -11,18 +11,49 @@ const SECOND: u64 = crate::encode::RATE as u64;
 #[derive(serde::Serialize)]
 pub(super) struct Report {
     frames: u64,
+    renders: u64,
     elapsed_us: u64,
     ready: bool,
 }
 
-fn predictable(scene: &Scene) -> bool {
-    scene.layers.iter().all(|layer| {
-        matches!(
-            layer.input,
-            Input::Pattern | Input::Solid { .. } | Input::Image { .. } | Input::Text { .. }
-        ) && layer.motion.empty()
-            && layer.ticker.is_none()
-    })
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opening {
+    Live,
+    Still,
+    Sweep,
+}
+
+// Match the compositor's per-layout visibility and audio-only exclusions.
+// A clean view can also omit a moving overlay. An avatar's required credit
+// is painted after the clean pass, so a visible avatar still needs live input.
+fn opening(scene: &Scene, canvas: Canvas, clean: bool) -> Opening {
+    let mut kind = Opening::Still;
+    for layer in &scene.layers {
+        let layout = layer.layout(canvas);
+        if !layout.visible || layout.opacity == 0 {
+            continue;
+        }
+        if matches!(layer.input, Input::Avatar { .. }) {
+            return Opening::Live;
+        }
+        if clean && layer.overlay {
+            continue;
+        }
+        if let Input::Media { clip } = &layer.input
+            && !clip.file.format.video()
+        {
+            continue;
+        }
+        if layer.motion.get(canvas).is_some() || layer.ticker.is_some() {
+            return Opening::Live;
+        }
+        match layer.input {
+            Input::Pattern => kind = Opening::Sweep,
+            Input::Solid { .. } | Input::Image { .. } | Input::Text { .. } => {}
+            _ => return Opening::Live,
+        }
+    }
+    kind
 }
 
 #[cfg(target_os = "macos")]
@@ -34,7 +65,6 @@ pub(in crate::native) fn prepare(
 ) {
     use super::super::Encoder;
     if room.config.team_switch.is_some()
-        || !room.config.opening_inputs.masks.is_empty()
         || room
             .config
             .mix
@@ -45,6 +75,15 @@ pub(in crate::native) fn prepare(
     }
     let mut targets = Vec::new();
     for variant in variants {
+        if !room
+            .config
+            .opening_inputs
+            .masks
+            .rows(variant.canvas)
+            .is_empty()
+        {
+            continue;
+        }
         if let Encoder::Concurrent(lane) = &mut variant.encoder {
             targets.push(Target::new(
                 variant.canvas,
@@ -75,9 +114,15 @@ pub(super) struct Target<'a> {
     clean: bool,
     lane: &'a mut Lane,
     pixels: &'a mut Vec<u8>,
+    opening: Opening,
+    renders: u64,
     failed: bool,
 }
 impl<'a> Target<'a> {
+    fn active(&self) -> bool {
+        self.opening != Opening::Live && !self.failed
+    }
+
     pub(super) fn new(
         canvas: Canvas,
         clean: bool,
@@ -89,6 +134,8 @@ impl<'a> Target<'a> {
             clean,
             lane,
             pixels,
+            opening: Opening::Live,
+            renders: 0,
             failed: false,
         }
     }
@@ -100,7 +147,7 @@ pub(super) fn prime(
     budget: std::time::Duration,
     cancelled: impl Fn() -> bool,
 ) {
-    if targets.is_empty() || !predictable(&programme.current.scene) || cancelled() {
+    if targets.is_empty() || cancelled() {
         return;
     }
     let step = targets[0].lane.step;
@@ -112,24 +159,32 @@ pub(super) fn prime(
     }) {
         return;
     }
+    for target in targets.iter_mut() {
+        target.opening = opening(&programme.current.scene, target.canvas, target.clean);
+    }
     let start = Instant::now();
     let until = start + budget;
     for i in 0..SECOND / step {
-        if Instant::now() >= until || cancelled() || targets.iter().all(|t| t.failed) {
+        if Instant::now() >= until || cancelled() || !targets.iter().any(Target::active) {
             break;
         }
         let at = i * step;
-        // Keep one outstanding picture per lane. A slow layout shares
-        // the same startup deadline as its siblings.
-        for target in targets.iter_mut().filter(|t| !t.failed) {
-            programme.paint(target.canvas, at, target.pixels);
-            if target.clean {
-                programme.paint_clean(target.canvas, at, target.pixels);
+        // Keep one outstanding picture per lane with a shared startup deadline.
+        for target in targets.iter_mut().filter(|t| t.active()) {
+            // The codec returns ownership of the unmodified RGBA buffer.
+            // Still layouts need one composition, but every AVC picture is
+            // encoded in sequence. A sweep needs its exact phase on each tick.
+            if i == 0 || target.opening == Opening::Sweep {
+                programme.paint(target.canvas, at, target.pixels);
+                if target.clean {
+                    programme.paint_clean(target.canvas, at, target.pixels);
+                }
+                target.renders += 1;
             }
             target.failed =
                 Instant::now() >= until || target.lane.begin(at, target.pixels).is_err();
         }
-        for target in targets.iter_mut().filter(|t| !t.failed) {
+        for target in targets.iter_mut().filter(|t| t.active()) {
             target.failed = target.lane.finish(at, target.pixels, until).is_err();
         }
     }
@@ -151,6 +206,7 @@ pub(super) fn prime(
         lane.timing = Timing {
             opening: Some(Report {
                 frames: lane.timing.replies,
+                renders: target.renders,
                 elapsed_us,
                 ready,
             }),

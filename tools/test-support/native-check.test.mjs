@@ -8,6 +8,69 @@ const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"
 const source = "apps/media-worker/tests/interop/storage_volume.rs";
 const launcher = "tools/test-support/native-check.mjs";
 
+function routes(mac, change = () => {}) {
+    const d = new NativeDiagnostics(mac ? "routes" : "windows-routes", "x86_64");
+    const bus = media => ({media, microphone:false, system:false, presenter:false, tone:false});
+    const audio = {version, os:mac ? "macos" : "windows", arch:"x86_64",
+        audio:{stream:bus([1]), monitor:bus([1]), recording:bus([])},
+        preflight_connections:0, hidden_video_warning:true, landscape_live:true, portrait_hidden:true,
+        local_frames:103, remote_frames:102, flash_changes:8, streamed_peak:4160, recorded_peak:0,
+        portrait_reused:mac ? 90 : 0,
+        portrait_opening:mac ? {ready:true, renders:1, frames:25, elapsed_us:204010} : null};
+    const capacity = {version, destinations:16, loopback:1, minutes:240, network_kbps:38940,
+        total_kbps:41536, network_bytes:70092000000, recording_bytes:4672800000};
+    change(audio,capacity);
+    d.line("test preflight ... Audio routes " + JSON.stringify(audio));
+    d.line("Capacity review " + JSON.stringify(capacity));
+    return d;
+}
+
+test("route checks require both decoded views, separate mixes and the full offline estimate", () => {
+    for (const mac of [false,true]) {
+        const d = routes(mac);
+        assert.deepEqual(d.annotations(0),[]);
+        assert.match(d.notices()[0], /103 pictures.*102 portrait pictures, audio peak 4160/);
+        if (mac) assert.match(d.notices()[0], /prepared portrait in 204010 us, reused 90 pictures/);
+        for (const change of [
+            a => a.recorded_peak=1, a => a.streamed_peak=500, a => a.flash_changes=3,
+            a => a.landscape_live=false, a => a.portrait_hidden=false,
+            a => a.audio.recording.media.push(1), a => a.audio.stream.microphone=true,
+            a => a.version="old", a => a.local_frames=80, a => a.remote_frames="81",
+            (a,c) => c.network_bytes=0, (a,c) => c.network_kbps=39999,
+        ]) {
+            assert.match(routes(mac,change).annotations(0)[0],/invalid route evidence/);
+        }
+        d.line('Capacity review {}');
+        assert.equal(d.notices().length,0);
+    }
+    assert.match(routes(true,a=>a.portrait_opening.ready=false).annotations(0)[0],/invalid route/);
+    assert.match(routes(true,a=>a.portrait_reused=0).annotations(0)[0],/invalid route/);
+    assert.match(new NativeDiagnostics("routes").annotations(0)[0],/missing/);
+});
+
+test("route failures retain only numeric evidence for the right decoder and source", () => {
+    const d = new NativeDiagnostics("routes");
+    d.line("Orange check > route source");
+    d.line("Picture delivery 2 4 0 4 1 81 72000 93 108 vt 421 70508 21 pre 1 1 200040");
+    d.line("Orange check > route local decode");
+    d.line("Route recording 0 2 2");
+    d.line("Route recording 1 2 0");
+    d.line("Route recording 0 3 0 private");
+    d.line("thread 'private' panicked at apps/media-worker/tests/interop/preflight.rs:410:11:");
+    d.line("Orange check > route remote decode");
+    d.line("Route decode 1 102 100 400 0");
+    d.line("Route decode 1 102 100 400 0%0A::warning");
+    d.line("thread 'private' panicked at apps/media-worker/tests/interop/preflight.rs:413:2:");
+    d.line("Orange check > capacity review");
+    d.line("thread 'private' panicked at apps/media-worker/tests/interop/preflight.rs:320:3:");
+    const [local,stream,offline] = d.annotations(101);
+    assert.match(local,/route local decode.*sealed 2\/2 parts.*submit 70508 us.*opening 1\/1/);
+    assert.match(stream,/route remote decode.*102 audio blocks, 100 pictures, peak 400/);
+    assert.doesNotMatch(offline,/sealed|peak|opening/);
+    assert.doesNotMatch(local + stream + offline,/private|warning|%/);
+});
+
+
 test("link a Rust failure to a checked-in source without copying the assertion or thread", () => {
     const d = new NativeDiagnostics("app");
     const feed = lines(line => d.line(line));

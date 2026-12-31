@@ -2,6 +2,7 @@
 // copy panic text, operator data, command arguments or machine paths into
 // the public Checks API. Child output still goes to the normal job log.
 import { TimerReports } from "./timer-reports.mjs";
+import { RouteReports } from "./audio-route-reports.mjs";
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,6 +13,8 @@ const jobs = new Map([
     ["controls", "Playlist controls"],
     ["receivers", "Playlist receivers"],
     ["timers", "Timer receivers"],
+    ["routes", "Mac audio routing"],
+    ["windows-routes", "Windows audio routing"],
     ["storage", "Mac recording isolation"],
     ["windows-storage", "Windows recording isolation"],
 ]);
@@ -116,6 +119,7 @@ function trial(name, r, version) {
 export class NativeDiagnostics {
     #job;
     #timers;
+    #routes;
     #stage;
     #issues = new Map();
     #full = false;
@@ -133,6 +137,7 @@ export class NativeDiagnostics {
         if (!jobs.has(job)) throw new Error("Unknown native check");
         this.#job = job;
         if (job === "timers") this.#timers = new TimerReports();
+        if (job === "routes" || job === "windows-routes") this.#routes = new RouteReports();
         this.#version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)?.[1];
     }
 
@@ -140,6 +145,7 @@ export class NativeDiagnostics {
         const line = raw.replace(/\x1b\[[0-9;]*m/g, "").trim();
         const mark = line.match(/(?:^| \.\.\. )Orange check > ([a-z ]+)$/)?.[1];
         if (stages.has(mark)) this.#stage = mark;
+        if (this.#routes) this.#stage = this.#routes.line(line, this.#version, this.#job === "routes" ? "macos" : "windows", this.#arch) ?? this.#stage;
         if (this.#timers) this.#stage = this.#timers.line(line, this.#version) ?? this.#stage;
         if (gates.has(line)) this.#issues.set(gates.get(line), { stage: gates.get(line) });
         if (this.#job.endsWith("storage")) {
@@ -170,7 +176,7 @@ export class NativeDiagnostics {
         // Plain integer counters only. Bind each measurement to its own
         // job and source so an unrelated diagnostic cannot inherit it.
         const scheduled = this.#timers && this.#stage === "scheduled start";
-        if (this.#job.endsWith("storage") || this.#job === "app" || scheduled) {
+        if (this.#job.endsWith("storage") || this.#job === "app" || scheduled || this.#routes) {
             const picture = line.match(/(?:^| \.\.\. )Picture delivery ((?:-1|\d{1,9})(?: (?:-1|\d{1,9})){6})(?: (\d{1,9}) (\d{1,9})| -1 -1)?(?: vt (\d{1,9}) (\d{1,9}) (\d{1,9}))?(?: pre ([0-3]) ([1-3]) (\d{1,9}))?$/);
             if (picture && !(+picture[2] > +picture[3])) {
                 this.#cycle = +picture[3] > 0 ? `reused ${picture[2]}/${picture[3]} pictures` + opening(picture.slice(7)) : undefined;
@@ -178,8 +184,9 @@ export class NativeDiagnostics {
                 const file = scheduled ? "apps/desktop/src/production/tests/timed/start.rs"
                     : this.#job === "app" ? "apps/desktop/src/production/tests/deferred.rs"
                     : "apps/media-worker/tests/interop/storage_volume.rs";
-                this.#observations.set(file,
-                    `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us` + phases(+encode, picture.slice(4)) + (this.#cycle ? `, ${this.#cycle}` : ""));
+                const detail = `parts ${parts}, skipped ${skips}, lagged ${lag}, encoder skips ${missed}, late ${late}, peak dispatch ${dispatch} us + encode ${encode} us` + phases(+encode, picture.slice(4)) + (this.#cycle ? `, ${this.#cycle}` : "");
+                if (this.#routes) this.#routes.encoder(detail);
+                else this.#observations.set(file, detail);
             }
         }
         // Publish only bounded numeric observations from receiver fixtures.
@@ -211,7 +218,7 @@ export class NativeDiagnostics {
         const at = location(line);
         if (at && this.#issues.size < 8) {
             const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "");
-            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#timers?.observation });
+            this.#issues.set(key, { ...at, stage: this.#stage, metric: this.#routes?.observation ?? this.#timers?.observation });
         }
     }
 
@@ -254,6 +261,7 @@ export class NativeDiagnostics {
     }
 
     missingProof() {
+        if (this.#routes) return this.#routes.missingProof();
         if (this.#timers) return this.#timers.missingProof();
         if (this.#job !== "receivers") return this.missingStorageProof();
         const unique = new Set(this.#trials.map(t => t?.key));
@@ -264,6 +272,7 @@ export class NativeDiagnostics {
     notices() {
         if (this.missingProof()) return [];
         const prefix = `::notice title=${jobs.get(this.#job)}::`;
+        if (this.#routes) return [prefix + this.#routes.summary()];
         if (this.#timers) return [prefix + this.#timers.summary()];
         if (this.#job === "receivers") {
             const peak = Math.max(...this.#trials.map(t => t.delay ?? 0));

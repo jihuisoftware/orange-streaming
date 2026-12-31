@@ -38,6 +38,9 @@ mod live_text;
 mod media;
 #[path = "interop/media_cue.rs"]
 mod media_cue;
+#[cfg(any(windows, target_os = "macos"))]
+#[path = "../../../tools/test-support/encoder-observation.rs"]
+mod observation;
 #[path = "interop/pattern.rs"]
 mod pattern;
 #[path = "interop/preflight.rs"]

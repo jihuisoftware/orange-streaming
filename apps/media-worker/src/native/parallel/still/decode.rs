@@ -1,5 +1,6 @@
 //! Decode actual native AVC packets after reuse, refresh and a mid-GOP cut.
 use super::*;
+mod layouts;
 mod opening;
 use crate::encode::VideoEncoder;
 use orange_program::video::Rate;
@@ -128,6 +129,11 @@ fn decode_rgb(avc: Vec<u8>, scale: &str) -> Vec<u8> {
 }
 
 fn concurrent(rate: Rate) -> super::super::Lane {
+    for_canvas(rate, orange_program::canvas::Canvas::Landscape)
+}
+
+fn for_canvas(rate: Rate, canvas: orange_program::canvas::Canvas) -> super::super::Lane {
+    let (w, h) = canvas.size();
     let step = rate.samples() as u64;
     super::super::Lane::start(step, move || {
         let profile = Profile {
@@ -135,9 +141,9 @@ fn concurrent(rate: Rate) -> super::super::Lane {
             ..Default::default()
         };
         #[cfg(target_os = "macos")]
-        let codec = VideoEncoder::concurrent(1280, 720, &profile)?;
+        let codec = VideoEncoder::concurrent(w, h, &profile)?;
         #[cfg(not(target_os = "macos"))]
-        let codec = VideoEncoder::new(1280, 720, &profile)?;
+        let codec = VideoEncoder::new(w, h, &profile)?;
         Ok(Encoder::new(codec, &profile))
     })
     .unwrap()

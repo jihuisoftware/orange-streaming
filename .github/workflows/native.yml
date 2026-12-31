@@ -202,10 +202,7 @@ jobs:
       - name: Match the audio preflight with actual recording and receiver audio
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
-          $report = cargo test --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
-          $report
-          if ($LASTEXITCODE -ne 0 -or !($report -match 'Audio routes .*"recorded_peak":0')) { throw 'Missing audio routing verification' }
-          if (!($report -match 'Capacity review .*"network_kbps":38940')) { throw 'Missing offline capacity verification' }
+          node tools/test-support/native-check.mjs windows-routes cargo test --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
       - name: Measure all three speech EQ bands on live audio, monitor and recording
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
@@ -374,10 +371,7 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           export ORANGE_TEST_PROGRAM_WORKER="$1"
-          set -o pipefail
-          cargo test --target "$host" --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing | tee "$RUNNER_TEMP/audio-routes.log"
-          grep -q 'Audio routes .*"recorded_peak":0' "$RUNNER_TEMP/audio-routes.log"
-          grep -q 'Capacity review .*"network_kbps":38940' "$RUNNER_TEMP/audio-routes.log"
+          node tools/test-support/native-check.mjs routes cargo --target "$host" --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
       - name: Reject viewer checks during a connected media stall
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |
@@ -442,6 +436,7 @@ jobs:
           test "$(grep -c 'Loop AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Return AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
           test "$(grep -c 'Opening AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
+          test "$(grep -c 'Layout AVC evidence {' "$RUNNER_TEMP/still-avc.log")" -eq 2
       - name: Verify playlist timing and final packets on two receivers
         if: "!cancelled() && hashFiles('target/installer/mac-*/Orange Streaming.app/Contents/MacOS/orange-media-worker') != ''"
         run: |

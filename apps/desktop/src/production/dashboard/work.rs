@@ -64,7 +64,7 @@ fn static_work(health: &Value) -> Option<String> {
     let mode = match timing["hardware"].as_bool() {
         Some(true) => "硬件编码",
         Some(false) => "软件编码",
-        None if reused > 0 => "编码方式未知",
+        None if reused > 0 || timing["opening"].is_object() => "编码方式未知",
         None => return None,
     };
     let mut detail = format!("{mode} · 重复画面复用 {reused} 帧 · 共完成 {replies} 帧");
@@ -79,6 +79,12 @@ fn static_work(health: &Value) -> Option<String> {
             " · 开场预编码{state} {frames} 帧 / {:.1} ms",
             us as f64 / 1000.
         ));
+        if let Some(renders) = opening["renders"]
+            .as_u64()
+            .filter(|v| *v > 0 && *v <= frames)
+        {
+            detail.push_str(&format!(" · 开场合成 {renders} 次"));
+        }
     }
     if let Some(n) = timing["reentries"]
         .as_u64()
@@ -154,6 +160,11 @@ fn static_work_separates_runtime_acceleration_from_reuse() {
             .unwrap()
             .contains("开场预编码已备妥 25 帧 / 324.5 ms")
     );
+    assert!(!static_work(&lane).unwrap().contains("开场合成"));
+    lane["timing"]["opening"]["renders"] = 1.into();
+    assert!(static_work(&lane).unwrap().contains("开场合成 1 次"));
+    lane["timing"]["opening"]["renders"] = 26.into();
+    assert!(!static_work(&lane).unwrap().contains("开场合成"));
     lane["timing"]["opening"]["ready"] = false.into();
     assert!(static_work(&lane).unwrap().contains("开场预编码未复用"));
     lane["timing"]["reentries"] = 2.into();
