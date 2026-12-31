@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Returning scenes and mid-show subscriptions (0.2.188 development preview)
+
+[Source 89194d8a](https://github.com/jihuisoftware/orange-streaming/commit/89194d8a5e5ecbec3df77a66edb333a707affcd9) · [Playback rules](static-encoding.md#returning-to-a-scene) · [Measurements](evidence/windows-returning-scenes-0.2.188.json)
+
+A concurrent Mac encoder can retain one previous group of pictures and return to its keyframe after an exact match. Still slides can also serve a new subscriber between programme seconds, subject to a payload check. Motion stays on its original phase. An explicit refresh, clock gap, error or timeout discards both histories. The dashboard now distinguishes pixel preparation, submission and waiting on measured VideoToolbox frames.
+
+The Windows codec harness decoded all 225 and 270 frames of two alternating slide sequences at 25 and 30 fps. It also decoded all 94 and 114 frames from a mid-show join. The lane served 138 and 163 frames without submitting a new encode. A separate motion test restored the sweep after a blue cover. Nine Windows playlist trials passed with the production worker, including both RTMP receivers and MP4. The preview is at `target/portable-0.2.188-returning-scenes`.
+
+The workspace passed 1,331 tests with 460 ignored. Seven additional Rust tests and 22 Node tests passed. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52944642860) was queued when checked. VideoToolbox performance, the earlier Intel frame skips and receiver timer failures on both Mac architectures remain open.
+
 ## 2026-12-31 · Gradual mixer recall (0.2.188 development preview)
 
 [Source 2d22fb65](https://github.com/jihuisoftware/orange-streaming/commit/2d22fb655a8d510d309dce2db493d4db822ee661) · [Operator guide](mix-memories.md#fade-between-two-mixes) · [Measurements](evidence/windows-mix-fades-0.2.188.json)
