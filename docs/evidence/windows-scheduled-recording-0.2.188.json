@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "57f3a3e02b4af3d8602b9feb82f51ef98a83735a",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-scheduled-recording",
+  "sha256": {
+    "orange-avatar-worker.exe": "c013d4faf844e0b3980612518db36bbd0eca31df9e787c0de94870dd43ec23c0",
+    "orange-media-worker.exe": "3fd6efd5380897287a20af925edfc6e4f4508d24c228060f37cc000e1768d51f",
+    "orange-streaming.exe": "a3c9222646f37261e8ab86b209097f0f3692d4d326ef0ac97adad876a16c3032",
+    "orange-team-server.exe": "5390b94d38d4c5588c1747012c5a3459340cef26a225d64bf58cc82b08dfb1c4",
+    "portable.json": "2794bc06570bfd7ee8d0f125c1a3b1111dec68b022755dc567c463ee03458e4a",
+    "studio.md": "5db813aceb1d47e81cee1e441f135785c45bf8f80a251a9b86300b482371b6cd"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1259,
+      "failed": 0,
+      "ignored": 434,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "an_idle_external_input_expires_without_creating_a_recording",
+      "cancelling_the_live_countdown_keeps_recording_until_manual_stop",
+      "detached_scene_seals_recording_and_both_outputs_without_a_desktop",
+      "external_input_wait_and_rejoin_use_the_worker_deadline",
+      "pause_and_deferred_routes_do_not_suspend_the_countdown",
+      "detached_recording_timer_closes_only_the_file_and_preserves_both_publishers",
+      "recording_deadline_while_waiting_does_not_close_the_relay_or_record_a_late_input",
+      "scheduled_recording_ends_with_the_idle_session_without_starting",
+      "scheduled_recording_on_relay_waits_for_upstream_headers_after_expiry",
+      "scheduled_recording_starts_while_detached_without_reconnecting",
+      "scheduled_recording_in_room_can_cancel_then_restart_without_reconnecting",
+      "windows_room_stops_only_the_current_recording_on_deadline",
+      "desktop_standby_reattaches_and_waits_for_final_recording"
+    ]
+  },
+  "method": [
+    "Built and tested a source snapshot without unrelated local changes. Separately checked the desktop and worker binaries in the working directory.",
+    "The independent studio sent a synthetic programme to two loopback receivers. The operator selected a portrait MP4, cancelled a 30 second schedule and approved a three second delay. The worker rejected stale cancellation and a conflicting immediate start. The desk detached before expiry and reopened after recording began. FFprobe checked audio and video times. FFmpeg decoded both receivers and the recording.",
+    "An external relay remained idle at expiry, with zero recording parts. A synthetic publisher then supplied the first headers and keyframe. A separate relay ended while waiting for the deadline. Both trials used the actual relay control queue.",
+    "The Windows room stopped the first recording, cancelled a start, armed another and recorded portrait video on a second run. Both publishing connections remained unchanged. Additional tests covered the recording stop timer, session deadlines and standby recovery.",
+    "Verified the ten timer cases against the shell test inventory. Session exports were checked for the absence of private directory markers and publish credentials."
+  ],
+  "studio": {
+    "connections_preserved": true,
+    "detached": true,
+    "elapsed_ms": 3006,
+    "events": [
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 30
+        },
+        "elapsed_ms": 331,
+        "revision": 1
+      },
+      {
+        "action": {
+          "kind": "cancelled"
+        },
+        "elapsed_ms": 383,
+        "revision": 2
+      },
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 3
+        },
+        "elapsed_ms": 703,
+        "revision": 3
+      },
+      {
+        "action": {
+          "kind": "triggered"
+        },
+        "elapsed_ms": 3709,
+        "revision": 3
+      }
+    ],
+    "recording": {
+      "audio_end_ms": 3210,
+      "audio_packets": 150,
+      "frames": 80,
+      "video_end_ms": 3200
+    },
+    "retries": 0,
+    "skips": 0,
+    "streams": [
+      {
+        "audio_end_ms": 7210,
+        "audio_packets": 338,
+        "frames": 180,
+        "video_end_ms": 7200
+      },
+      {
+        "audio_end_ms": 7210,
+        "audio_packets": 338,
+        "frames": 180,
+        "video_end_ms": 7200
+      }
+    ]
+  },
+  "external": {
+    "events": [
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 1
+        },
+        "elapsed_ms": 6,
+        "revision": 1
+      },
+      {
+        "action": {
+          "kind": "triggered"
+        },
+        "elapsed_ms": 1020,
+        "revision": 1
+      }
+    ],
+    "idle_files": 0,
+    "local": {
+      "audio_end_ms": 3243,
+      "audio_packets": 152,
+      "frames": 81,
+      "video_end_ms": 3240
+    },
+    "received": {
+      "audio_end_ms": 3242,
+      "audio_packets": 152,
+      "frames": 81,
+      "video_end_ms": 3240
+    }
+  },
+  "ended": {
+    "events": [
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 30
+        },
+        "elapsed_ms": 35,
+        "revision": 1
+      },
+      {
+        "action": {
+          "kind": "ended"
+        },
+        "elapsed_ms": 298,
+        "revision": 1
+      }
+    ],
+    "files": 0
+  },
+  "room": {
+    "cancelled": true,
+    "connections_preserved": true,
+    "parts_sealed": 2,
+    "portrait": true,
+    "runs": 2
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.04,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Elapsed time measures the timer trigger. The first saved picture depends on the next eligible keyframe and may be later.",
+    "Synthetic local inputs and receivers only. Native Mac validation, platform account and device trials, endurance, installation and upgrade remain open."
+  ]
+}

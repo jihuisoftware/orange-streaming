@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Scheduled recording start (0.2.188 development preview)
+
+[Source 57f3a3e0](https://github.com/jihuisoftware/orange-streaming/commit/57f3a3e02b4af3d8602b9feb82f51ef98a83735a) · [Operator guide](recording-start.md) · [Measurements and hashes](evidence/windows-scheduled-recording-0.2.188.json)
+
+- Independent studio and local Windows room operators can schedule one recording while the programme runs. The desktop checks the selected folder and freezes the settings for review. The worker validates the previous run and countdown revision, rejects conflicting starts and checks the resolved directory again at expiry and before the first file.
+- A three second countdown triggered after 3,006 ms with the controller detached. The portrait MP4 contained 80 frames. Both receivers decoded 180 frames, with unchanged connections, zero retries and zero skipped frames. The countdown initiates a wait for the next eligible keyframe.
+- The external relay created no recording while waiting for its first upstream after expiry. The recording and receiver then decoded 81 frames each. Ending another idle session before expiry created no file. The Windows room cancelled a pending start and sealed two recording runs without replacing either connection.
+- Verified 11 portable files and the embedded example in `target/portable-0.2.188-scheduled-recording/orange-streaming.exe`. A separate 720p25 trial recorded 10,069 ms at 25.04 fps. The workspace passed 1,259 tests with 434 ignored. Thirteen selected integration tests passed separately. Formatting and strict Windows Clippy passed. Both Mac targets passed strict Clippy for desktop, worker, programme and sessions.
+- [Native workflow 214](https://github.com/jihuisoftware/orange-streaming/actions/runs/52904613029) was pending at review. It includes the previous Mac encoding change. Workflow 213 was superseded before it ran. Native Mac, hardware, account, endurance, installation and upgrade checks remain open.
+
 ## 2026-12-31 · Concurrent Mac video encoding (0.2.188 development preview)
 
 [Source 0940205b](https://github.com/jihuisoftware/orange-streaming/commit/0940205bab2f2b03094e722a1d0acfb28e806e83) · [Operator guide](static-encoding.md) · [Measurements and hashes](evidence/windows-static-encoding-0.2.188.json)
