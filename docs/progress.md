@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Silent MP4 highlights during live recording (0.2.191 development preview)
+
+[Source f2bd6361](https://github.com/jihuisoftware/orange-streaming/commit/f2bd63615d7876f6b212fcdb4bea3bb6fe614111) · [Live review](instant-replay.md#review-a-saved-replay-during-the-show) · [Archive](recording-highlights.md#silent-copies) · [Measurements](evidence/windows-silent-highlights-0.2.191.json)
+
+The live preview saves a silent excerpt of the selected replay even if a newer one has arrived. Archived recordings also offer a silent copy. Standard archive exports keep their original audio. A silent clip retains every visible detail of the recording, including any picture behind omitted overlays.
+
+On Windows, both local receivers stayed connected and decoded 195 frames each at 25 fps and 228 each at 30 fps. The recordings retained their private tone. The first replay in each trial produced 91 and 110 silent frames respectively. Across five separate media cases all 940,032 decoded audio samples were zero. Video hashes and timing matched the original excerpts. Reimported clips played silently as scene layers, including two reordered stereo sources with an 80 ms delay before the first picture.
+
+The live check now runs in the Windows workflow. The first workflow definition missed the script key. [The corrected run](https://github.com/jihuisoftware/orange-streaming/actions/runs/53008706756) was queued at verification. The local workspace passed 1,404 tests with 477 skipped. The live, archive and media trials ran separately. Physical devices, real channels and native Mac playback remain open.
+
+
 ## 2027-01-01 · Shared audio recovery after overflow (0.2.191 development preview)
 
 [Source e08560c6](https://github.com/jihuisoftware/orange-streaming/commit/e08560c6ee60b306b9b2a16a989486706cab6100) · [Operator guide](timed-microphone.md#recovering-from-an-audio-interruption) · [Measurements](evidence/windows-audio-recovery-0.2.191.json)

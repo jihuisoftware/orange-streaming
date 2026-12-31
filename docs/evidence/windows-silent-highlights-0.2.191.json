@@ -1,0 +1,368 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "version": "0.2.191",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile with locked dependencies. Source isolated from local edits.",
+  "portable": "target/portable-0.2.191-silent-highlights",
+  "sha256": {
+    "orange-avatar-worker.exe": "2e9cf4bc9447da6ddff30f401f78826b59db29374ba52ee749a1416f6fd9b7f8",
+    "orange-media-worker.exe": "df4642afd3e919099d74d2c819f0ea322d8a079550fc4805f0625633f0787333",
+    "orange-streaming.exe": "8dd2cc236ac838af465bd84592d1a4a66e79d1a716f303db7c4ed2218b7a77bc",
+    "orange-team-server.exe": "13aa706d2d03429e018ef8f4df924ce31c7bcaaa9900269052499cd8f565450f",
+    "portable.json": "080f66f07c10f6b97ef4b66c3f38531839359df780a9d503fa2833a8feae5a71",
+    "studio.md": "ac362949b73ae339f1ed4a2fc7a914b156b06a475185e7f975126cb23e6d82fd"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1404,
+      "failed": 0,
+      "ignored": 477,
+      "threads": 2
+    },
+    "workflow_defaults_local": "same counts at default concurrency",
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "history::review::highlight::tests::export_from_review_marks_and_reopen_in_the_native_player",
+      "production::tests::clean::replay::saved_replay_stays_private_while_both_outputs_and_recording_continue",
+      "relay::recording::tests::windows_room_reviews_a_saved_clip_while_recording_is_paused",
+      "recording::mp4::highlight::lossless_highlights_from_wide_tall_and_remuxed_recordings",
+      "recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets"
+    ],
+    "diagnostic_tests": 34
+  },
+  "live": [
+    {
+      "buffer_revision": 4,
+      "clips_newest_first": [
+        {
+          "frames": 117,
+          "peak": 4434,
+          "samples": 225280
+        },
+        {
+          "frames": 91,
+          "peak": 4434,
+          "samples": 175104
+        }
+      ],
+      "fps": 25,
+      "held": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": true,
+        "peak": 0,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 2235,
+        "waveform": null
+      },
+      "playing": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": false,
+        "peak": 4434,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 1146,
+        "waveform": null
+      },
+      "public": [
+        {
+          "frames": 195,
+          "peak": 0,
+          "samples": 374784
+        },
+        {
+          "frames": 195,
+          "peak": 0,
+          "samples": 374784
+        }
+      ],
+      "recording": {
+        "frames": 195,
+        "peak": 4154,
+        "samples": 374784
+      },
+      "same_connections": true,
+      "second": {
+        "ended": false,
+        "muted": true,
+        "number": 2,
+        "paused": false,
+        "peak": 4434,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 1114,
+        "waveform": null
+      },
+      "silent_highlight": {
+        "frames": 91,
+        "peak": 0,
+        "samples": 174080
+      },
+      "waveform": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": true,
+        "peak": 0,
+        "rgb": null,
+        "sample": 2235,
+        "waveform": 1047
+      }
+    },
+    {
+      "buffer_revision": 4,
+      "clips_newest_first": [
+        {
+          "frames": 139,
+          "peak": 4434,
+          "samples": 222208
+        },
+        {
+          "frames": 110,
+          "peak": 4434,
+          "samples": 176128
+        }
+      ],
+      "fps": 30,
+      "held": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": true,
+        "peak": 0,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 2341,
+        "waveform": null
+      },
+      "playing": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": false,
+        "peak": 4434,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 1244,
+        "waveform": null
+      },
+      "public": [
+        {
+          "frames": 228,
+          "peak": 0,
+          "samples": 365568
+        },
+        {
+          "frames": 228,
+          "peak": 0,
+          "samples": 365568
+        }
+      ],
+      "recording": {
+        "frames": 228,
+        "peak": 4154,
+        "samples": 365568
+      },
+      "same_connections": true,
+      "second": {
+        "ended": false,
+        "muted": true,
+        "number": 2,
+        "paused": false,
+        "peak": 4434,
+        "rgb": [
+          0,
+          184,
+          23,
+          255
+        ],
+        "sample": 1071,
+        "waveform": null
+      },
+      "silent_highlight": {
+        "frames": 110,
+        "peak": 0,
+        "samples": 175104
+      },
+      "waveform": {
+        "ended": false,
+        "muted": true,
+        "number": 1,
+        "paused": true,
+        "peak": 0,
+        "rgb": null,
+        "sample": 2341,
+        "waveform": 1049
+      }
+    }
+  ],
+  "room": {
+    "connections_kept": true,
+    "observed": {
+      "ended": false,
+      "muted": true,
+      "number": 1,
+      "paused": false,
+      "peak": 4907,
+      "rgb": [
+        240,
+        49,
+        229,
+        255
+      ],
+      "sample": 8955,
+      "waveform": null
+    },
+    "paused_ms": 4266,
+    "postroll_cancelled_on_pause": true,
+    "replay_frames": 54,
+    "sealed_parts": 2
+  },
+  "archive": [
+    {
+      "case": "wide",
+      "first_frame_size": [
+        720,
+        405
+      ],
+      "silent_export_peak": 0,
+      "reopened_and_sought": true,
+      "frames": 137
+    },
+    {
+      "case": "tall",
+      "first_frame_size": [
+        405,
+        720
+      ],
+      "silent_export_peak": 0,
+      "reopened_and_sought": true,
+      "frames": 165
+    },
+    {
+      "case": "remux",
+      "first_frame_size": [
+        720,
+        405
+      ],
+      "silent_export_peak": 0,
+      "reopened_and_sought": true,
+      "frames": 137
+    }
+  ],
+  "open": [
+    "Windows operator input and file picker, native Mac playback, removable and nearly full media, real accounts and long shows remain unverified.",
+    "The Windows workspace test and the Apple Silicon microphone step in workflow 252 failed on a previous revision. Native checks for the current change are outstanding."
+  ],
+  "revision": "f2bd63615d7876f6b212fcdb4bea3bb6fe614111",
+  "silent_copies": [
+    {
+      "case": "relay_first",
+      "first_pts_90k": 7200,
+      "frames": 20,
+      "original_audible": false,
+      "packets": 33,
+      "peak": 0,
+      "rate": 44100,
+      "samples_across_channels": 67584,
+      "silent_scene_playback": true,
+      "video_preserved": true
+    },
+    {
+      "case": "relay_second",
+      "first_pts_90k": 7200,
+      "frames": 20,
+      "original_audible": true,
+      "packets": 33,
+      "peak": 0,
+      "rate": 44100,
+      "samples_across_channels": 67584,
+      "silent_scene_playback": true,
+      "video_preserved": true
+    },
+    {
+      "case": "wide",
+      "first_pts_90k": 0,
+      "frames": 140,
+      "original_audible": true,
+      "packets": 262,
+      "peak": 0,
+      "rate": 48000,
+      "samples_across_channels": 268288,
+      "silent_scene_playback": true,
+      "video_preserved": true
+    },
+    {
+      "case": "tall",
+      "first_pts_90k": 0,
+      "frames": 168,
+      "original_audible": true,
+      "packets": 262,
+      "peak": 0,
+      "rate": 48000,
+      "samples_across_channels": 268288,
+      "silent_scene_playback": true,
+      "video_preserved": true
+    },
+    {
+      "case": "flv_to_mp4",
+      "first_pts_90k": 0,
+      "frames": 140,
+      "original_audible": true,
+      "packets": 262,
+      "peak": 0,
+      "rate": 48000,
+      "samples_across_channels": 268288,
+      "silent_scene_playback": true,
+      "video_preserved": true
+    }
+  ],
+  "method": [
+    "Follow docs/instant-replay.md and docs/recording-highlights.md using a disposable profile, the packaged media worker and FFmpeg 9.0.2. The desktop tests inject filenames at the archive picker boundary. Live checks use the actual buttons and require no picker. The workflow assertion block ran locally with the compiled test executable.",
+    "At each rate the studio published red silent video to two local receivers and recorded green video with a private tone. While previewing replay one it saved replay two, exported a silent cut and checked that the cut retained the first replay's picture count. Every decoded audio sample in that cut was zero. Both receivers stayed connected.",
+    "The media cases compare video packet hashes, presentation and decode timestamps, audio clocks and decoded audio length with the standard excerpt. The first stereo pulse falls before the selected interval. The second stereo input and all local cuts contain sound. The first import check assumed all clips had a video sample at zero. The reordered clips have an 80 ms composition delay. The revised check requires video at its original presentation time and tests silent scene playback through the end. The new check passed all five cases.",
+    "The build and regression suite use an isolated source tree. Initial dependency warm-up builds overlapped the API edit and referenced an older programme library. The complete rebuild, workspace tests and lint succeeded. The final scene import timing edit affected only the media interop harness, which was rebuilt, linted and rerun separately.",
+    "Workflow 255 at the application commit exited before creating jobs. The new step was missing its run key. The follow-up declares the PowerShell block, checks the exact test name and asserts that the dual-rate gate stays present. Both the block syntax and the evidence assertions were checked locally."
+  ],
+  "workflow_revision": "7e7bfdaa8867a503490b002fcd8a81d7e0670aa0",
+  "native_workflow_at_check": {
+    "id": 53008706756,
+    "run_number": 256,
+    "head_sha": "7e7bfdaa8867a503490b002fcd8a81d7e0670aa0",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53008706756"
+  }
+}
