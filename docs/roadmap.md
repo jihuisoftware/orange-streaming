@@ -491,6 +491,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+Check [window recovery](native-capture.md#restore-the-selected-mac-window) with the selected window continuously listed and again with it removed. Confirm that retired callbacks cannot restore a hidden surface and a replacement between pulls clears both the preview and programme delay history.
+
 For [Mac monitor output selection](sound-desk.md#select-a-playback-device-on-mac), verify a non-default playback clock, same-name outputs, the default changing during a session and the selected device disconnecting. Check for feedback and continuity in a separate recording.
 
 For [three-band speech EQ](speech-eq.md), measure microphone and presenter changes independently. Verify the monitor signal, decoded landscape and portrait streams, isolated recording send, live return to flat, interruption and mute boundaries at the programme clock.

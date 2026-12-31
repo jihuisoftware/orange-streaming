@@ -53,16 +53,32 @@ The Windows test uses a dedicated colour window. The test reads the delivered di
 
 采集中的窗口被隐藏或最小化后，程序清除该来源的最新画面，释放旧采集会话和帧池。窗口重新可见时，程序核对原窗口身份和当前尺寸，再为同一个来源建立新会话。若原窗口已关闭，请重新选择。即使新开的窗口同名，程序也不会按标题自动接入。受保护的图层触发整场备用后，请先检查恢复的画面，再手动确认返回节目。
 
+Windows 上调整窗口大小时，程序会先比较原窗口的宽高，检测到变更后立即移除旧画面。窗口位置变化不会触发这个保护。新帧的像素尺寸仍以采集接口为准。若窗口边框或显示缩放发生变化，系统报告的窗口大小与画面像素大小可能不同。启用来源保护后，请检查恢复的画面再返回节目。
+
 可在自建测试窗口中依次执行隐藏、改色、改尺寸和还原。核对恢复后的颜色、比例及录像内容，单看状态变为可用无法判断画面是否已经更新。应用内「窗口采集自检」检查共享、缩放和重接，隐藏及还原由 Windows 专项测试单独覆盖。
 
 ## Mac 开发路径
 
 独立制作窗口的开发包暂以 macOS 14.0 为最低构建目标。窗口与显示器使用 [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)，按 [pointPixelScale](https://developer.apple.com/documentation/screencapturekit/sccontentfilter/pointpixelscale) 和内容尺寸设定采集大小。摄像头使用 [AVFoundation 视频权限](https://developer.apple.com/documentation/avfoundation/requesting-authorization-to-capture-and-save-media) 和设备发现接口。正式最低版本与两种处理器的交付范围待实机验证。
 
-- 窗口按进程、应用标识和窗口编号匹配，使用单窗口过滤器。显示器使用系统显示编号以及厂商、型号、序列和单元编号联合核对。系统撤权、来源关闭或身份不符时不会选择替代来源。隐藏窗口后如提示不可用，请还原窗口并手动重选。
+- 窗口按进程、应用标识和窗口编号匹配，使用单窗口过滤器。显示器使用系统显示编号以及厂商、型号、序列和单元编号联合核对。系统撤权、来源关闭或身份不符时不会选择替代来源。已出过画面的窗口隐藏后，若系统仍能识别原窗口，程序会清空画面并等待窗口还原。若已提示重选，请还原后重新选择。
 - 屏幕采集仅订阅画面输出，关闭鼠标和系统音频。按照来源比例缩小到最长边不超过 1920 像素，目标上限 30 fps。窗口缩放时重算采集尺寸。系统明确报告画面未变化时可保留最后一帧，但隐藏、暂停或失效事件会清除画面。
 - 摄像头单独请求视频权限，按设备唯一标识和型号重新核对。可选宽度上限 640、1280、1920，目标取帧上限 15、25、30 fps。尝试使用不超过上限的可用预设。原设备出过画面后短暂断开时，只尝试恢复同一设备。撤销权限后需要重新选择。可用分辨率及帧率取决于设备。
 - 系统回调只发布最新画面。对像素格式、尺寸和行跨度进行检查，在释放系统缓冲区前完成复制。停止后不再接受旧回调。Mac 开发版系统声音和麦克风使用独立的[音频输入](sound-desk.md)，必须单独选择。Mac 已接入录像和推流路径，尚未在真机验证。独立编辑窗口与媒体进程已接入本机共享视频采集，尚未在 Mac 实机验证。
+
+### Restore the selected Mac window
+
+After a window has delivered a picture, minimizing or hiding it can leave the original window in the system catalogue. In that case the worker clears the picture, retires the stream and waits. It can resume only if the same window number, process and bundle remain available at each check. The new stream must supply its own first picture. An idle callback or a queued picture from the retired stream cannot restore it.
+
+If the window disappears from the catalogue, the stream stops unexpectedly, permission is lost or the window was hidden before the first picture, select the source again. The worker never switches to a display or searches for a matching title. If standby took over, verify the new picture before returning manually. On a resize, frames from the previous dimensions are discarded.
+
+To check on a Mac, use a dedicated window. Hide it, change its contents and dimensions, then restore it. Confirm a placeholder while hidden and the updated pixels after restore. Repeat with a size lock, then close the window and create another with the same title. Check that the replacement stays off air. Repeat with screen access revoked. Record whether the original window remained listed during each hide.
+
+### Short interruptions and delayed layers
+
+The shared producer can replace a surface between two reads. The next pull signals the break before sending the new image. If a preview or programme misses that signal between ticks, its next sample reports a gap once. This clears delayed pictures and invalidates holds separately for each reader. A new reader starts directly with the latest image. Raw size inspections see the current surface without consuming the pending interruption for a scene. The shared producer ID stays stable. An actual loss on a protected layer can require manual return even when the window comes back quickly.
+
+Run `cargo test --locked -p orange-capture --lib reconnected_surface_between_pulls` for the shared transport and delayed layer test and `cargo test --locked -p orange-capture --lib window_retirement_fences` for callback ordering. Both use generated frames.
 
 ## 预览和播出如何复用设备
 

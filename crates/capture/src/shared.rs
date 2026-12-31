@@ -263,7 +263,7 @@ impl Broker {
             let (code, frame) = packet(source, &last).await;
             timeout(DEADLINE, async {
                 pipe.write_u8(code).await?;
-                if let Some(img) = &frame {
+                if let Some(Surface { img, .. }) = &frame {
                     pipe.write_u32_le(img.width()).await?;
                     pipe.write_u32_le(img.height()).await?;
                     pipe.write_all(img.as_raw()).await?;
@@ -281,7 +281,11 @@ impl Broker {
         }
     }
 }
-async fn packet(source: &Source, last: &Option<Arc<RgbaImage>>) -> (u8, Option<Arc<RgbaImage>>) {
+struct Surface {
+    img: Arc<RgbaImage>,
+    instance: Option<u64>,
+}
+async fn packet(source: &Source, last: &Option<Surface>) -> (u8, Option<Surface>) {
     let start = Instant::now();
     loop {
         let sample = {
@@ -289,11 +293,27 @@ async fn packet(source: &Source, last: &Option<Arc<RgbaImage>>) -> (u8, Option<A
             if state.ended {
                 return (terminal_code(state.problem), None);
             }
-            state.sample(Instant::now())
+            state.sample(Instant::now()).map(|img| Surface {
+                img,
+                instance: state.instance,
+            })
         };
         match sample {
-            Ok(img) if last.as_ref().is_none_or(|old| !Arc::ptr_eq(old, &img)) => {
-                return (IMAGE, Some(img));
+            // A resize or reconnect can finish between pulls. Signal the
+            // discontinuity using the existing missing-frame response.
+            Ok(ref next)
+                if last
+                    .as_ref()
+                    .is_some_and(|old| old.instance != next.instance) =>
+            {
+                return (MISSING, None);
+            }
+            Ok(next)
+                if last
+                    .as_ref()
+                    .is_none_or(|old| !Arc::ptr_eq(&old.img, &next.img)) =>
+            {
+                return (IMAGE, Some(next));
             }
             Ok(_) if start.elapsed() >= Duration::from_millis(60) => return (SAME, None),
             Ok(_) => sleep(Duration::from_millis(4)).await,
@@ -494,7 +514,9 @@ async fn subscribe(scope: &Scope, target: &Target, weak: &Weak<Mutex<Latest>>) -
                     return Err(io::ErrorKind::BrokenPipe.into());
                 }
                 _ => {
-                    slot.frame = None;
+                    if slot.frame.take().is_some() {
+                        slot.interruptions = slot.interruptions.wrapping_add(1);
+                    }
                     slot.problem = Some(match code {
                         WAIT => "等待第一帧",
                         MISSING => "采集超时，等待恢复",
@@ -844,6 +866,135 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(transport::open(&address).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn reconnected_surface_between_pulls_flushes_each_readers_delayed_picture() {
+        use orange_program::{
+            scene::{Input, Scene, capture::Kind, timing::History},
+            video::Rate,
+        };
+        let scope = Scope {
+            key: nonce().unwrap(),
+            worker: PathBuf::new(),
+        };
+        let target = camera(640, 15);
+        let source = Source::default();
+        let publish = |colour: u8| {
+            *source.lock().unwrap() = Latest {
+                instance: Some(Latest::next_surface()),
+                frame: Some(Arc::new(RgbaImage::from_pixel(
+                    32,
+                    16,
+                    image::Rgba([colour, 0, 0, 255]),
+                ))),
+                heartbeat: Some(Instant::now()),
+                ..Default::default()
+            };
+        };
+        publish(12);
+        let spec = scope.spec(&target);
+        let listener = Listener::bind(&spec.address()).await.unwrap();
+        let job = tokio::spawn(run_listening(
+            spec,
+            OnceLock::from(Producer::Video(source.clone())),
+            listener,
+        ));
+        let reader = || {
+            let mut inputs = Inputs::default();
+            inputs.sync_in(
+                [(1, target.clone()), (2, target.clone())].into(),
+                Some(&scope),
+            );
+            inputs
+        };
+        let (preview, air) = (reader(), reader());
+        let mut scene = Scene::new(1, "test".into());
+        scene
+            .add(Input::Capture {
+                source: Kind::Camera,
+                stretch: true,
+                standby_on_loss: true,
+                target: Some(target.clone()),
+            })
+            .unwrap();
+        scene.layers[0].video_delay_ms = 200;
+        let mut history = History::default();
+        let step = Rate::Fps25.samples() as u64;
+        let wait_for = |colour| {
+            let stream = air.slots[&1].1.clone();
+            let device = source.clone();
+            async move {
+                timeout(Duration::from_secs(3), async {
+                    loop {
+                        device.lock().unwrap().heartbeat = Some(Instant::now());
+                        if stream
+                            .lock()
+                            .unwrap()
+                            .frame
+                            .as_ref()
+                            .is_some_and(|f| f.get_pixel(0, 0)[0] == colour)
+                        {
+                            break;
+                        }
+                        sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .unwrap()
+            }
+        };
+        wait_for(12).await;
+        let initial = preview.sample_for(&scene).instances[&1];
+        for n in 0..8 {
+            let mut p = air.sample_for(&scene);
+            history.apply(&scene, n * step, Rate::Fps25, &mut p.frames, &p.instances);
+            assert_eq!(p.frames[&1].get_pixel(0, 0)[0], 12);
+        }
+        assert!(!history.status[&1].warming);
+        // Replace the native surface atomically. Neither consumer polls
+        // while the broker sends the gap and the fresh image.
+        publish(224);
+        wait_for(224).await;
+        let fresh = reader();
+        assert_eq!(fresh.sample().frames[&1].get_pixel(0, 0)[0], 224);
+        // A raw inspector must see the resized surface without draining
+        // the pending loss that belongs to the preview renderer.
+        assert_eq!(preview.sample().frames[&1].get_pixel(0, 0)[0], 224);
+        let gap = preview.sample_for(&scene);
+        assert_eq!(gap.issues.len(), 2);
+        assert!(gap.frames.is_empty());
+        assert_eq!(
+            preview.sample_for(&scene).frames[&1].get_pixel(0, 0)[0],
+            224
+        );
+        let mut missed = air.sample_for(&scene);
+        assert!(missed.frames.is_empty());
+        history.apply(
+            &scene,
+            8 * step,
+            Rate::Fps25,
+            &mut missed.frames,
+            &missed.instances,
+        );
+        assert!(history.status.is_empty());
+        let mut resumed = air.sample_for(&scene);
+        assert_eq!(resumed.instances[&1], initial);
+        history.apply(
+            &scene,
+            9 * step,
+            Rate::Fps25,
+            &mut resumed.frames,
+            &resumed.instances,
+        );
+        assert_eq!(resumed.frames[&1].get_pixel(0, 0)[0], 224);
+        assert!(history.status[&1].warming);
+        drop((fresh, preview, air));
+        timeout(Duration::from_secs(3), job)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]

@@ -125,9 +125,10 @@ pub(super) fn check(
     std::thread::sleep(Duration::from_millis(1200));
     window.change(7);
     std::thread::sleep(Duration::from_millis(420));
+    raw_picture(addr, true);
     window.change(5);
     std::thread::sleep(Duration::from_millis(280));
-    let current = admin(addr, json!({"command":"snapshot"}));
+    let current = raw_picture(addr, false);
     assert!(settled(&current, "frozen"));
     assert_eq!(
         current["scene"]["capture_instances"],

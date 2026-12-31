@@ -2,10 +2,7 @@
 //! A stopped delegate must never publish a queued frame into a new session.
 use super::{Latest, Target};
 use image::RgbaImage;
-use std::sync::{
-    Arc, Mutex, Weak,
-    atomic::{AtomicU64, Ordering},
-};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -52,6 +49,7 @@ pub(super) enum Event {
     Image(RgbaImage),
     Idle,
     Hidden(&'static str),
+    Resize(usize, usize),
     Stopped(&'static str),
 }
 #[derive(Default)]
@@ -59,6 +57,9 @@ struct State {
     stopped: Option<&'static str>,
     last: Option<Instant>,
     idle: bool,
+    published: bool,
+    invalidated: Option<Instant>,
+    expected: Option<(usize, usize)>,
     instance: Option<u64>,
 }
 pub(super) struct Delivery {
@@ -92,7 +93,6 @@ impl Delivery {
             })
     }
     pub fn publish(&self, event: Event, now: Instant) {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
         let mut s = self.state.lock().unwrap();
         if s.stopped.is_some() {
             return;
@@ -103,9 +103,14 @@ impl Delivery {
         let mut latest = slot.lock().unwrap();
         match event {
             Event::Image(image) => {
-                let instance = *s
-                    .instance
-                    .get_or_insert_with(|| NEXT.fetch_add(1, Ordering::Relaxed));
+                if s.invalidated.is_some_and(|time| now < time)
+                    || s.expected
+                        .is_some_and(|(w, h)| image.dimensions() != (w as u32, h as u32))
+                {
+                    return;
+                }
+                s.published = true;
+                let instance = *s.instance.get_or_insert_with(Latest::next_surface);
                 s.idle = false;
                 s.last = Some(now);
                 *latest = Latest {
@@ -124,10 +129,20 @@ impl Delivery {
                     latest.heartbeat = Some(now);
                 }
             }
-            Event::Hidden(reason) | Event::Stopped(reason) => {
-                if matches!(event, Event::Stopped(_)) {
-                    s.stopped = Some(reason);
-                }
+            Event::Hidden(_) | Event::Stopped(_) | Event::Resize(..) => {
+                let reason = match event {
+                    Event::Stopped(reason) => {
+                        s.stopped = Some(reason);
+                        reason
+                    }
+                    Event::Resize(w, h) => {
+                        s.expected = Some((w, h));
+                        "来源尺寸变更中"
+                    }
+                    Event::Hidden(reason) => reason,
+                    _ => unreachable!(),
+                };
+                s.invalidated = Some(now);
                 s.idle = false;
                 s.instance = None;
                 s.last = None;
@@ -158,6 +173,25 @@ impl Delivery {
         } else {
             Ok(s.last)
         }
+    }
+    /// Fence this observer before stopping its stream. An already failed
+    /// delegate or an unopened surface cannot opt into a new capture.
+    pub fn suspend_window(&self) -> Result<()> {
+        let mut s = self.state.lock().unwrap();
+        if let Some(error) = s.stopped {
+            return Err(error);
+        }
+        if !s.published {
+            return Err("所选窗口已隐藏或最小化");
+        }
+        s.stopped = Some("窗口已隐藏或最小化");
+        if let Some(slot) = self.owner.upgrade() {
+            *slot.lock().unwrap() = Latest {
+                problem: s.stopped,
+                ..Default::default()
+            };
+        }
+        Ok(())
     }
     pub fn close(&self) {
         self.state.lock().unwrap().stopped = Some("采集已结束");
@@ -193,6 +227,42 @@ mod tests {
         for stride in [7, 13, usize::MAX] {
             assert!(bgra(&bytes, 2, 2, stride, 1920).is_err())
         }
+    }
+    #[test]
+    fn window_retirement_fences_reordered_resize_and_late_idle_callbacks() {
+        let source = Arc::new(Mutex::new(Latest::default()));
+        let window = Target::Window {
+            handle: 23,
+            process: 4,
+            thread: 8,
+            class: "test".into(),
+        };
+        let make = || Delivery::new(&Arc::downgrade(&source), &window);
+        let now = Instant::now();
+        let first = make();
+        assert!(first.suspend_window().is_err());
+        first.publish(Event::Image(RgbaImage::new(4, 2)), now);
+        let marker = source.lock().unwrap().instance;
+        let resized = now + Duration::from_millis(110);
+        first.publish(Event::Resize(8, 4), resized);
+        first.publish(Event::Image(RgbaImage::new(8, 4)), now);
+        first.publish(Event::Image(RgbaImage::new(4, 2)), resized);
+        first.publish(Event::Idle, resized);
+        assert!(source.lock().unwrap().sample(resized).is_err());
+        first.publish(Event::Image(RgbaImage::new(8, 4)), resized);
+        assert_ne!(source.lock().unwrap().instance, marker);
+        first.publish(Event::Hidden("暂停"), resized);
+        first.suspend_window().unwrap();
+        assert_eq!(source.lock().unwrap().problem, Some("窗口已隐藏或最小化"));
+        let second = make();
+        second.publish(Event::Idle, resized);
+        first.publish(Event::Image(RgbaImage::new(8, 4)), resized);
+        assert!(source.lock().unwrap().sample(resized).is_err());
+        second.publish(Event::Image(RgbaImage::new(6, 4)), resized);
+        first.publish(Event::Stopped("旧会话"), resized);
+        assert_eq!(source.lock().unwrap().sample(resized).unwrap().width(), 6);
+        second.publish(Event::Stopped("撤权"), resized);
+        assert_eq!(second.suspend_window(), Err("撤权"));
     }
     #[test]
     fn idle_cannot_resurrect_a_hidden_frame_and_late_callbacks_stay_fenced() {

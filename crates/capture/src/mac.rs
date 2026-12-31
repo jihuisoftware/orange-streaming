@@ -48,12 +48,14 @@ pub(super) fn capture(target: &Target, owner: &Weak<Mutex<Latest>>) -> Result<()
     if !target.valid() {
         return Err("本机采集标识无效");
     }
+    let Target::Camera { group, stream, .. } = target else {
+        return match target {
+            Target::MacWindow { .. } | Target::Display { .. } => screen::capture(target, owner),
+            _ => Err("请在 Mac 上重新选择采集来源"),
+        };
+    };
     let delivery = Arc::new(Delivery::new(owner, target));
-    let result = autoreleasepool(|_| match target {
-        Target::Camera { group, stream, .. } => camera::capture(group, stream, &delivery),
-        Target::MacWindow { .. } | Target::Display { .. } => screen::capture(target, &delivery),
-        _ => Err("请在 Mac 上重新选择采集来源"),
-    });
+    let result = autoreleasepool(|_| camera::capture(group, stream, &delivery));
     delivery.close();
     if result == Err(camera::DENIED)
         && let Some(slot) = owner.upgrade()

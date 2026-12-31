@@ -91,12 +91,20 @@ pub fn own_test_window(title: &str) -> Result<Target, &'static str> {
 #[derive(Default)]
 struct Latest {
     instance: Option<u64>,
+    // A broker keeps its public identity when its underlying surface changes.
+    interruptions: u64,
     frame: Option<Arc<RgbaImage>>,
     heartbeat: Option<Instant>,
     problem: Option<&'static str>,
     ended: bool,
 }
 impl Latest {
+    #[cfg(any(windows, target_os = "macos", test))]
+    fn next_surface() -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    }
     fn disconnected(&mut self, target: &Target, error: &'static str) -> bool {
         // Window handles may be recycled. A closed window or display needs
         // explicit rebinding. A previously streaming camera keeps its exact
@@ -254,6 +262,7 @@ fn acquire(target: &Target, scope: Option<&Scope>) -> Source {
 pub struct Inputs {
     scope: Option<Scope>,
     slots: BTreeMap<u32, (Target, Source)>,
+    last_good: Mutex<BTreeMap<u32, (Option<u64>, u64)>>,
 }
 #[derive(Default)]
 pub struct Snapshot {
@@ -269,6 +278,7 @@ impl Inputs {
     pub fn sync_in(&mut self, bindings: Bindings, scope: Option<&Scope>) {
         if self.scope.as_ref() != scope {
             self.slots.clear();
+            self.last_good.get_mut().unwrap().clear();
             self.scope = scope.cloned();
         }
         if self.slots.len() == bindings.len()
@@ -278,6 +288,11 @@ impl Inputs {
         {
             return;
         }
+        self.last_good.get_mut().unwrap().retain(|id, _| {
+            bindings
+                .get(id)
+                .is_some_and(|target| self.slots.get(id).is_some_and(|(old, _)| old == target))
+        });
         // Keep the previous handles alive until the replacement has subscribed.
         self.slots = bindings
             .into_iter()
@@ -293,8 +308,9 @@ impl Inputs {
             .get(&id)
             .is_some_and(|(bound, _)| bound == target)
     }
+    /// Scene sampling consumes any interruption missed between programme ticks.
     pub fn sample_for(&self, scene: &orange_program::scene::Scene) -> Snapshot {
-        let mut snapshot = self.sample();
+        let mut snapshot = self.read(true);
         scene.enforce_capture_sizes(&mut snapshot.frames, &mut snapshot.issues);
         snapshot
     }
@@ -310,23 +326,45 @@ impl Inputs {
         Ok(())
     }
 
+    /// Read the current surface for inspection without acknowledging losses
+    /// on behalf of the scene's delay and hold queues.
     pub fn sample(&self) -> Snapshot {
+        self.read(false)
+    }
+
+    fn read(&self, scene_tick: bool) -> Snapshot {
         let mut result = Snapshot::default();
         let mut seen = HashMap::new();
+        let mut last_good = scene_tick.then(|| self.last_good.lock().unwrap());
         let now = Instant::now();
         for (&id, (_, source)) in &self.slots {
-            let (frame, instance) = seen.entry(Arc::as_ptr(source)).or_insert_with(|| {
-                let s = source.lock().unwrap();
-                (s.sample(now), s.instance)
-            });
+            let (frame, instance, interruptions) =
+                seen.entry(Arc::as_ptr(source)).or_insert_with(|| {
+                    let s = source.lock().unwrap();
+                    (s.sample(now), s.instance, s.interruptions)
+                });
             if let Some(marker) = *instance {
                 result.instances.insert(id, marker);
             }
             match frame {
                 Ok(img) => {
-                    result.frames.insert(id, img.clone());
+                    // Only readers that actually missed an interruption need
+                    // a gap. Flush old delay/hold history before the next frame.
+                    let stamp = (*instance, *interruptions);
+                    if last_good
+                        .as_mut()
+                        .and_then(|history| history.insert(id, stamp))
+                        .is_some_and(|old| old != stamp)
+                    {
+                        result.issues.insert(id, "采集已恢复，正在清除中断前的画面");
+                    } else {
+                        result.frames.insert(id, img.clone());
+                    }
                 }
                 Err(e) => {
+                    if let Some(history) = &mut last_good {
+                        history.remove(&id);
+                    }
                     result.issues.insert(id, *e);
                 }
             }
@@ -451,6 +489,7 @@ mod tests {
         let other = Source::default();
         let inputs = Inputs {
             scope: None,
+            last_good: Default::default(),
             slots: BTreeMap::from([
                 (1, (t.clone(), src.clone())),
                 (2, (t.clone(), src.clone())),
@@ -460,6 +499,7 @@ mod tests {
         let img = Arc::new(RgbaImage::new(4, 2));
         *src.lock().unwrap() = Latest {
             instance: None,
+            interruptions: 0,
             heartbeat: Some(Instant::now()),
             frame: Some(img.clone()),
             problem: None,
@@ -467,6 +507,7 @@ mod tests {
         };
         *other.lock().unwrap() = Latest {
             instance: None,
+            interruptions: 0,
             heartbeat: Some(Instant::now() - Duration::from_secs(2)),
             frame: Some(img.clone()),
             problem: None,
@@ -496,6 +537,7 @@ mod tests {
         let src = Source::default();
         let inputs = Inputs {
             scope: None,
+            last_good: Default::default(),
             slots: BTreeMap::from([(1, (target.clone(), src.clone()))]),
         };
         assert!(inputs.bound_to(1, &target));

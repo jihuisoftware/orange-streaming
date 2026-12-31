@@ -42,7 +42,6 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                             if large { 220 } else { 180 },
                             SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
                         );
-                        let _ = InvalidateRect(Some(hwnd), None, true);
                     }
                     5..=7 => {
                         let colour = match w.0 {
@@ -51,15 +50,19 @@ unsafe extern "system" fn paint(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                             _ => 0,
                         };
                         SetWindowLongPtrW(hwnd, GWLP_USERDATA, colour);
-                        let _ = InvalidateRect(Some(hwnd), None, true);
                     }
                     2 => {
                         let _ = ShowWindow(hwnd, SW_HIDE);
                     }
                     _ => {
                         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-                        let _ = InvalidateRect(Some(hwnd), None, true);
                     }
+                }
+                // A colour change is one complete paint, without a separate
+                // erase frame between the old and new colours.
+                if w.0 != 2 {
+                    let _ = InvalidateRect(Some(hwnd), None, false);
+                    let _ = UpdateWindow(hwnd);
                 }
                 LRESULT(0)
             }
@@ -105,6 +108,7 @@ impl TestWindow {
             )
             .unwrap();
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let _ = UpdateWindow(hwnd);
             tx.send(hwnd.0 as usize).unwrap();
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
@@ -131,7 +135,12 @@ impl TestWindow {
     }
     fn change(&self, n: usize) {
         unsafe {
-            PostMessageW(Some(self.hwnd), WM_APP, WPARAM(n), LPARAM(0)).unwrap();
+            // Measure from the completed window command, never from an
+            // arbitrarily delayed post to the UI queue.
+            let sent = SendMessageTimeoutW(
+                self.hwnd, WM_APP, WPARAM(n), LPARAM(0), SMTO_ABORTIFHUNG, 2000, None,
+            );
+            assert_ne!(sent.0, 0, "test window did not acknowledge command {n}");
         }
     }
 }

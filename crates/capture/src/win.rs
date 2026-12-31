@@ -169,6 +169,29 @@ pub(super) fn visible(target: &Target) -> Result<bool> {
     }
 }
 
+// Window coordinates can be DPI-virtualized and include borders. Only
+// compare consecutive extents. They are never texture dimensions or a
+// desktop crop. The capture item's frame remains authoritative for pixels.
+fn window_extent(target: &Target) -> Result<Option<(i64, i64)>> {
+    let Target::Window { handle, .. } = target else {
+        return Ok(None);
+    };
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(HWND(*handle as *mut _), &mut rect) }.map_err(|_| "无法获取来源尺寸")?;
+    Ok(Some((
+        i64::from(rect.right) - i64::from(rect.left),
+        i64::from(rect.bottom) - i64::from(rect.top),
+    )))
+}
+fn resizing(weak: &Weak<Mutex<Latest>>) {
+    if let Some(shared) = weak.upgrade() {
+        *shared.lock().unwrap() = Latest {
+            problem: Some("来源尺寸变更中"),
+            ..Default::default()
+        };
+    }
+}
+
 struct Apartment;
 impl Drop for Apartment {
     fn drop(&mut self) {
@@ -372,6 +395,8 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
     let mut device = Device::create()?;
     let mut size = item.Size().map_err(|_| "无法获取来源尺寸")?;
     check_size(size)?;
+    let mut extent = window_extent(target)?;
+    let mut awaiting_resize = false;
     let mut session = Session::open(&item, &device.device, size)?;
     let mut first_frame = Some(Instant::now());
     let mut restarts = 0;
@@ -412,11 +437,24 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
                 check_size(size)?;
                 break;
             }
+            extent = window_extent(target)?;
+            awaiting_resize = false;
             session = Session::open(&item, &device.device, size)?;
             last = None;
             first_frame = Some(Instant::now());
             restarts = 0;
             continue;
+        }
+        let measured = window_extent(target)?;
+        if measured != extent {
+            // WGC can lag the resize by several hundred milliseconds.
+            // Invalidate immediately and discard old-size frames until the
+            // pool changes or the bounded first-picture retry replaces it.
+            resizing(weak);
+            extent = measured;
+            awaiting_resize = true;
+            first_frame = Some(Instant::now());
+            restarts = 0;
         }
         let mut newest = None;
         for _ in 0..2 {
@@ -439,12 +477,8 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
         if let Some(frame) = newest {
             let content = frame.ContentSize().map_err(|_| "无法读取画面尺寸")?;
             if content != size {
-                if let Some(shared) = weak.upgrade() {
-                    *shared.lock().unwrap() = Latest {
-                        problem: Some("来源尺寸变更中"),
-                        ..Latest::default()
-                    };
-                }
+                resizing(weak);
+                awaiting_resize = false;
                 drop(frame);
                 check_size(content)?;
                 size = content;
@@ -455,7 +489,7 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
                 }
                 first_frame = Some(Instant::now());
                 last = None;
-            } else {
+            } else if !awaiting_resize {
                 let access: IDirect3DDxgiInterfaceAccess = frame
                     .Surface()
                     .and_then(|s| s.cast())
@@ -471,12 +505,7 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
                     Err("采集画面尺寸或格式不匹配") => {
                         // Resize notifications can overtake the actual GPU surface.
                         // Never copy a texture using the wrong extent.
-                        if let Some(shared) = weak.upgrade() {
-                            *shared.lock().unwrap() = Latest {
-                                problem: Some("来源尺寸变更中"),
-                                ..Default::default()
-                            };
-                        }
+                        resizing(weak);
                         first_frame.get_or_insert(Instant::now());
                     }
                     Err(e) => return Err(e),
@@ -506,11 +535,13 @@ pub(super) fn capture(target: &Target, weak: &Weak<Mutex<Latest>>) -> Result<()>
             session = Session::open(&item, &device.device, size)?;
             first_frame = Some(Instant::now());
             restarts += 1;
+            awaiting_resize = false;
             last = None;
         }
         if let Some(shared) = weak.upgrade() {
             let mut state = shared.lock().unwrap();
             if let Some(img) = update {
+                state.instance.get_or_insert_with(Latest::next_surface);
                 state.frame = Some(img);
                 state.problem = None;
             }

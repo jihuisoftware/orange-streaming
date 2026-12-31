@@ -10,6 +10,29 @@ use orange_program::scene::{
 };
 include!("../../../../tools/test-support/capture-window.rs");
 
+fn red_preview(scene: &orange_program::scene::Scene, layer: u32) -> orange_capture::Inputs {
+    let scope = orange_capture::Scope::new(CONTROL_KEY, super::profiles::worker());
+    let mut draft = orange_capture::Inputs::default();
+    draft.sync_in(scene.bindings(), Some(&scope));
+    draft.wait_ready(Duration::from_secs(5)).unwrap();
+    // A window handle and even a first WGC surface can precede the
+    // compositor's first red paint. Review that paint before recording.
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let snapshot = draft.sample();
+        if let Some(image) = snapshot.frames.get(&layer)
+            && image.get_pixel(15, 15)[0] > 175
+        {
+            return draft;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "initial red preview never arrived"
+        );
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
 fn wait_colour(addr: &str, expected: [u8; 3], missing: bool) -> u64 {
     let end = Instant::now() + Duration::from_secs(12);
     let mut observed = None;
@@ -385,9 +408,7 @@ fn protected_loss(custom: bool, size_lock: bool) {
     if size_lock {
         // The OS can scale the requested window dimensions. Lock the exact
         // delivered frame from the shared preview, as the desk does.
-        let scope = orange_capture::Scope::new(CONTROL_KEY, worker());
-        preview.sync_in(scene.bindings(), Some(&scope));
-        preview.wait_ready(Duration::from_secs(5)).unwrap();
+        preview = red_preview(&scene, 2);
         let frame = preview.sample();
         let (w, h) = frame.frames[&2].dimensions();
         reviewed = [w, h];
@@ -540,7 +561,10 @@ fn protected_loss(custom: bool, size_lock: bool) {
             silence += 1;
         }
     }
-    assert!(silence >= 18);
+    assert!(
+        silence >= 18,
+        "only {silence} silent blocks, standby at {start}, observed after {hide_ms} ms, last sample {previous:?}"
+    );
     drop(feed);
     window.change(if size_lock { 4 } else { 3 });
     let resumed = wait(&addr, |s| {
@@ -786,7 +810,7 @@ fn shared_preview_and_live_keep_one_source_through_detach_and_take() {
         input.wait_ready(Duration::from_secs(5)).unwrap();
         input
     };
-    let draft = preview(&scene);
+    let draft = red_preview(&scene, 1);
     let marker = draft.sample().instances[&1];
     let mut cfg = config(dir, &profile);
     cfg["scene"] = json!(scene);
@@ -868,7 +892,14 @@ fn shared_preview_and_live_keep_one_source_through_detach_and_take() {
     let pics = raw.as_chunks::<3072>().0;
     let index = (at / 1920) as usize;
     assert!(index > 20 && pics.len() > index + 15);
-    assert!(pics[..index].iter().all(|p| p[0] > 170 && p[2] < 70));
+    for (i, p) in pics[..index].iter().enumerate() {
+        assert!(
+            p[0] > 170 && p[2] < 70,
+            "unexpected full frame {i} of {index}, corner {:?}, centre {:?}",
+            &p[..3],
+            &p[1584..1587]
+        );
+    }
     assert!(
         pics[index..]
             .iter()
@@ -1077,6 +1108,7 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
             };
         }
         scene.layers[1].video_delay_ms = 400;
+        let draft = red_preview(&scene, 1);
         let mut cfg = config(tmp.path(), &profile);
         cfg["scene"] = json!(scene);
         cfg["captures"] = json!(scene.bindings());
@@ -1086,6 +1118,11 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
             s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 650
                 && s["scene"]["capture_delays"]["2"]["warming"] == false
         });
+        assert_eq!(
+            live["scene"]["capture_instances"]["1"],
+            draft.sample().instances[&1]
+        );
+        drop(draft);
         assert!(live["scene"]["capture_instances"]["1"].is_number());
         assert_eq!(
             live["scene"]["capture_instances"]["1"],
@@ -1158,7 +1195,12 @@ fn capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_stand
                 .map(|f| f.as_chunks::<3>().0[128 + x])
                 .collect();
             let green = pixels.iter().position(|p| p[1] > 165).unwrap();
-            assert!(pixels[..green].iter().all(|p| p[0] > 155 && p[1] < 100));
+            for (i, p) in pixels[..green].iter().enumerate() {
+                assert!(
+                    p[0] > 155 && p[1] < 100,
+                    "expected red before frame {green}, frame {i} column {x} was {p:?}"
+                );
+            }
             assert!(pixels[green..on].iter().all(|p| p[1] > 165));
             assert!(pixels[on..off].iter().all(|p| p[1] < 80 && p[0] < 90));
             let missing = off + pixels[off..].iter().position(|p| p[0] < 80).unwrap();

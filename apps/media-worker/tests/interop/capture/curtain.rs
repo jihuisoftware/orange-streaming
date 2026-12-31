@@ -15,6 +15,31 @@ fn edit(addr: &str, body: Value) -> Value {
     )
 }
 
+// An acknowledged paint is not a captured frame. Wait for the raw layers
+// on both sides to reflect the requested change before uncovering. Do not
+// infer visibility from programme pixels while the curtain is closed.
+fn raw_picture(addr: &str, black: bool) -> Value {
+    let start = Instant::now();
+    let snapshot = wait(addr, |s| {
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "test window did not reach black={black}, readings {}",
+            s["scene"]["capture_health"]
+        );
+        s["scene"]["capture_health"].as_array().is_some_and(|rows| {
+            rows.len() == 2
+                && rows
+                    .iter()
+                    .all(|r| r["available"] == true && r["content"]["near_black"] == black)
+        })
+    });
+    eprintln!(
+        "raw black={black}, waited {} ms",
+        start.elapsed().as_millis()
+    );
+    snapshot
+}
+
 fn restore(s: &Value) -> Value {
     let scene = &s["scene"];
     let status = &scene["capture_cover"];
@@ -169,6 +194,9 @@ fn exercise(case: Exercise) {
             rate,
             ..Default::default()
         };
+        // Keep the prearmed privacy case cold. For live controls, verify
+        // the initial red picture just as the operator would in preview.
+        let draft = (!start_covered).then(|| red_preview(&scene, 2));
         let mut cfg = config(root, &profile);
         cfg["scene"] = json!(scene);
         cfg["captures"] = json!(scene.bindings());
@@ -197,6 +225,7 @@ fn exercise(case: Exercise) {
                     .as_array()
                     .is_some_and(|ds| ds.len() == 2 && ds.iter().all(|d| d["state"] == "sending"))
         });
+        drop(draft);
         assert_eq!(live["recording"]["clean"], true);
         if matches!(case, Exercise::Hold) {
             hold::check(
@@ -239,6 +268,7 @@ fn exercise(case: Exercise) {
         let stale = restore(&closed);
         window.change(7);
         std::thread::sleep(Duration::from_millis(400));
+        raw_picture(&addr, true);
         let mut next = scene.clone();
         next.id = 2;
         assert_eq!(
@@ -261,7 +291,7 @@ fn exercise(case: Exercise) {
         assert!(edit(&addr, stale)["error"].is_string());
         window.change(5);
         std::thread::sleep(Duration::from_millis(330));
-        let latest = admin(&addr, json!({"command":"snapshot"}));
+        let latest = raw_picture(&addr, false);
         assert_eq!(latest["scene"]["capture_delays"], json!({}));
         assert_eq!(latest["scene"]["capture_health"][0]["available"], true);
         let open = restore(&latest);

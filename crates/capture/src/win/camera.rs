@@ -234,6 +234,8 @@ pub(super) fn capture(
             last = time;
             if let Some(handle) = weak.upgrade() {
                 let mut slot = handle.lock().unwrap();
+                slot.instance
+                    .get_or_insert_with(super::Latest::next_surface);
                 slot.frame = Some(Arc::new(image));
                 slot.problem = None;
                 slot.heartbeat = Some(received);

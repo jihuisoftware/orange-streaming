@@ -297,13 +297,48 @@ pub(crate) fn action(
         Err(_) => Err("系统采集操作超时，请重选来源"),
     }
 }
-pub(super) fn capture(target: &Target, sink: &Arc<Delivery>) -> Result<()> {
-    let selected = Source::find(target, Duration::from_secs(5))?;
-    if !selected.visible() {
-        return Err(HIDDEN);
+const RECHECK: Duration = Duration::from_millis(360);
+enum End {
+    Released,
+    Hidden,
+}
+
+pub(super) fn capture(
+    target: &Target,
+    owner: &std::sync::Weak<std::sync::Mutex<super::Latest>>,
+) -> Result<()> {
+    let mut waiting = false;
+    while owner.strong_count() > 0 {
+        // A vanished window, permission failure, inventory timeout or
+        // changed identity is terminal. Never search by title or application.
+        let selected = autoreleasepool(|_| {
+            Source::find(
+                target,
+                if waiting {
+                    Duration::from_secs(2)
+                } else {
+                    Duration::from_secs(5)
+                },
+            )
+        })?;
+        if selected.visible() {
+            let sink = Arc::new(Delivery::new(owner, target));
+            let result = autoreleasepool(|_| session(target, selected, &sink));
+            sink.close();
+            match result? {
+                End::Released => return Ok(()),
+                End::Hidden => waiting = true,
+            }
+        } else if !waiting {
+            return Err(HIDDEN);
+        }
+        thread::sleep(RECHECK);
     }
+    Ok(())
+}
+fn session(target: &Target, selected: Source, sink: &Arc<Delivery>) -> Result<End> {
     if !sink.live() {
-        return Ok(());
+        return Ok(End::Released);
     }
     let filter = selected.filter();
     let mut current = size(&filter)?;
@@ -339,19 +374,17 @@ pub(super) fn capture(target: &Target, sink: &Arc<Delivery>) -> Result<()> {
             } else if waiting.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(10) {
                 return Err("等待有效屏幕画面超时，请重新选择");
             }
-            if checked.elapsed() >= Duration::from_millis(360) {
+            if checked.elapsed() >= RECHECK {
                 checked = Instant::now();
+                let visible = autoreleasepool(|_| Source::find(target, Duration::from_secs(2)))?;
+                if !visible.visible() {
+                    sink.suspend_window()?;
+                    return Ok(End::Hidden);
+                }
                 autoreleasepool(|_| -> Result<()> {
-                    if !CGPreflightScreenCaptureAccess() {
-                        return Err(DENIED);
-                    }
-                    let visible = Source::find(target, Duration::from_secs(2))?;
-                    if !visible.visible() {
-                        return Err(HIDDEN);
-                    }
                     let next = size(&visible.filter())?;
                     if current != next {
-                        sink.publish(Event::Hidden("正在适应新的画面尺寸"), Instant::now());
+                        sink.publish(Event::Resize(next.0, next.1), Instant::now());
                         action(
                             |done| unsafe {
                                 stream.updateConfiguration_completionHandler(
@@ -370,13 +403,13 @@ pub(super) fn capture(target: &Target, sink: &Arc<Delivery>) -> Result<()> {
             }
             thread::sleep(SLEEP);
         }
-        Ok(())
+        Ok(End::Released)
     })();
     if let Err(e) = result {
         sink.publish(Event::Stopped(e), Instant::now());
     }
     sink.close();
-    let _ = action(
+    let stopped = action(
         |done| unsafe { stream.stopCaptureWithCompletionHandler(Some(done)) },
         Duration::from_secs(1),
     );
@@ -387,5 +420,8 @@ pub(super) fn capture(target: &Target, sink: &Arc<Delivery>) -> Result<()> {
         );
     }
     queue.exec_sync(|| {});
+    if matches!(result, Ok(End::Hidden)) {
+        stopped?;
+    }
     result
 }
