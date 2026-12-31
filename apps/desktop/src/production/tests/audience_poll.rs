@@ -205,3 +205,116 @@ fn pet_street_runoff_and_repeat_keep_original_scene_links() {
         json!({"starts_48k":starts,"aggregate":done["card"]["poll"],"one_recording":true,"preview":4,"programme":1,"unique_ids":true})
     );
 }
+
+/// Drive the editor before start, then open two distinct polls from the same
+/// prepared collection. The result may select a preview, never a live take.
+#[test]
+#[ignore = "packaged media worker and a disposable Pet Street recording"]
+fn prepared_poll_collection_drives_two_reviewed_rounds() {
+    let (dir, _, mut p) = prepare("poll-collection");
+    let root = background::root();
+    let (room, deck) = crate::scene_studio::transfer::tests::install_pet_street(&root);
+    p.bind_room(room, &root.join("rooms").join(room.to_string()));
+    let mut editor = Editor::with_assets(deck.clone(), Ok(ImageStore::new(&root))).independent();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    load_preview(&ctx, &mut editor, 1);
+    p.open = true;
+    let click =
+        |p: &mut Panel, e: &mut Editor, label: &str| preload::click_in(&ctx, p, e, label, &[]);
+    for action in [
+        "投票题单",
+        "宠物街题单示例",
+        "确认追加题单",
+        "下一题",
+        "题目下移",
+        "上一题",
+        "上一题",
+    ] {
+        click(&mut p, &mut editor, action);
+        assert!(p.active.is_none());
+        assert_eq!(editor.ready().unwrap().id, 1);
+    }
+    let path = dir.join("下午场.orange-polls");
+    editor.poll_collection().0.fixture_export(&path);
+    // Rebuild with a fresh local editor and reload the reordered file. The
+    // chooser is the only part bypassed. Approval is still an actual click.
+    editor = Editor::with_assets(deck, Ok(ImageStore::new(&root))).independent();
+    load_preview(&ctx, &mut editor, 1);
+    editor.poll_collection().0.fixture_read(&path);
+    click(&mut p, &mut editor, "确认追加题单");
+    assert_eq!(editor.ready().unwrap().id, 1);
+    assert!(p.active.is_none());
+    click(&mut p, &mut editor, "投票题单");
+    begin(&mut p, &editor);
+    let start = wait(p.active.as_ref().unwrap(), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or_default() > 1200
+    });
+    assert_eq!(start["destinations"], json!([]));
+    let mut starts = vec![];
+    let mut summaries = vec![];
+    let mut prompts = vec![];
+    click(&mut p, &mut editor, "观众投票");
+    for (round, (voted, expected_scene, expected_options)) in
+        [(2, 2, 4), (3, 4, 3)].into_iter().enumerate()
+    {
+        click(&mut p, &mut editor, "从题单选题…");
+        if round > 0 {
+            click(&mut p, &mut editor, "下一题");
+        }
+        for action in ["填入本轮草稿", "预览投票", "确认上屏并开始投票"] {
+            assert!(p.active.as_ref().unwrap().state().snapshot["card"]["id"].is_null());
+            click(&mut p, &mut editor, action);
+        }
+        let prompt = wait(p.active.as_ref().unwrap(), |s| {
+            s["card"]["start_sample_48k"].is_u64()
+                && s["card"]["id"]
+                    .as_str()
+                    .is_some_and(|id| !prompts.iter().any(|s: &String| s == id))
+        });
+        assert_eq!(prompt["card"]["poll"]["choices"], expected_options);
+        assert_eq!(prompt["card"]["poll"]["inputs"], 0);
+        assert!(prompt["card"]["poll"]["counts"].is_null());
+        assert_eq!(prompt["recording"]["run"], start["recording"]["run"]);
+        assert_eq!(prompt["scene"]["id"], 1);
+        starts.push(prompt["card"]["start_sample_48k"].as_u64().unwrap());
+        prompts.push(prompt["card"]["id"].as_str().unwrap().to_owned());
+        click(&mut p, &mut editor, &format!("模拟投 {voted}"));
+        thread::sleep(Duration::from_millis(700));
+        click(&mut p, &mut editor, "提前结束投票");
+        wait(p.active.as_ref().unwrap(), |s| {
+            s["card"]["id"].is_null() && s["card"]["last"] == "hidden"
+        });
+        click(&mut p, &mut editor, "预览领先场景");
+        load_preview(&ctx, &mut editor, expected_scene);
+        let snapshot = p.active.as_ref().unwrap().state().snapshot;
+        assert_eq!(snapshot["scene"]["id"], 1);
+        assert_eq!(snapshot["scene"]["version"], 0);
+        summaries.push(json!({"choices":expected_options,"vote":voted,"preview":expected_scene}));
+        if round == 0 {
+            click(&mut p, &mut editor, "结束本轮并返回编辑");
+        } else {
+            click(&mut p, &mut editor, "预览投票结果");
+            assert!(p.active.as_ref().unwrap().state().snapshot["card"]["id"].is_null());
+            click(&mut p, &mut editor, "确认发布投票结果");
+            let output = wait(p.active.as_ref().unwrap(), |s| {
+                s["card"]["poll"]["counts"].is_array() && s["card"]["start_sample_48k"].is_u64()
+            });
+            assert_eq!(output["card"]["poll"]["counts"], json!([0, 0, 1]));
+            starts.push(output["card"]["start_sample_48k"].as_u64().unwrap());
+            thread::sleep(Duration::from_millis(800));
+        }
+    }
+    stop(&mut p);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let movie = orange_program::recording::recovery::inspect(&files[0]).unwrap();
+    assert!(movie.indexed && movie.frames > 65);
+    assert!(starts.windows(2).all(|s| s[0] < s[1]));
+    println!(
+        "Poll collection evidence {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),
+        "starts_48k":starts,"rounds":summaries,"programme":1,"frames":movie.frames,"recording_runs":1,
+        "last_counts":[0,0,1],"destinations":0,"explicit_review":true,"reopened_file":true})
+    );
+}

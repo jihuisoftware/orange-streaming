@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "question": "下一站去看谁？",
+      "seconds": 30,
+      "choices": [
+        {
+          "label": "橘猫",
+          "scene": {
+            "scene_id": 1,
+            "scene_sha256": "576fa36b3c9ad63ab8d3ee1aaa14c61153c49d7a9c9db814d1bdf7535fd7da60"
+          }
+        },
+        {
+          "label": "小狗",
+          "scene": {
+            "scene_id": 2,
+            "scene_sha256": "1aaec792b1e4c2f7ff512ad2b97288c57316f651f1383115a4e8e44391ae3074"
+          }
+        },
+        {
+          "label": "小兔",
+          "scene": {
+            "scene_id": 3,
+            "scene_sha256": "57657364eb6664532e7869c5d51366eae2b0bd4a7cc470c274bd57180dd76851"
+          }
+        },
+        {
+          "label": "鹦鹉",
+          "scene": {
+            "scene_id": 4,
+            "scene_sha256": "973554cae1b3073eb484c4cf06e36b0c9c03d60faa85346b98f80bec3f9c9747"
+          }
+        }
+      ]
+    },
+    {
+      "question": "小狗把球推过来了，怎么办？",
+      "seconds": 20,
+      "choices": [
+        {
+          "label": "扔远一点"
+        },
+        {
+          "label": "摸摸它"
+        },
+        {
+          "label": "一起跑"
+        }
+      ]
+    },
+    {
+      "question": "回家前再去哪里？",
+      "seconds": 25,
+      "choices": [
+        {
+          "label": "花篮看小兔",
+          "scene": {
+            "scene_id": 3,
+            "scene_sha256": "57657364eb6664532e7869c5d51366eae2b0bd4a7cc470c274bd57180dd76851"
+          }
+        },
+        {
+          "label": "花店找橘猫",
+          "scene": {
+            "scene_id": 1,
+            "scene_sha256": "576fa36b3c9ad63ab8d3ee1aaa14c61153c49d7a9c9db814d1bdf7535fd7da60"
+          }
+        },
+        {
+          "label": "街角听鹦鹉",
+          "scene": {
+            "scene_id": 4,
+            "scene_sha256": "973554cae1b3073eb484c4cf06e36b0c9c03d60faa85346b98f80bec3f9c9747"
+          }
+        }
+      ]
+    }
+  ]
+}

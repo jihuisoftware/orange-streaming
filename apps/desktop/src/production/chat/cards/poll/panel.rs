@@ -32,6 +32,9 @@ impl Form {
                 }
             }
         }
+        self.fields(ui, editor.saved_layouts());
+    }
+    pub(super) fn fields(&mut self, ui: &mut egui::Ui, scenes: &[orange_program::scene::Scene]) {
         ui.horizontal_wrapped(|ui| {
             ui.label("问题");
             if ui.button("宠物街示例").clicked() {
@@ -87,7 +90,7 @@ impl Form {
                     .suffix(" 秒"),
             );
         });
-        self.routes.edit(ui, &self.choices, editor);
+        self.routes.edit(ui, &self.choices, scenes);
     }
 }
 
@@ -221,6 +224,7 @@ impl Panel {
         editor: &mut Editor,
     ) {
         if s["card"]["poll_version"] != 1 || (!local(s) && sources.is_empty()) {
+            self.browsing = false;
             return;
         }
         let heading = if let Some(round) = &self.round {
@@ -302,6 +306,23 @@ impl Panel {
                             }
                         }
                     } else {
+                        if self.browsing {
+                            if ui.button("返回投票草稿").clicked() {
+                                self.browsing = false;
+                                return;
+                            }
+                            let (library, scenes) = editor.poll_collection();
+                            if library.show(ui, &mut self.form, scenes, true) {
+                                self.browsing = false;
+                                self.note.clear();
+                            }
+                            return;
+                        }
+                        if ui.button("从题单选题…").clicked() {
+                            self.browsing = true;
+                            self.note.clear();
+                            return;
+                        }
                         self.form.show(ui, sources, s, editor);
                     }
                     if let Some(kind) = next {
@@ -322,6 +343,7 @@ impl Panel {
                 }
             });
         if panel.body_returned.is_none() {
+            self.browsing = false;
             self.review = None;
         }
     }

@@ -1,3 +1,4 @@
+use crate::production::chat::cards::poll::Library as PollLibrary;
 #[cfg(windows)]
 use crate::room::{Room, RoomStore};
 use eframe::egui;
@@ -50,6 +51,7 @@ struct Preview {
 
 pub(crate) struct Editor {
     board: board::Board,
+    polls: Box<PollLibrary>,
     recent_session: Option<String>,
     deck: Deck,
     saved: Deck,
@@ -90,6 +92,7 @@ impl Editor {
         let motion = motion::Timeline::for_scene(deck.current());
         Self {
             board: Default::default(),
+            polls: Default::default(),
             recent_session: None,
             saved: deck.clone(),
             deck,
@@ -130,6 +133,12 @@ impl Editor {
             self.media.displayed_sample(id)?,
             self.preview.as_ref()?.pixels.as_chunks::<4>().0,
         ))
+    }
+    pub(crate) fn prepare_polls(&mut self, ui: &mut egui::Ui) {
+        self.polls.prepare(ui, &self.saved.scenes);
+    }
+    pub(crate) fn poll_collection(&mut self) -> (&mut PollLibrary, &[Scene]) {
+        (&mut self.polls, &self.saved.scenes)
     }
     pub(crate) fn saved_layouts(&self) -> &[Scene] {
         &self.saved.scenes

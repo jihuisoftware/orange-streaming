@@ -11,6 +11,8 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+mod collection;
+pub(crate) use collection::Library;
 mod panel;
 mod scenes;
 #[cfg(test)]
@@ -310,6 +312,7 @@ impl Round {
 #[derive(Default)]
 pub(in crate::production::chat) struct Panel {
     form: Form,
+    browsing: bool,
     round: Option<Round>,
     // Retain only the frozen previous totals until the new prompt is visible.
     previous: Option<Round>,
@@ -320,7 +323,7 @@ pub(in crate::production::chat) struct Panel {
 
 impl Panel {
     pub(in crate::production::chat) fn reviewing(&self) -> bool {
-        self.review.is_some()
+        self.review.is_some() || self.browsing
     }
     fn board(&self, sources: &Sources, s: &Value, next: Option<Next>) -> Result<Board> {
         if let Some(round) = &self.round {
@@ -401,6 +404,7 @@ impl Panel {
         Ok(())
     }
     fn cancel(&mut self, sources: &mut Sources, reason: &str) {
+        self.browsing = false;
         self.review = None;
         self.previous = None;
         if let Some(round) = self.round.take() {

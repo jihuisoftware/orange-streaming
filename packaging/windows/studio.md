@@ -261,6 +261,10 @@ The result separates connection time including DNS, TLS verification for RTMPS a
 
 ### 观众投票
 
+Use **投票题单** before the show to prepare up to 24 questions. Enter a question, choices, duration and optional preview scenes. Click **加入题单**. Use **另存题单…** to save the entries to a new .orange-polls file before closing the room. Select **宠物街题单示例** for a three-question rehearsal. On import, check all questions before appending. If scenes differ, **仅追加题目** discards all imported links.
+
+During a local scene show, open **观众投票 → 从题单选题…** and choose **填入本轮草稿**. Verify the current chat inputs, then preview and confirm as usual. Select the next question after ending this round. A winning scene needs a manual preview and a separate take. Files contain your question and choice text, durations and optional scene references. They contain no votes, channel settings or devices.
+
 使用本机场景开始录制或推流。独立工作台展开「录制与推流 → 观众投票」，Windows 房间展开「直播中控 → 观众投票」。不需要虚拟主持或模型。外部 RTMP 直转不支持画面叠加。
 
 1. **没有账号也能排练。** 不添加推流目标，开始本地录像。点「宠物街示例」，再点「预览投票」。核对两种画幅，点「确认上屏并开始投票」。用「模拟投 1」等按钮演练。问题、结果和场次记录均标明模拟。配置了推流目标的场次不提供模拟按钮。

@@ -903,7 +903,7 @@ impl Panel {
             }
         });
     }
-    fn setup(&mut self, ui: &mut egui::Ui, editor: &Editor) {
+    fn setup(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
         self.first_show(ui);
         ui.horizontal_wrapped(|ui| {
             ui.strong("节目源");
@@ -1036,6 +1036,7 @@ impl Panel {
                 None,
                 false,
             );
+            editor.prepare_polls(ui);
             if self.host.enabled {
                 self.speaker.prepare_model(ui);
             }

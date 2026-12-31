@@ -1,4 +1,4 @@
-//! Links live only in this editor. Nothing in a ballot or a poll command
+//! Resolved links live only in this editor. Nothing in a ballot or a poll command
 //! can select a scene or start a capture. Only the operator can request it.
 use super::Board;
 use crate::relay::scenes::Editor;
@@ -7,7 +7,7 @@ use orange_program::scene::{Scene, card::poll::MAX_CHOICES};
 
 #[derive(Default)]
 pub(super) struct Routes {
-    slots: [Option<Scene>; MAX_CHOICES],
+    pub(super) slots: [Option<Scene>; MAX_CHOICES],
     feedback: String,
 }
 
@@ -29,11 +29,10 @@ impl Routes {
         self.slots[index] = None;
         self.feedback.clear();
     }
-    pub(super) fn edit(&mut self, ui: &mut egui::Ui, choices: &[String], editor: &Editor) {
+    pub(super) fn edit(&mut self, ui: &mut egui::Ui, choices: &[String], scenes: &[Scene]) {
         self.feedback.clear();
         ui.collapsing("关联预览场景（可选）", |ui| {
-            let scenes = editor.saved_scenes();
-            ui.weak("投票结束后可以手动预览唯一领先的选项，观众无法直接切场。关联仅在本场有效。");
+            ui.weak("投票结束后可以手动预览唯一领先的选项，观众无法直接切场。题单只保存编号和内容摘要。");
             ui.horizontal_wrapped(|ui| {
                 if ui.button("按场景顺序关联").clicked() {
                     for (i, slot) in self.slots.iter_mut().take(choices.len()).enumerate() {
@@ -59,7 +58,7 @@ impl Routes {
                             if ui.selectable_label(slot.is_none(), "不关联").clicked() {
                                 *slot = None;
                             }
-                            for scene in &scenes {
+                            for scene in scenes {
                                 if ui
                                     .selectable_label(slot.as_ref() == Some(scene), name(scene))
                                     .clicked()

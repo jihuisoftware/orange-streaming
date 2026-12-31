@@ -1,5 +1,7 @@
 # Audience polls
 
+Use a [poll collection](poll-collections.md) to prepare multiple questions and scene links before starting a show. Each question goes through the normal preview and approval.
+
 The controls below also work in [Windows scene rooms](room-graphics.md) from 0.2.159. Open **直播中控** there.
 
 In the independent studio, ask a question on the programme, count numbered chat replies and review the totals before publishing them. You can also link each choice to a saved scene. When there is a clear winner, a button opens its local preview. A separate operator action takes it to air.
@@ -45,7 +47,7 @@ The same person may use different accounts or channels. The total is a count of 
 - The studio uses the first observed on-air prompt and its remaining programme time to bound message timestamps. Keep the studio clock accurate. Late messages, clock differences and platform delivery delays can affect totals. This is for audience participation, not a binding election.
 - A tie or zero votes gives no preview shortcut. A missing, modified or deleted linked scene cannot be opened through the shortcut. Opening a scene preview can activate bound capture devices. Check the device warning. The current programme and any running scene playlist stay in operation.
 - **取消投票并清空**, replacing or withdrawing the prompt, standby, handoff to the background, a selected chat retry or a changed streaming connection cancels the round. A connection problem on an excluded source leaves it intact. The prompt expires if the desk stops renewing its three-second lease. Recording and streaming have independent controls.
-- Votes and scene links stay in the current studio session. After counting, the desk drops the per-voter markers for this round. The ordinary inbox retains its own bounded replay protection. History records display actions and the published numbers in choice order. It omits question text, choice labels and viewer identifiers. Video and platform playback can show the approved words.
+- Votes stay in the current studio session. An operator can explicitly save scene references in a collection. After counting, the desk drops the per-voter markers for this round. The ordinary inbox retains its own bounded replay protection. History records display actions and the published numbers in choice order. It omits question text, choice labels and viewer identifiers. Video and platform playback can show the approved words.
 
 ### Break a tie or repeat a question
 

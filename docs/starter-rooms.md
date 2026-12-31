@@ -4,6 +4,8 @@ Open **Orange Streaming 独立工作台** or run `orange-streaming.exe --scene-s
 
 ## Choose a starting point
 
+The Pet Street example also has a [three-question poll collection](poll-collections.md). Open **投票题单 → 宠物街题单示例** before starting a recording to practice choosing the next shot with simulated votes.
+
 | Room | What you get | Try this first |
 | --- | --- | --- |
 | **宠物街 · 午后散步** | Four crops of a single street illustration, four public information cards, a linked playlist and six draft reference entries | Open the [four-stop prompter guide](prompter.md#present-the-pet-street-tour) and follow the confirmed scene changes. Rehearse [a viewer poll](audience-polls.md) separately. |

@@ -2,7 +2,7 @@
 //! workflow. The worker receives only the approved card, never a row handle,
 //! author, provider message ID or draft.
 pub(crate) mod deck;
-pub(super) mod poll;
+pub(crate) mod poll;
 use super::{RowId, Source, connection, now};
 use crate::production::nonce;
 #[cfg(test)]

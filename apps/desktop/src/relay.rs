@@ -1171,6 +1171,9 @@ impl Relay {
                 );
             }
             if let Some(editor) = &mut self.scenes {
+                if self.snapshot.is_none() && !self.starting {
+                    editor.prepare_polls(ui);
+                }
                 editor.use_capture_scope(&self.capture_scope);
                 editor.select_actor(asset, actor_name);
                 ui.group(|ui| editor.show(ui, store, room));
