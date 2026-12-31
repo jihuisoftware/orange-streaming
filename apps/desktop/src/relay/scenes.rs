@@ -13,6 +13,7 @@ mod capture;
 #[cfg(windows)]
 pub(super) use capture::timing_status;
 pub(crate) use capture::{on_air_health, size_warning};
+mod balance;
 mod board;
 #[cfg(test)]
 pub(crate) use board::tests::press as choose_in_editor;
@@ -72,6 +73,7 @@ pub(crate) struct Editor {
     replacement: Option<replace::Panel>,
     bindings: Option<rebind::Panel>,
     motion: motion::Timeline,
+    balance: balance::Picker,
     masks: masks::Panel,
     start: Instant,
     error: String,
@@ -112,6 +114,7 @@ impl Editor {
             reuse: None,
             replacement: None,
             bindings: None,
+            balance: Default::default(),
             masks: Default::default(),
             motion,
             start: Instant::now(),
@@ -168,6 +171,7 @@ impl Editor {
     pub fn ready(&self) -> Option<&Scene> {
         (self.error.is_empty()
             && !self.masks.active()
+            && !self.balance.active()
             && !self.placement.active()
             && self.arrange.is_none()
             && !self.crop.active()
@@ -206,6 +210,7 @@ impl Editor {
         self.arrange = None;
         self.board.close();
         self.recent_session = None;
+        self.balance = Default::default();
         self.masks = Default::default();
         self.placement.cancel();
         self.crop = Default::default();
@@ -301,6 +306,7 @@ impl Editor {
     fn select_top(&mut self) {
         self.arrange = None;
         self.motion = motion::Timeline::for_scene(self.deck.current());
+        self.balance = Default::default();
         self.masks = Default::default();
         self.layer = self.deck.current().layers.last().map(|l| l.id);
         self.placement.cancel();
@@ -320,11 +326,12 @@ impl Editor {
         self
     }
     pub(crate) fn browsing(&self, ctx: &egui::Context) -> bool {
-        self.board.active(ctx) || self.bindings.is_some()
+        self.board.active(ctx) || self.bindings.is_some() || self.balance.active()
     }
     pub fn pending(&self) -> bool {
         self.saved != self.deck
             || self.masks.active()
+            || self.balance.active()
             || self.placement.active()
             || self.arrange.is_some()
             || self.crop.active()
@@ -810,6 +817,11 @@ impl Editor {
                 add(ui);
             }
         });
+        self.balance
+            .retain(self.deck.current(), self.canvas, self.layer, ui.ctx());
+        if self.arrange.is_some() {
+            self.balance = Default::default();
+        }
         self.masks
             .retain(self.deck.current(), self.canvas, self.layer, ui.ctx());
         if self
@@ -928,6 +940,8 @@ impl Editor {
                 ui.visuals().error_fg_color,
                 format!("草稿未保存：{}", self.error),
             );
+        } else if self.balance.active() {
+            ui.weak("等待选择灰白参考 · Esc 取消");
         } else if self.crop.active() {
             ui.weak("裁剪尚未保存 · 预览后点「应用裁剪」 · Esc 取消");
         } else if self.placement.active() {
@@ -981,6 +995,10 @@ impl Editor {
         jump
     }
     fn inspector(&mut self, ui: &mut egui::Ui) {
+        if self.balance.active() {
+            self.balance.controls(ui);
+            return;
+        }
         if self.crop.active() {
             ui.strong("画布裁剪");
             ui.label("拖出要保留的区域。拖动选区可平移，边角控制点可调整范围。按住 Shift 拖角保持选框比例。");
@@ -1064,7 +1082,12 @@ impl Editor {
                 }
                 self.motion.properties(ui,scene.id,layer,self.canvas);
                 rect_controls(ui, "裁剪", &mut layer.layout_mut(self.canvas).crop);
-                effects::panel(ui, scene.id, layer, self.canvas);
+                let layout=layer.layout(self.canvas);
+                let can_pick=layout.visible && layout.opacity==100 && !self.masks.active()
+                    && !self.placement.active() && self.arrange.is_none();
+                if effects::panel(ui, scene.id, layer, self.canvas,can_pick) {
+                    self.balance.begin(scene.id,self.canvas,layer);
+                }
             });
         }
         if let Some(id) = self.layer
@@ -1127,7 +1150,8 @@ impl Editor {
             if self.arrange.is_some() {
                 return;
             }
-            if !self.masks.active()
+            if !self.balance.active()
+                && !self.masks.active()
                 && !self.placement.active()
                 && self
                     .crop
@@ -1136,7 +1160,8 @@ impl Editor {
                 self.preview = None;
                 self.render_error = None;
             }
-            if !self.masks.active()
+            if !self.balance.active()
+                && !self.masks.active()
                 && !self.crop.active()
                 && self.placement.controls(
                     ui,
@@ -1317,6 +1342,17 @@ impl Editor {
         let canvas = self.canvas;
         if let Some(group) = &mut self.arrange {
             if group.interact(ui, &res, &self.placement) {
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            return;
+        }
+        self.balance.retain(scene, canvas, self.layer, ui.ctx());
+        if self.balance.active() {
+            if self
+                .balance
+                .draw(ui, &res, scene, p, &self.capture.frames.issues)
+            {
                 self.preview = None;
                 ui.ctx().request_repaint();
             }

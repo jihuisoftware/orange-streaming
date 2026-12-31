@@ -1,3 +1,4 @@
+mod balance;
 mod blackout;
 mod shadow;
 mod slides;

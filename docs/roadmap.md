@@ -468,6 +468,8 @@ Test [scheduled mix recall](automatic-mix.md) with a detached controller, paused
 
 For [scene changes with mix recall](scene-mix-take.md), check both output layouts and every audio bus at the same programme sample. Verify that an invalid recall keeps the outgoing visit and that master mute survives a dissolve.
 
+Use [white balance and midtones](white-balance.md) to match cameras, media and presenters. Verify that a masked or partly transparent patch cannot serve as a neutral reference, that the second orientation remains independent and that the clean recording retains color correction on included layers.
+
 The development build supports [per-layout shadows and glows](layer-shadows.md) on visual layers. Verify masked sources, transparent presenter edges, motion, live fades and clean recording on both canvases before use.
 
 根据[开源项目调研和现有代码对照](open-source-review.md)，先用测试源打通节目输入、时钟和输出，再接入真实设备。保留目前的 Rust 媒体进程。

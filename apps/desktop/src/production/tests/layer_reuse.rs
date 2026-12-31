@@ -1,6 +1,7 @@
 //! Reuse two layouts of one local MP4 while a single copy is on air. The
 //! omitted donor owns the source mask. Measure the programme at the receivers.
 use super::*;
+mod balance;
 mod parallel;
 mod picture;
 mod replace;
@@ -8,6 +9,77 @@ mod shadows;
 use crate::relay::scenes::PlacementDesk;
 use orange_program::scene::{Input, Rect, Scene, media::Clip};
 use std::path::Path;
+
+fn verify_effect(
+    scene: Scene,
+    mut panel: Panel,
+    dir: std::path::PathBuf,
+    rate: Rate,
+    measure: impl Fn(&Path, Rate, u64, bool, bool) -> Value,
+) -> Value {
+    let root = background::root();
+    let store = ImageStore::new(&root);
+    let bundle = dir.join("effect.orange-scene");
+    store.export_scene(&scene, &bundle).unwrap();
+    let mut deck = Deck::default();
+    deck.scenes[0] = store.import_scene(&bundle).unwrap();
+    assert_eq!(scene, deck.scenes[0]);
+    let mut desk = PlacementDesk::with_deck(&root, deck);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while desk.editor.ready().is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "waiting for the imported image preview"
+        );
+        desk.draw(vec![]);
+        thread::sleep(Duration::from_millis(15));
+    }
+    let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let [a, b] = ports
+        .each_ref()
+        .map(|p| p.local_addr().unwrap().to_string());
+    drop(ports);
+    panel.destinations = vec![
+        destination(&a, Canvas::Landscape),
+        destination(&b, Canvas::Portrait),
+    ];
+    panel.profile.rate = rate;
+    panel.open = true;
+    let recording = panel.recording.as_mut().unwrap();
+    recording.clean = true;
+    recording.canvas = Some(Canvas::Landscape);
+    let mut wide = listen(&dir, &a, "wide");
+    let mut tall = listen(&dir, &b, "tall");
+    begin(&mut panel, &desk.editor);
+    let state = wait(panel.active.as_ref().unwrap(), |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 5100
+            && s["destinations"]
+                .as_array()
+                .is_some_and(|ds| ds.len() == 2 && ds.iter().all(|d| d["state"] == "sending"))
+    });
+    assert_eq!(state["recording"]["clean"], true);
+    for d in state["destinations"].as_array().unwrap() {
+        assert_eq!(d["quality"]["retries"], 0);
+        assert_eq!(d["quality"]["skipped_frames"], 0);
+    }
+    stop(&mut panel);
+    finish(&mut wide);
+    finish(&mut tall);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let origin = |i: usize| {
+        state["destinations"][i]["source_origin_ms"]
+            .as_u64()
+            .unwrap()
+            * 48
+    };
+    let measurements = [
+        measure(&dir.join("wide.flv"), rate, origin(0), false, false),
+        measure(&dir.join("tall.flv"), rate, origin(1), true, false),
+        measure(&files[0], rate, 0, false, true),
+    ];
+    json!({"fps":rate.fps(),"outputs":measurements,"skips":0,"retries":0,"package_roundtrip":true})
+}
 
 const COVER: Rect = Rect {
     x: 400,

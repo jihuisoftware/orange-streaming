@@ -1,5 +1,7 @@
 //! Per-canvas styling. Crop is always expressed in the original source axes.
 //! Pixel operations use straight alpha, leaving shared capture and decoder frames untouched.
+mod balance;
+pub use balance::Balance;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -73,6 +75,8 @@ pub struct Effects {
     pub brightness: i16,
     pub contrast: i16,
     pub saturation: i16,
+    #[serde(skip_serializing_if = "Balance::neutral")]
+    pub balance: Balance,
     pub key: Option<Key>,
     /// Percentage of the shorter displayed edge.
     pub radius: u8,
@@ -91,6 +95,7 @@ impl Default for Effects {
             brightness: 0,
             contrast: 0,
             saturation: 0,
+            balance: Balance::default(),
             key: None,
             radius: 0,
             border: 0,
@@ -104,7 +109,8 @@ impl Effects {
         *self == Self::default()
     }
     pub fn validate(&self) -> Result<(), &'static str> {
-        if self.radius > 50
+        if !self.balance.valid()
+            || self.radius > 50
             || self.border > 100
             || self.shadow.is_some_and(|s| {
                 !(-250..=250).contains(&s.x)
@@ -210,11 +216,17 @@ pub(super) struct Filter {
     matte: [u8; 256],
     suppress: [u8; 256],
     saturation: i32,
+    balance: Option<Box<[[u8; 256]; 3]>>,
     tone: [u8; 256],
 }
 impl Filter {
     pub fn prepare(fx: Effects) -> Option<Box<Self>> {
-        if fx.key.is_none() && fx.brightness == 0 && fx.contrast == 0 && fx.saturation == 0 {
+        if fx.key.is_none()
+            && fx.balance.neutral()
+            && fx.brightness == 0
+            && fx.contrast == 0
+            && fx.saturation == 0
+        {
             return None;
         }
         // Key from excess green/blue before colour correction. Preserve neutral
@@ -231,18 +243,24 @@ impl Filter {
             let adjusted = (i as f64 - 127.5) * (1. + f64::from(fx.contrast) / 100.)
                 + 127.5
                 + 2.55 * f64::from(fx.brightness);
-            adjusted.round().clamp(0., 255.) as u8
+            if fx.balance.gamma == 100 {
+                adjusted.round().clamp(0., 255.) as u8
+            } else {
+                let power = 100. / f64::from(fx.balance.gamma.clamp(50, 200));
+                ((adjusted / 255.).clamp(0., 1.).powf(power) * 255.).round() as u8
+            }
         });
         Some(Box::new(Self {
             screen: fx.key.map(|k| k.screen),
             matte,
             suppress,
             tone,
+            balance: fx.balance.tables(),
             saturation: 256 + i32::from(fx.saturation) * 256 / 100,
         }))
     }
     #[inline]
-    pub fn apply(&self, mut pixel: [u8; 4]) -> [u8; 4] {
+    pub(super) fn keyed(&self, mut pixel: [u8; 4]) -> [u8; 4] {
         if let Some(screen) = self.screen {
             let (channel, other) = match screen {
                 Screen::Green => (1, 2),
@@ -255,6 +273,19 @@ impl Filter {
             }
             pixel[3] = ((u32::from(pixel[3]) * u32::from(alpha) + 127) / 255) as u8;
             pixel[channel] -= self.suppress[excess];
+        }
+        pixel
+    }
+    #[inline]
+    pub fn apply(&self, pixel: [u8; 4]) -> [u8; 4] {
+        let mut pixel = self.keyed(pixel);
+        if pixel[3] == 0 && self.screen.is_some() {
+            return [0; 4];
+        }
+        if let Some(tables) = &self.balance {
+            for i in 0..3 {
+                pixel[i] = tables[i][pixel[i] as usize];
+            }
         }
         if self.saturation != 256 {
             let y = (54 * i32::from(pixel[0])

@@ -12,6 +12,8 @@ The moon, stars, clouds, station name and opening message are editable layers. S
 
 [Portrait layout](evidence/moonlight-portrait.png) · Both frames were rendered from the same scene at 2.8 seconds.
 
+Use [white balance and midtones](white-balance.md) to match a foreground with the background lighting. The shadow keeps its own color and opacity.
+
 ## Prepare a shot
 
 1. In the independent studio or a local Windows scene room, select a visual layer and one orientation. Leave some space between the layer and the canvas edges. A picture filling the whole canvas can hide its own shadow.

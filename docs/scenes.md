@@ -510,12 +510,14 @@ The [start countdown](recording-start.md) belongs to the running worker and the 
 
 ## 0.2.15 图层效果与内置示例
 
+The [white balance picker](white-balance.md) samples a five-by-five patch in the programme draft. Color changes affect only the selected layout. Source masks, chroma alpha, borders and shadow color remain independent.
+
 The development build adds [shadows and glows](layer-shadows.md) after keying, masking and framing. The shadow follows the display shape and is excluded with its owner from clean recordings.
 
 「图层效果」位于位置和裁剪下方。每个画幅独立保存一套参数，支持复制到另一画幅、重置、撤销和重做。锁定图层后不可改动。纯音频图层不显示画面设置。场景清单只在效果偏离默认值时写入 `effects`。旧场景没有该字段时保留原样。带有新效果的场景需在 0.2.15 或更新版本使用。
 
 1. 裁剪以原始素材为准，之后按所选方向转动 90° 或 180°，再水平镜像或上下翻转。保持比例时按旋转后尺寸适配图层。采集分辨率改变后重新计算映射。
-2. 绿幕和蓝幕按目标通道相对另外两个通道的色差生成透明度。提高门槛可以保留更多主体颜色。边缘柔化调节透明度过渡，去溢色衰减残留的目标色。透明度与原始像素的透明度相乘。之后做饱和度、对比度和亮度调整。此方法依赖背景颜色，主体与背景相近时需要人工核对。
+2. 绿幕和蓝幕按目标通道相对另外两个通道的色差生成透明度。提高门槛可以保留更多主体颜色。边缘柔化调节透明度过渡，去溢色衰减残留的目标色。透明度与原始像素的透明度相乘。之后依次做白平衡、饱和度、对比度与亮度、中间调调整。此方法依赖背景颜色，主体与背景相近时需要人工核对。
 3. 圆角半径按显示短边的 0–50% 计算。边框向内绘制，宽度为短边的 0–100‰，非零时至少一个像素。最后合并图层透明度。动态视频、采集和角色帧保留原像素，另一画幅和其他引用不会被修改。失去采集时使用原有中性占位色或整场备用策略。
 4. 预览、节目、录像和网络输出复用同一合成逻辑。无音轨 MP4 在首次加载与每次循环时按首个可解码画面的显示时刻对齐。带音轨素材保留原来的音画时差。预览也能显示第一帧。
 5. [小橘直播间](../assets/templates/OrangeLive.orange-scene)含项目原创小橘角色制作的三秒绿幕视频、两张背景图、色块与三个可编辑文字图层。模板不依赖角色渲染进程或外部文件。内置示例与外部导入复用同一套场景和素材校验，追加新场景，保留原房间已有场景。

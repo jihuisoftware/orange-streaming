@@ -1152,6 +1152,80 @@ fn editor_keeps_canvas_layouts_separate_and_reopens_saved_draft() {
 }
 
 #[test]
+fn white_balance_picker_uses_the_preview_and_is_a_single_undoable_edit() {
+    let mut ui = Ui::new();
+    ui.ctx.style_mut(|s| s.animation_time = 0.);
+    let mut deck = Deck::default();
+    let mut scene = Scene::new(1, "Colour".into());
+    scene
+        .add(Input::Solid {
+            rgb: [95, 135, 154],
+        })
+        .unwrap();
+    deck.scenes[0] = scene;
+    deck.selected = 1;
+    ui.store.save_scenes(&mut ui.room, &deck).unwrap();
+    ui.editor = Editor::new(ui.store.scenes().unwrap());
+    for label in ["图层效果", "白平衡与中间调", "提亮中间调", "点选灰白参考…"]
+    {
+        ui.click(label);
+    }
+    assert!(ui.editor.pending() && ui.editor.ready().is_none());
+    ui.click("取消取样");
+    assert!(!ui.editor.balance.active());
+    ui.click("点选灰白参考…");
+    let before = ui.room.revision;
+    let frame = ui.draw(vec![]);
+    let id = ui.editor.preview.as_ref().unwrap().texture.id();
+    let p = ui
+        .ctx
+        .tessellate(frame.shapes, frame.pixels_per_point)
+        .into_iter()
+        .find_map(|s| match s.primitive {
+            egui::epaint::Primitive::Mesh(m) if m.texture_id == id => {
+                Some(m.calc_bounds().center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    ui.draw(vec![Event::PointerMoved(p), button(p, true)]);
+    ui.draw(vec![button(p, false)]);
+    ui.draw(vec![]);
+    assert_eq!(ui.room.revision, before + 1);
+    assert!(!ui.editor.balance.active());
+    let read = |ui: &Ui| {
+        ui.store.scenes().unwrap().current().layers[0]
+            .landscape
+            .effects
+            .balance
+    };
+    let correction = read(&ui);
+    assert_eq!(correction.gamma, 130);
+    assert!(correction.warmth > 0 && correction.tint > 0);
+    assert!(
+        ui.store.scenes().unwrap().current().layers[0]
+            .portrait
+            .effects
+            .balance
+            .neutral()
+    );
+    ui.click("撤销");
+    assert_eq!(read(&ui).warmth, 0);
+    ui.click("重做");
+    assert_eq!(read(&ui), correction);
+    ui.click("复制效果到竖屏");
+    assert_eq!(
+        ui.store.scenes().unwrap().current().layers[0]
+            .portrait
+            .effects
+            .balance,
+        correction
+    );
+    ui.click("还原色彩");
+    assert!(read(&ui).neutral());
+}
+
+#[test]
 fn effects_are_scoped_to_the_canvas_and_support_copy_undo_and_reset() {
     let mut ui = Ui::new();
     ui.ctx.style_mut(|s| s.animation_time = 0.);

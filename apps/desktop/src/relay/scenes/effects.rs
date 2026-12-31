@@ -7,7 +7,14 @@ use orange_program::{
     },
 };
 
-pub(super) fn panel(ui: &mut egui::Ui, scene: u32, layer: &mut Layer, canvas: Canvas) {
+pub(super) fn panel(
+    ui: &mut egui::Ui,
+    scene: u32,
+    layer: &mut Layer,
+    canvas: Canvas,
+    can_pick: bool,
+) -> bool {
+    let mut pick = false;
     let other = match canvas {
         Canvas::Landscape => Canvas::Portrait,
         Canvas::Portrait => Canvas::Landscape,
@@ -77,6 +84,7 @@ pub(super) fn panel(ui: &mut egui::Ui, scene: u32, layer: &mut Layer, canvas: Ca
                     fx.brightness = 0;
                     fx.contrast = 0;
                     fx.saturation = 0;
+                    fx.balance = Default::default();
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -145,10 +153,43 @@ pub(super) fn panel(ui: &mut egui::Ui, scene: u32, layer: &mut Layer, canvas: Ca
                 });
                 ui.weak("投影跟随抠像后的轮廓。偏移和柔化按显示短边计算，正值向右、向下。");
             }
+            egui::CollapsingHeader::new("白平衡与中间调")
+                .id_salt(("layer-balance", scene, id, canvas.key()))
+                .show(ui, |ui| {
+                    let b = &mut fx.balance;
+                    ui.add(egui::Slider::new(&mut b.warmth, -100..=100).text("色温 · 冷 → 暖"));
+                    ui.add(egui::Slider::new(&mut b.tint, -100..=100).text("色调 · 绿 → 品红"));
+                    ui.add(
+                        egui::Slider::new(&mut b.gamma, 50..=200)
+                            .suffix("%")
+                            .text("中间调"),
+                    );
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.small_button("偏暖").clicked() {
+                            b.warmth = 45;
+                        }
+                        if ui.small_button("偏冷").clicked() {
+                            b.warmth = -45;
+                        }
+                        if ui.small_button("提亮中间调").clicked() {
+                            b.gamma = 130;
+                        }
+                        if ui.small_button("还原白平衡").clicked() {
+                            b.warmth = 0;
+                            b.tint = 0;
+                        }
+                    });
+                    pick = ui
+                        .add_enabled(can_pick, egui::Button::new("点选灰白参考…"))
+                        .on_disabled_hover_text("请先完成其他编辑，并将该层设为显示且完全不透明。")
+                        .clicked();
+                    ui.weak("参考点只校正色温与色调。中间调默认 100%，提高可提亮暗部。");
+                });
             ui.weak("圆角半径与边框宽度按图层短边计算。修改只影响预览，切到直播后才会播出。");
         });
     if copy {
         let settings = *fx;
         layer.layout_mut(other).effects = settings;
     }
+    pick
 }

@@ -1038,6 +1038,10 @@ Windows 在按住提问期间准备本机识别器，松开后才送入本次语
 
 Choose **添加光影暖场** to append the built-in **月光电台 · 暖场** scene. Edit the title and animated moon independently on each canvas. The example is silent. Adding it does not take it live.
 
+To match the color of two sources, select an unlocked layer and expand **图层效果 → 白平衡与中间调**. Use **色温** to move between cool and warm, **色调** to correct green or magenta, and **中间调** to lighten or darken midtones. Start at 100% for midtones.
+
+For a quick correction choose **点选灰白参考…**. Click a flat neutral gray surface in the programme draft, away from highlights, borders and other layers. The sample uses a 5 × 5 patch. If the selection fails, try another area or press Escape. Review each canvas before taking the scene. **还原白平衡** resets the two color axes. **还原色彩** also resets midtones, saturation, contrast and brightness.
+
 Use **柔和阴影** to add depth or **暖色光晕** to add a centered glow. Set the color, strength, horizontal and vertical offsets and softness for this orientation. The offsets and softness are thousandths of the fitted short edge. A positive offset moves right or down. Uncheck **图层投影** to remove it. Masked areas cast an opaque cover. The effect follows its owner during movement and fades and is excluded together with the layer from clean recordings. Use compatible builds on all receiving desks.
 
 1. 在「直播中控 → 场景制作」选择画幅和图层，展开「图层效果」。锁定的图层需先解锁，纯音频素材不显示画面控制。

@@ -46,6 +46,10 @@ $env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.188/orange-m
 cargo test --locked -p orange-media-worker --test interop recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection -- --ignored --exact --nocapture
 ```
 
+## Match source colors
+
+In the scene editor, expand **图层效果 → 白平衡与中间调**. Adjust each canvas independently, or [select a neutral reference](white-balance.md) in the programme draft. Verify both layouts and the clean view before a take.
+
 ## Schedule recording during a live show
 
 Choose **选择目录并设置录像…** and enable [定时开录](recording-start.md). Check the folder and settings, confirm the delay and verify the countdown. The worker can start recording in the background. Cancel before expiry to prevent recording. A new file waits for the next eligible keyframe.
