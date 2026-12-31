@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · White balance and midtones (0.2.188 development preview)
+
+[Source dcf7c5f3](https://github.com/jihuisoftware/orange-streaming/commit/dcf7c5f3ec094ecc429c89574500dd3652fbd624) · [Operator guide](white-balance.md) · [Practice scene](../assets/templates/GrayCard.orange-scene) · [Measurements and hashes](evidence/windows-white-balance-0.2.188.json)
+
+- Each canvas can correct the selected layer's color cast and midtones. A 5 × 5 reference in the draft produces an undoable edit. Tests covered unavailable inputs, occlusion, transparent regions, chroma keys, rotated source masks, legacy settings, scene packages and asset-free layouts.
+- The practice scene rendered in both orientations. Selecting the original patch with RGB (95, 135, 154) produced warmth 68 and tint 24, matching the neutral patch with RGB (128, 128, 128) at 100% midtones.
+- At 25 and 30 fps the encoded trial checked 918 decoded frames across two loopback streams and a clean MP4. Maximum channel error was 4 out of 255. Both connections reported zero retries and zero skips. A separate keyed shadow and opacity regression also passed.
+- Verified 11 files and the embedded sample in `target/portable-0.2.188-white-balance/orange-streaming.exe`. A separate 720p25 trial recorded 10,069 ms at 25.05 fps. The workspace passed 1,270 tests with 438 ignored. Two selected output tests passed separately. Formatting and strict Windows Clippy passed, along with strict Clippy for the programme, desktop, session and media worker crates on both Mac targets.
+- [Native workflow 216](https://github.com/jihuisoftware/orange-streaming/actions/runs/52909615232) was pending at review. The earlier [Intel Mac storage trial](https://github.com/jihuisoftware/orange-streaming/actions/runs/52899672141/job/163776973963) reported one skipped frame and one late reply. Native Mac timing, physical camera and lighting trials, real platforms, endurance and installation checks remain open.
+
 ## 2026-12-31 · Fixed recording windows (0.2.188 development preview)
 
 [Source 38ae4acc](https://github.com/jihuisoftware/orange-streaming/commit/38ae4acc0e7969c1a519c1b36b61447ecda96672) · [Operator guide](recording-windows.md) · [Measurements and hashes](evidence/windows-recording-windows-0.2.188.json)

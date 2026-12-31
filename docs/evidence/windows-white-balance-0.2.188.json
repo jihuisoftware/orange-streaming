@@ -1,0 +1,323 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "dcf7c5f3ec094ecc429c89574500dd3652fbd624",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-white-balance",
+  "sha256": {
+    "orange-avatar-worker.exe": "23a63d649d26d7c66fe4b46f0df09851a0d84877aded3aa3caae2ae15d31a51b",
+    "orange-media-worker.exe": "2de4d687a723d8418f1df6f35116ddd8aa4fc09af115a63b5d28df51515dcd26",
+    "orange-streaming.exe": "ba7b81f52d540f04cf34f83a3eb70915066ddc1a1b61487c0cd7e7bb1aa0d07f",
+    "orange-team-server.exe": "32373e1bba341d6c51cd281180d2ae019a04848315944787a0e256bd31286a13",
+    "portable.json": "604a8403f765976c4f6ada7ca9556ddf5dc86ca07c0eff83be2c41d014206472",
+    "studio.md": "855eadc71a02e2d985723bfc2e55bc0125135b678041a74c090c0bb2d1e1412a"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "white_balance_survives_scene_transfer_and_clean_output",
+      "keyed_shadow_follows_layer_fade_and_stays_out_of_clean_recording"
+    ],
+    "rust": {
+      "bins": 38,
+      "passed": 1270,
+      "failed": 0,
+      "ignored": 438,
+      "threads": 2
+    }
+  },
+  "reference": {
+    "scene": "assets/templates/GrayCard.orange-scene",
+    "rendered": [
+      "docs/evidence/gray-card-landscape.png",
+      "docs/evidence/gray-card-portrait.png"
+    ],
+    "source": [
+      95,
+      135,
+      154
+    ],
+    "picked": {
+      "warmth": 68,
+      "tint": 24,
+      "gamma": 100
+    },
+    "corrected": [
+      128,
+      128,
+      128
+    ]
+  },
+  "method": [
+    "Built and tested a clean snapshot. Separately checked the current working directory with its local changes present. The Windows room editor test clicked a reference in the rendered preview and checked cancellation, a single undo, redo, copy and reset.",
+    "The practice scene was imported through the scene reader. Both previews were rendered by the compositor. In each layout selecting A produced the existing settings of B. The original source remained intact.",
+    "A separate fixture exported and reimported a scene containing a synthetic PNG. Landscape used the picker and 130 percent midtones. Portrait used a manual warmth of -60. Both canvases included a green field, an opaque reference, a masked strip, transparency and a foreground overlay.",
+    "At 25 and 30 fps FFmpeg decoded both RTMP loopback receivers and a clean MP4. Five positions on each frame checked the key, reference, overlay, mask and transparency. FFprobe checked packet timing. A separate shadow and alpha fade exercise used the same three outputs."
+  ],
+  "decoded_balance_frames": 918,
+  "encoded": [
+    {
+      "balance": {
+        "gamma": 130,
+        "tint": 24,
+        "warmth": 68
+      },
+      "fps": 25,
+      "outputs": [
+        {
+          "aac_packets": 261,
+          "clean": false,
+          "expected_rgb": [
+            150,
+            150,
+            150
+          ],
+          "frames": 139,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "peak_rgb_error": 3,
+          "portrait": false
+        },
+        {
+          "aac_packets": 261,
+          "clean": false,
+          "expected_rgb": [
+            72,
+            135,
+            178
+          ],
+          "frames": 139,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "peak_rgb_error": 4,
+          "portrait": true
+        },
+        {
+          "aac_packets": 261,
+          "clean": true,
+          "expected_rgb": [
+            150,
+            150,
+            150
+          ],
+          "frames": 139,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "peak_rgb_error": 3,
+          "portrait": false
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    },
+    {
+      "balance": {
+        "gamma": 130,
+        "tint": 24,
+        "warmth": 68
+      },
+      "fps": 30,
+      "outputs": [
+        {
+          "aac_packets": 261,
+          "clean": false,
+          "expected_rgb": [
+            150,
+            150,
+            150
+          ],
+          "frames": 167,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "peak_rgb_error": 3,
+          "portrait": false
+        },
+        {
+          "aac_packets": 261,
+          "clean": false,
+          "expected_rgb": [
+            72,
+            135,
+            178
+          ],
+          "frames": 167,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "peak_rgb_error": 4,
+          "portrait": true
+        },
+        {
+          "aac_packets": 261,
+          "clean": true,
+          "expected_rgb": [
+            150,
+            150,
+            150
+          ],
+          "frames": 167,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "peak_rgb_error": 3,
+          "portrait": false
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    }
+  ],
+  "shadow_regression": [
+    {
+      "fps": 25,
+      "outputs": [
+        {
+          "audio_packets": 261,
+          "clean": false,
+          "faded": 10,
+          "frames": 139,
+          "full": 8,
+          "max_channel_error": 2,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "partial": 121,
+          "portrait": false,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 261,
+          "clean": false,
+          "faded": 10,
+          "frames": 139,
+          "full": 8,
+          "max_channel_error": 2,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "partial": 121,
+          "portrait": true,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 261,
+          "clean": true,
+          "faded": 0,
+          "frames": 139,
+          "full": 0,
+          "max_channel_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "partial": 0,
+          "portrait": false,
+          "shadow_range": null
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    },
+    {
+      "fps": 30,
+      "outputs": [
+        {
+          "audio_packets": 260,
+          "clean": false,
+          "faded": 10,
+          "frames": 166,
+          "full": 8,
+          "max_channel_error": 2.333333333333343,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "partial": 148,
+          "portrait": false,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 260,
+          "clean": false,
+          "faded": 10,
+          "frames": 166,
+          "full": 8,
+          "max_channel_error": 2.333333333333343,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "partial": 148,
+          "portrait": true,
+          "shadow_range": [
+            39,
+            198
+          ]
+        },
+        {
+          "audio_packets": 260,
+          "clean": true,
+          "faded": 0,
+          "frames": 166,
+          "full": 0,
+          "max_channel_error": 0,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "partial": 0,
+          "portrait": false,
+          "shadow_range": null
+        }
+      ],
+      "package_roundtrip": true,
+      "retries": 0,
+      "skips": 0
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.05,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Relative adjustments in encoded RGB. The test uses synthetic media and does not validate a particular camera, display or real lighting setup.",
+    "Native Mac, platform, physical capture, endurance and installation checks remain open."
+  ]
+}
