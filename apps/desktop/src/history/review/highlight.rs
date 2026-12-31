@@ -13,6 +13,7 @@ use std::{
     },
     time::Duration,
 };
+mod live;
 #[cfg(test)]
 mod tests;
 
@@ -50,6 +51,7 @@ pub(super) struct Panel {
     saved: Option<PathBuf>,
     pub(super) replay: Option<PathBuf>,
     preview: bool,
+    silent: bool,
     pub(super) focus: Option<super::super::marks::Focus>,
 }
 
@@ -106,13 +108,19 @@ impl Panel {
         let Some(plan) = self.prepared.take() else {
             return;
         };
+        let silent = self.silent;
         self.spawn(ctx, true, move |signal| {
-            let bytes = plan.save(&path, |done, total| {
+            let progress = |done: u64, total: u64| {
                 signal
                     .percent
                     .store((done * 100 / total.max(1)) as u8, Ordering::Relaxed);
                 signal.cancelled()
-            })?;
+            };
+            let bytes = if silent {
+                plan.save_silent(&path, progress)?
+            } else {
+                plan.save(&path, progress)?
+            };
             Ok(Done::Saved(path, bytes))
         });
     }
@@ -213,7 +221,14 @@ impl Panel {
         );
     }
 
-    pub(super) fn show(&mut self, ui: &mut egui::Ui, path: &Path, frame: &Screen) -> Option<u64> {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        path: &Path,
+        frame: &Screen,
+        view: super::View,
+    ) -> Option<u64> {
+        let live = matches!(view, super::View::LiveReplay(_));
         self.poll();
         let Some(revision) = frame.revision else {
             ui.weak("无法核对原录像，片段导出不可用");
@@ -232,13 +247,23 @@ impl Panel {
             self.change(range, revision);
         }
         if self.range.is_none() {
-            if ui.button("导出高光片段…").clicked() {
-                let start = if frame.ended {
+            if ui
+                .button(if live {
+                    "截取静音高光…"
+                } else {
+                    "导出高光片段…"
+                })
+                .clicked()
+            {
+                let start = if live {
+                    0
+                } else if frame.ended {
                     end.saturating_sub(30000)
                 } else {
                     now
                 };
-                self.change(start..(start + 30000).min(end), revision);
+                let until = if live { end } else { (start + 30000).min(end) };
+                self.change(start..until, revision);
                 return Some(frame.at);
             }
             return None;
@@ -346,7 +371,15 @@ impl Panel {
                 ui.colored_label(ui.visuals().warn_fg_color, "终点须晚于起点");
                 return;
             }
-            ui.weak("仅保留范围内的完整画面和原声音频包。回放静音和音量不会改变导出内容。");
+            if live {
+                ui.weak("只导出静音副本，保存在回放目录。画面仍可能含未推流的内容。关闭或切换预览会取消未完成的任务。");
+            } else {
+                if ui.checkbox(&mut self.silent, "导出静音副本").changed() {
+                    self.note.clear();
+                    self.saved = None;
+                }
+                ui.weak(if self.silent {"将原声替换为静音，保留画面和时间轴。"} else {"保留原声音频包，包括仅录制的通路。回放静音和音量不会改变导出内容。"});
+            }
             if let Some(plan) = &self.prepared {
                 let s = plan.summary();
                 let start = s.start_90k / 90;
@@ -358,7 +391,7 @@ impl Panel {
                     s.frames
                 ));
                 ui.weak(format!(
-                    "时长 {} · 媒体数据 {:.2} MiB · 另存后请核对画面与原声",
+                    "时长 {} · 所选源数据 {:.2} MiB · 另存后请核对内容",
                     timestamp((s.end_90k - s.start_90k) / 90),
                     s.payload_bytes as f64 / 1048576.
                 ));
@@ -398,10 +431,18 @@ impl Panel {
                     {
                         self.change(prev / 90..range.end, revision);
                         seek = Some((prev * 48).div_ceil(90));
-                    } else if ui.button("确认另存 MP4…").clicked()
+                    } else if let super::View::LiveReplay(reserve) = view {
+                        if let Some(mib) = reserve {
+                            if ui.button("确认保存静音高光").clicked() {
+                                self.export_live(ui.ctx(), path.to_owned(), mib);
+                            }
+                        } else {
+                            ui.weak("无法确认录像预留空间，请在场次记录中导出。");
+                        }
+                    } else if ui.button(if self.silent {"确认另存静音 MP4…"} else {"确认另存 MP4…"}).clicked()
                         && let Some(dest) = rfd::FileDialog::new()
                             .add_filter("MP4", &["mp4"])
-                            .set_file_name(format!("Orange-highlight-{start}-{until}.mp4"))
+                            .set_file_name(format!("Orange-{}highlight-{start}-{until}.mp4", if self.silent { "silent-" } else { "" }))
                             .save_file()
                     {
                         self.export(ui.ctx(), dest);
@@ -414,9 +455,9 @@ impl Panel {
                 ui.label(&self.note);
             }
             if let Some(path) = &self.saved {
-                ui.label(path.display().to_string());
+                if !live { ui.label(path.display().to_string()); } else { ui.label("静音高光已保存到回放目录").on_hover_text(path.display().to_string()); }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.button("回放新片段").clicked() {
+                    if !live && ui.button("回放新片段").clicked() {
                         self.replay = Some(path.clone());
                     }
                     if ui.button("复制片段路径").clicked() {

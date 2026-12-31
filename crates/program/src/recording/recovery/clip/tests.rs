@@ -88,6 +88,58 @@ fn both_clocks_keep_only_complete_in_range_packets_and_exact_track_ticks() {
 }
 
 #[test]
+fn silent_copy_keeps_every_clock_and_picture_but_replaces_all_audio() {
+    for (fps, rate, unit) in [(25, 48000, 4), (30, 44100, 6)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("original.mp4");
+        let dest = tmp.path().join("silent.mp4");
+        let source = recording(fps, rate);
+        fs::write(&src, &source).unwrap();
+        let ready = prepare(&src, 150..3555, || false).unwrap();
+        let s = ready.summary();
+        let pics = values(&source, &ready.selection.video);
+        let mut done = 0;
+        let length = ready
+            .save_silent(&dest, |at, total| {
+                assert!(done <= at && at <= total);
+                done = at;
+                false
+            })
+            .unwrap();
+        assert_eq!(done, s.payload_bytes);
+        let copy = prepare(&dest, 0..4000, || false).unwrap();
+        let bytes = fs::read(&dest).unwrap();
+        assert_eq!(length, bytes.len() as u64);
+        assert_eq!(values(&bytes, &copy.selection.video), pics);
+        let info = copy.summary();
+        assert_eq!(info.audio_rate, rate);
+        assert_eq!(info.audio_packets, s.audio_packets);
+        assert_eq!(info.audio_delay, s.audio_delay);
+        assert_eq!(info.audio_end, s.audio_end);
+        assert!(copy.selection.audio.iter().all(|p| p.size == unit));
+        assert_eq!(fs::read(&src).unwrap(), source);
+    }
+}
+
+#[test]
+fn cancelling_a_silent_copy_or_colliding_with_a_file_never_publishes_audio() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("original.mp4");
+    let dest = tmp.path().join("silent.mp4");
+    fs::write(&src, recording(25, 48000)).unwrap();
+    let ready = || prepare(&src, 0..3000, || false).unwrap();
+    let cancel = ready().save_silent(&dest, |n, total| n == total);
+    assert_eq!(cancel.unwrap_err().kind(), io::ErrorKind::Interrupted);
+    assert_eq!(tmp.path().read_dir().unwrap().count(), 1);
+    fs::write(&dest, b"other").unwrap();
+    assert_eq!(
+        ready().save_silent(&dest, |_, _| false).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(dest).unwrap(), b"other");
+}
+
+#[test]
 fn exact_cuts_do_not_move_to_another_gop_or_keep_an_audio_packet_across_the_out_point() {
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("source.mp4");

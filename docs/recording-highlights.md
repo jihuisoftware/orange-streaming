@@ -2,7 +2,7 @@
 
 For a single frame, [save the selected picture as a full-size PNG](recording-stills.md).
 
-Orange Streaming 0.2.127 can save part of a completed recording as a new MP4. Video and audio use the original compressed samples. No new encoder, upload, platform connection or external application is needed for export.
+Orange Streaming 0.2.127 can save part of a completed recording as a new MP4. The default export keeps the original compressed samples. The 0.2.191 preview also offers a silent copy. During a show, [trim a saved instant replay](instant-replay.md#review-a-saved-replay-during-the-show) directly in its muted preview. No new encoder, upload, platform connection or external application is needed for export.
 
 To find a moment you flagged while recording, open [live recording bookmarks](recording-bookmarks.md) in the session archive. The selection is clamped to the original segment. Check that the actual keyframe range still includes the bookmark.
 
@@ -14,9 +14,13 @@ You can also use [instant replay](instant-replay.md) to save a recent passage du
 2. Open **导出高光片段…**. Playback pauses and sound turns off. Seek, then choose **当前设为起点** and **当前设为终点**. You can also edit the millisecond timecodes directly, set the end to the end of the file or choose the preceding 15, 30 or 60 seconds. The line below the slider shows the requested interval.
 3. Choose **检查可导出范围**. Review the actual interval, frame count and media payload size. The new file also needs space for the container and index. With widely spaced keyframes the first picture can be noticeably later than the mark. **前移到上个关键帧** explicitly expands the request and requires a new check. Review the additional footage before saving.
 4. Use **定位实际起点**, **定位最后一帧** or **静音试看选段** to review the selection at playback resolution. The muted preview uses the original recording and pauses at the last selected picture. It creates no clip on disk.
-5. Choose **确认另存 MP4…** and a new filename. **回放新片段** opens the saved file. Check the original sound, captions and visible details before sharing. Muting playback or changing its volume does not remove audio from an export.
+5. Choose **确认另存 MP4…** to keep the original audio, or select **导出静音副本** and choose **确认另存静音 MP4…** to remove it. Supply a new filename. **回放新片段** opens the saved file. Check the original sound, captions and visible details before sharing. Muting playback or changing its volume does not remove audio from an export.
 
 The export is independent of the session archive and rolling retention. The original recording stays in place. You can import the result as a [local media layer](media-trim.md). See the [Windows instructions](../packaging/windows/studio.md#导出高光片段).
+
+## Silent copies
+
+Use the silent option when the recording includes private commentary or a separate music mix. It replaces every retained audio access unit with a silent AAC-LC frame. The channel count, rate, timestamps and packet durations stay in place for media playback. The application copies the video without re-encoding. Visible captions, private video layers and details behind hidden overlays remain in the file. Previewing an excerpt or changing the local player volume has no effect on this choice.
 
 ## Cut points and timing
 
@@ -34,10 +38,10 @@ From the workspace root on Windows, put FFmpeg and FFprobe on the path for the i
 cargo test --locked --workspace --lib -- recording::recovery
 cargo test --locked --workspace --bin orange-streaming -- history::review::
 cargo xtask package-portable
-$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.182/orange-media-worker.exe).Path
+$env:ORANGE_TEST_PROGRAM_WORKER = (Resolve-Path target/portable-0.2.191/orange-media-worker.exe).Path
 $env:ORANGE_TEST_HIGHLIGHT_DIR = (New-Item -ItemType Directory -Path "target/highlights-$([guid]::NewGuid())").FullName
 cargo test --locked --workspace --test interop -- recording::mp4::highlight:: recording::mp4::external_avc_muxes_stereo_44100_and_preserves_composition_offsets --ignored --test-threads=1 --nocapture
 cargo test --locked --workspace --bin orange-streaming -- history::review::highlight::tests::export_from_review_marks_and_reopen_in_the_native_player --ignored --exact --test-threads=1 --nocapture
 ```
 
-The [media fixture](../apps/media-worker/tests/interop/highlight.rs) checks every selected packet hash and timestamp against an independent demux, decodes the files and reopens the local test cuts as scene media. A separate local RTMP fixture checks reordered H.264 and 44.1 kHz stereo. The [desktop test](../apps/desktop/src/history/review/highlight/tests.rs) uses the review controls, supplies a new filename at the file picker boundary and verifies native playback and seeking. These tests do not exercise a physical slow disk, power loss, real platform traffic, native file picker behavior or native Mac playback.
+The [media fixture](../apps/media-worker/tests/interop/highlight.rs) checks the original export against an independent demux, compares the video hashes and packet clocks of the silent copy and decodes every sample to verify zero amplitude. It also decodes the files and reopens the local test cuts as scene media. A separate local RTMP fixture checks reordered H.264 and 44.1 kHz stereo. The [desktop test](../apps/desktop/src/history/review/highlight/tests.rs) uses the review controls, supplies a new filename at the file picker boundary and verifies native playback and seeking. These tests do not exercise a physical slow disk, power loss, real platform traffic, native file picker behavior or native Mac playback.

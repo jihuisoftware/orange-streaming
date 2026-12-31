@@ -26,8 +26,12 @@ In the independent studio or a Windows room, save a replay and wait for its numb
 
 - Pause, drag the timeline or jump five seconds. **逐帧对齐音画** opens nearby frames and the recorded waveform. **返回静音回放** returns to a paused picture.
 - Save again with F4 while the preview is open. The earlier clip stays selected. **查看最新回放** switches to the new file. Close with **关闭回放预览** or the window close button. Neither action deletes a file.
-- A different session or recording run clears the preview. Use the session archive for earlier clips, optional sound and highlight export after the show.
+- To keep a shorter, silent copy, choose **截取静音高光…**. The full saved replay starts selected. Set the in and out points, then choose **检查可导出范围**. Review the keyframe alignment, preview the cut and choose **确认保存静音高光**. Check the actual start if your selection begins between keyframes.
+- Wait for **复制片段路径** before switching clips or closing the preview. A new `Orange-silent-highlight-*.mp4` appears next to the selected replay. The original keeps its recording mix. The new file has silent AAC audio. **All retained pictures still show the recording view.** Review any sensitive details before sharing. No automatic upload or scene change occurs.
+- A different session or recording run clears the preview. Use the session archive for earlier clips or [exports with the original sound](recording-highlights.md). Closing or replacing a preview requests cancellation of pending work. A completed highlight remains on disk outside rolling retention.
 - The [live controls](../apps/desktop/src/history/instant.rs) only offer the completed replay reported by the current run. The [reader](../apps/desktop/src/history/review/live.rs) checks the byte count and file metadata on its own thread. It rejects a missing file, a symbolic link or a revision change on a later seek. The metadata checks do not verify file contents. An unreadable replay leaves recording controls available.
+
+The [live highlight writer](../apps/desktop/src/history/review/highlight/live.rs) checks available space in the replay directory before copying and at intervals of about 4 MiB. It allows for the recording reserve, remaining source payload and 4 MiB for overhead. This check cannot guarantee space against concurrent writes. If storage or the configured reserve cannot be checked, use the archive after recording. The writer uses a temporary file, checks the result and publishes without overwriting. It has no speaker, publishing connection or file picker.
 
 ## Recording behavior
 
@@ -39,7 +43,7 @@ In the independent studio or a Windows room, save a replay and wait for its numb
 
 ## Test live review
 
-Use a dedicated PowerShell session, a matching portable build and FFmpeg. The [studio test](../apps/desktop/src/production/tests/clean/replay.rs) runs at 25 and 30 fps. It saves two private replays, pauses and opens the waveform while streaming to two local receivers. Independent decoding checks every sampled picture and the audio peak of each output, recording and replay. The private material is green with a tone. Both public layouts are red and silent.
+Use a dedicated PowerShell session, a matching portable build and FFmpeg. The [studio test](../apps/desktop/src/production/tests/clean/replay.rs) runs at 25 and 30 fps. It saves two private replays, pauses and opens the waveform while streaming to two local receivers. Independent decoding checks every sampled picture and the audio peak of each output, recording and replay. The private material is green with a tone. Both public layouts are red and silent. The test also saves a silent cut of the first replay after the second arrives, then checks that the cut is green, has zero audio peak and leaves the live connections intact.
 
 ```powershell
 cargo test --locked -p orange-streaming --bin orange-streaming -- history::instant:: history::review::live::

@@ -21,6 +21,9 @@ fn spec(dir: &Path, canvas: &str, seconds: u32) -> Value {
     spec
 }
 fn reopen_as_source(file: &Path, duration: f64) {
+    check_scene_playback(file, duration, true, 0);
+}
+fn check_scene_playback(file: &Path, duration: f64, audible: bool, first_pts_90k: u64) {
     use orange_program::scene::{ImageStore, Input, Scene, media::Clip};
     let tmp = tempfile::tempdir().unwrap();
     let store = ImageStore::new(tmp.path());
@@ -38,7 +41,9 @@ fn reopen_as_source(file: &Path, duration: f64) {
         (duration - read).abs() < 0.15,
         "expected {duration}, read {read}"
     );
-    assert!(frames.contains_key(&1));
+    // A reordered clip begins at decode time zero. Do not ask the
+    // programme to show its first picture before its presentation time.
+    assert_eq!(frames.contains_key(&1), first_pts_90k == 0);
     let mut peak = pcm.iter().map(|s| s.unsigned_abs()).max().unwrap();
     let mut last = 0;
     for tick in 1..200 {
@@ -47,20 +52,31 @@ fn reopen_as_source(file: &Path, duration: f64) {
         players.sample(tick * 1920, &mut frames, &mut pcm);
         let state = players.statuses().remove(0);
         assert!(state.error.is_none(), "{state:?}");
+        peak = peak.max(pcm.iter().map(|s| s.unsigned_abs()).max().unwrap());
         if state.finished {
             assert_eq!(state.duration, state.position);
             assert!(last + 1920 >= state.duration, "{state:?}");
-            assert!(peak > 1000, "no decoded test pulses");
+            if audible {
+                assert!(peak > 1000, "no decoded test pulses");
+            } else {
+                assert_eq!(peak, 0, "silent cut produced sound as scene media");
+            }
             eprintln!(
                 "reopened {} frames of programme time, peak {peak}",
                 last / 1920 + 1
             );
             return;
         }
+        if !audible {
+            assert_eq!(
+                frames.contains_key(&1),
+                tick * 3600 >= first_pts_90k,
+                "unexpected scene picture at tick {tick} for first PTS {first_pts_90k}"
+            );
+        }
         if frames.contains_key(&1) {
             last = state.position;
         }
-        peak = peak.max(pcm.iter().map(|s| s.unsigned_abs()).max().unwrap());
     }
     panic!("reimported recording never reached the end");
 }

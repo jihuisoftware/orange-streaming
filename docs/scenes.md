@@ -2,6 +2,10 @@
 
 本文描述场景与采集的开发目标。Windows 0.2.0 内测版已接入窗口及显示器画面、静态图文、测试信号与本地录像。0.2.1 增加摄像头和三路节目混音，实机验收仍在进行。0.2.2 接入本地视频、音乐和独立播放控制。0.2.3 增加 2D、GLB、VRM 透明角色图层，已用本地录像核对插播、打断和切场。多画幅真人交接、设备恢复与长播仍待实测。逐项实测结果见[开发进度](progress.md)。
 
+## Reuse a recording without its private mix
+
+For a video insert, [export a silent MP4](recording-highlights.md#silent-copies) from the archive or a completed instant replay. Import it as a local video layer in a draft. Check both crops and the recording picture before taking the scene. A silent copy preserves visible content under omitted overlays.
+
 ## Reuse a frame from an archived recording
 
 The development build can [save a full-size PNG](recording-stills.md) from the frame-by-frame viewer. Add it to a draft as a still image, check both orientations and verify any private areas before taking the scene live.

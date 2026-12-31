@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.191 开发预览
 
+[Silent highlights](recording-highlights.md#silent-copies) are available in the archive and the [live replay preview](instant-replay.md#review-a-saved-replay-during-the-show). The live preview exports only silent copies. The archive defaults to keeping the original recording mix.
+
 After a shared microphone or system audio reader overflows, the [sound desk](sound-desk.md#恢复时清理的采样) reports how many samples were discarded to restore its normal reserve. A timed microphone stays locked until the operator confirms again. Native Mac recovery remains under verification.
 
 The studio and team service [recheck pending comments after losing a YouTube page](comment-recovery.md). Existing approvals cannot carry over to a reloaded question. The team database remains at schema 27.

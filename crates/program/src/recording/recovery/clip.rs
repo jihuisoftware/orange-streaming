@@ -285,9 +285,36 @@ impl Prepared {
     /// Merge the two tracks by decode time with video first on a tie. Publish
     /// only after validating the temporary file, never replacing an existing file.
     /// The callback receives copied and total payload bytes. Return true to cancel.
-    pub fn save(
+    pub fn save(self, path: &Path, progress: impl FnMut(u64, u64) -> bool) -> io::Result<u64> {
+        self.write_clip(path, None, progress)
+    }
+
+    /// Preserve the picture and both clocks, replacing every AAC access unit
+    /// with silence. Progress is measured in selected source payload bytes.
+    /// Audio is never copied, even when a source packet is shorter than silence.
+    pub fn save_silent(
         mut self,
         path: &Path,
+        progress: impl FnMut(u64, u64) -> bool,
+    ) -> io::Result<u64> {
+        let (_, channels) = mp4::audio_format(&self.selection.aac).map_err(io::Error::other)?;
+        // Plain AAC-LC, 1024 samples. Keep the rate index and channel layout
+        // but do not carry over encoder extensions or source-specific flags.
+        self.selection.aac.truncate(4);
+        self.selection.aac[3] &= 0xf8;
+        // Raw AAC-LC frames for a zero spectrum (single or paired channel).
+        let silence: &[u8] = match channels {
+            1 => &[0x01, 0x18, 0x20, 0x07],
+            2 => &[0x21, 0x10, 0x04, 0x60, 0x8c, 0x1c],
+            _ => return Err(invalid()),
+        };
+        self.write_clip(path, Some(silence), progress)
+    }
+
+    fn write_clip(
+        mut self,
+        path: &Path,
+        silence: Option<&[u8]>,
         mut progress: impl FnMut(u64, u64) -> bool,
     ) -> io::Result<u64> {
         if !path.is_absolute()
@@ -327,18 +354,23 @@ impl Prepared {
                 audio.next()
             }
             .ok_or_else(invalid)?;
-            buffer.resize(p.size as usize, 0);
-            self.file.seek(SeekFrom::Start(p.offset))?;
-            self.file.read_exact(&mut buffer)?;
+            let data = if let Some(packet) = silence.filter(|_| !use_video) {
+                packet
+            } else {
+                buffer.resize(p.size as usize, 0);
+                self.file.seek(SeekFrom::Start(p.offset))?;
+                self.file.read_exact(&mut buffer)?;
+                &buffer
+            };
             let time = p.dts - if use_video { origin } else { audio_origin };
             let sample = mp4::Sample {
                 dts: time,
                 duration: p.duration,
-                size: p.size,
+                size: data.len() as u32,
                 sync: p.sync(),
                 cts: p.cts,
             };
-            mux.copy_sample(use_video, sample, &buffer, &mut output)
+            mux.copy_sample(use_video, sample, data, &mut output)
                 .map_err(io::Error::other)?;
             tmp.write_all(&output)?;
             output.clear();

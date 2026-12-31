@@ -92,7 +92,12 @@ fn a_replacement_file_invalidates_the_pending_range() {
     };
     let _ = Context::default().run(Default::default(), |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| {
-            panel.show(ui, &path, &frame);
+            panel.show(
+                ui,
+                &path,
+                &frame,
+                super::super::View::Archive { allow_sound: false },
+            );
         });
     });
     assert!(panel.range.is_none() && panel.pending.is_none() && panel.prepared.is_none());
@@ -283,6 +288,23 @@ fn export_from_review_marks_and_reopen_in_the_native_player() {
         press(&ctx, &mut player, "回放新片段");
         let output = player.highlight.replay.take().unwrap();
         assert_eq!(output, dest);
+        press(&ctx, &mut player, "导出静音副本");
+        assert!(player.highlight.silent && player.highlight.saved.is_none());
+        press(&ctx, &mut player, "检查可导出范围");
+        settle(&mut player.highlight);
+        let muted = dir.join(format!("{label}-silent.mp4"));
+        player.highlight.export(&ctx, muted.clone());
+        settle(&mut player.highlight);
+        assert_eq!(
+            player.highlight.saved.as_ref(),
+            Some(&muted),
+            "{}",
+            player.highlight.note
+        );
+        let silent_player = Player::new(muted, ctx.clone(), None).unwrap();
+        let silent_frame = reach(&silent_player, |s| s.at > SECOND / 2 && s.image.is_some());
+        assert_eq!(silent_frame.peak, 0);
+        drop(silent_player);
         drop(player);
         let mut replay = Player::new(output, ctx.clone(), None).unwrap();
         let start = reach(&replay, |s| s.at > SECOND / 4 && s.image.is_some());
@@ -293,7 +315,7 @@ fn export_from_review_marks_and_reopen_in_the_native_player() {
         assert!(!replay.request.sound);
         eprintln!(
             "Clip review {}",
-            serde_json::json!({"case":label,"planned":planned,"saved":saved,"duration_48k":start.duration,"first_frame_size":[image.width(),image.height()],"preview_stop_48k":last.at,"reopened_and_sought":true,"sound":false})
+            serde_json::json!({"case":label,"planned":planned,"saved":saved,"duration_48k":start.duration,"first_frame_size":[image.width(),image.height()],"preview_stop_48k":last.at,"reopened_and_sought":true,"sound":false,"silent_export_peak":silent_frame.peak})
         );
     }
 }

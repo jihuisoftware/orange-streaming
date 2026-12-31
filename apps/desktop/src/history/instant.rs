@@ -230,7 +230,13 @@ impl Live {
                     ui.small_button("关闭回放预览").clicked()
                 })
                 .inner;
-            if close || !preview.window(ui, session) {
+            if close
+                || !preview.window(
+                    ui,
+                    session,
+                    rec["reserve_mib"].as_u64().and_then(|n| n.try_into().ok()),
+                )
+            {
                 self.preview = None;
             }
         }

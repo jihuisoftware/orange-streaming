@@ -134,6 +134,25 @@ jobs:
           foreach ($fps in 25, 30) {
             if (@($report -match ('Live still evidence .*"fps":' + $fps + ',')).Count -ne 1) { throw "Missing still verification for $fps fps" }
           }
+      - name: Export silent highlights during dual publishing
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-live-highlights')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = node tools/test-support/native-check.mjs windows-tests cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --exact --nocapture --test-threads=1 production::tests::clean::replay::saved_replay_stays_private_while_both_outputs_and_recording_continue
+          $report
+          if ($LASTEXITCODE -ne 0) { throw 'Live replay isolation failed' }
+          $checks = @($report | ForEach-Object {
+            if ($_ -match 'Live replay evidence (\{.+\})$') { $Matches[1] | ConvertFrom-Json }
+          })
+          if ($checks.Count -ne 2) { throw 'Expected two live replay trials' }
+          foreach ($fps in 25, 30) {
+            $trial = @($checks | Where-Object fps -eq $fps)
+            if ($trial.Count -ne 1 -or $trial[0].same_connections -ne $true -or
+                $trial[0].silent_highlight.peak -ne 0 -or $trial[0].silent_highlight.frames -lt $fps -or
+                $trial[0].recording.peak -le 2000 -or $trial[0].public.Count -ne 2) {
+              throw "Missing silent highlight isolation for $fps fps"
+            }
+          }
       - name: Mark a video frame and audio onset in the local recording player
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

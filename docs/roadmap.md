@@ -354,7 +354,7 @@ For [delayed replays](replay-postroll.md), check the lead-in and subsequent fram
 
 **Media preparation** · [Loop a proposed excerpt](media-trim.md#loop-before-applying) on the draft canvas before saving its boundaries. The editor holds manual takes during rehearsal. A paused frame remains usable as an edit point when the next decoder block is late.
 
-**Live recording review** · [Check a saved replay while broadcasting](instant-replay.md#review-a-saved-replay-during-the-show). The studio and Windows room console share a muted player with waveform inspection. Saving another clip leaves the current review in place.
+**Live recording review** · [Check a saved replay while broadcasting](instant-replay.md#review-a-saved-replay-during-the-show). The studio and Windows room console share a muted player with waveform inspection. Saving another clip leaves the current review in place. Operators can [save a silent highlight](recording-highlights.md#silent-copies) from that pinned replay. Verify both live receivers and the original recording continue unchanged, even if another replay finishes before export.
 
 **Presenter handoff** · [Prepare a chosen rundown segment](host-return.md) while a human is in control. A separate confirmation starts that segment from the beginning. Ordinary return preserves the existing cursor and pause state.
 

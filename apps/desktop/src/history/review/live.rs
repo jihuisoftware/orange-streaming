@@ -45,7 +45,12 @@ impl Replay {
         Self { clip, player }
     }
 
-    pub(in crate::history) fn window(&mut self, ui: &egui::Ui, session: &str) -> bool {
+    pub(in crate::history) fn window(
+        &mut self,
+        ui: &egui::Ui,
+        session: &str,
+        reserve_mib: Option<u32>,
+    ) -> bool {
         let ctx = ui.ctx();
         // Recording actions start at the left of the room panel, but the
         // independent studio puts them in a dock on the right.
@@ -66,7 +71,7 @@ impl Replay {
             .show(ctx, |ui| {
                 ui.weak("录像可能包含未推流的内容。共享屏幕时请避开此窗口。");
                 ui.push_id(self.clip.number, |ui| match &mut self.player {
-                    Ok(p) => p.controls(ui, super::View::LiveReplay),
+                    Ok(p) => p.controls(ui, super::View::LiveReplay(reserve_mib)),
                     Err(reason) => {
                         ui.colored_label(ui.visuals().error_fg_color, *reason);
                     }

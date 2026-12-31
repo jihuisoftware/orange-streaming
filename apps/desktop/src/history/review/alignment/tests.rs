@@ -227,8 +227,9 @@ pub(in crate::history::review) fn review_reference(
         );
         // The live player shares the alignment UI but must have no export.
         let live = ctx.run(Default::default(), |ctx| {
-            egui::CentralPanel::default()
-                .show(ctx, |ui| p.controls(ui, super::super::View::LiveReplay));
+            egui::CentralPanel::default().show(ctx, |ui| {
+                p.controls(ui, super::super::View::LiveReplay(None))
+            });
         });
         assert!(
             !live

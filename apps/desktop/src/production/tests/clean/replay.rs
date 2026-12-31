@@ -57,6 +57,10 @@ fn input(dir: &Path) -> Editor {
 }
 
 fn inspect(path: &Path, private: bool) -> Value {
+    inspect_mix(path, private, private)
+}
+
+fn inspect_mix(path: &Path, private: bool, audible: bool) -> Value {
     let decode = |args: &[&str]| {
         let out = ffmpeg()
             .args(["-nostdin", "-v", "error", "-i"])
@@ -98,7 +102,7 @@ fn inspect(path: &Path, private: bool) -> Value {
         .map(|pair| i16::from_le_bytes(*pair).unsigned_abs())
         .max()
         .unwrap();
-    if private {
+    if audible {
         assert!(peak > 2000);
     } else {
         assert!(peak <= 5, "recording sound escaped: {peak}");
@@ -183,6 +187,76 @@ fn saved_replay_stays_private_while_both_outputs_and_recording_continue() {
         });
         assert_eq!(two["recording"]["replay"]["last"]["registered"], true);
         assert_eq!(panel.instant.observation().unwrap()["number"], 1);
+        // F4 completed a newer replay. Export from the pinned earlier
+        // preview while the real recording and both receivers stay live.
+        click(&mut panel, &mut editor, "截取静音高光…");
+        observe(&panel, |s| s["paused"] == true && s["rgb"].is_array());
+        click(&mut panel, &mut editor, "检查可导出范围");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let wait_for = |panel: &mut Panel, editor: &mut Editor, label: &str| {
+            loop {
+                let out = ctx.run(
+                    egui::RawInput {
+                        focused: true,
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1280., 1850.),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        assert!(panel.dock(ctx, editor, true));
+                        egui::CentralPanel::default().show(ctx, |_| {});
+                    },
+                );
+                let texts = out
+                    .shapes
+                    .iter()
+                    .filter_map(|item| match &item.shape {
+                        egui::Shape::Text(t) => Some(t.galley.job.text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                assert!(
+                    !texts
+                        .iter()
+                        .any(|s| matches!(*s, "播放声音" | "确认另存 MP4…" | "回放新片段"))
+                );
+                if texts.contains(&label) {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "missing {label}, errors {:?}",
+                    texts
+                        .iter()
+                        .filter(|s| s.contains("失败"))
+                        .collect::<Vec<_>>()
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+        wait_for(&mut panel, &mut editor, "确认保存静音高光");
+        click(&mut panel, &mut editor, "确认保存静音高光");
+        wait_for(&mut panel, &mut editor, "复制片段路径");
+        let highlights = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("Orange-silent-highlight-")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(highlights.len(), 1);
+        let silent = inspect_mix(&highlights[0].path(), true, false);
+        assert_eq!(silent["peak"], 0);
+        assert_eq!(panel.instant.observation().unwrap()["number"], 1);
+        assert_eq!(panel.instant.observation().unwrap()["muted"], true);
+        assert_eq!(
+            silent["frames"],
+            one["recording"]["replay"]["last"]["clip"]["frames"]
+        );
         click(&mut panel, &mut editor, "查看最新回放");
         let second = observe(&panel, |s| {
             s["number"] == 2 && s["rgb"][1].as_u64().unwrap_or_default() > 170
@@ -223,7 +297,7 @@ fn saved_replay_stays_private_while_both_outputs_and_recording_continue() {
         println!(
             "Live replay evidence {}",
             json!({"fps":rate.fps(),"playing":playing,"held":held,
-            "waveform":waveform,"second":second,"same_connections":true,
+            "waveform":waveform,"silent_highlight":silent,"second":second,"same_connections":true,
             "buffer_revision":4,"public":public,"recording":original,"clips_newest_first":clips})
         );
     }

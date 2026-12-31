@@ -274,7 +274,7 @@ impl Job {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
     Archive { allow_sound: bool },
-    LiveReplay,
+    LiveReplay(Option<u32>),
 }
 
 struct Player {
@@ -382,7 +382,7 @@ impl Player {
     }
 
     // Live replay shares the decoder and waveform inspector, but exposes
-    // neither a speaker toggle nor an export job during recording.
+    // only offers silent local highlights while recording.
     fn controls(&mut self, ui: &mut egui::Ui, view: View) {
         let allow_sound = matches!(view, View::Archive { allow_sound: true });
         let frame = self.state.lock().unwrap().clone();
@@ -391,7 +391,7 @@ impl Player {
             return;
         }
         if self.request.inspect {
-            self.alignment_ui(ui, &frame, view != View::LiveReplay);
+            self.alignment_ui(ui, &frame, matches!(view, View::Archive { .. }));
             return;
         }
         if let Some(reason) = frame.error {
@@ -455,7 +455,7 @@ impl Player {
             change = Some((position, paused));
         }
         ui.horizontal_wrapped(|ui| {
-            if view != View::LiveReplay
+            if matches!(view, View::Archive { .. })
                 && ui
                     .add_enabled(allow_sound, egui::Checkbox::new(&mut sound, "播放声音"))
                     .changed()
@@ -492,9 +492,7 @@ impl Player {
             self.change(at, paused, sound);
             return;
         }
-        if view != View::LiveReplay
-            && let Some(at) = self.highlight.show(ui, &self.path, &frame)
-        {
+        if let Some(at) = self.highlight.show(ui, &self.path, &frame, view) {
             self.change(at.min(last), !self.highlight.previewing(), false);
             return;
         }

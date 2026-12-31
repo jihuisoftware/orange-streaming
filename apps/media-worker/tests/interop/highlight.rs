@@ -40,6 +40,58 @@ fn verify_packets(src: &Path, dest: &Path, summary: clip::Summary, video: bool) 
     result.len()
 }
 
+fn verify_silent(src: &Path, original: &Path, marks: std::ops::Range<u64>, expect_sound: bool) {
+    let dest = original.with_file_name("silent-copy.mp4");
+    let plan = clip::prepare(src, marks, || false).unwrap();
+    let s = plan.summary();
+    plan.save_silent(&dest, |_, _| false).unwrap();
+    // Independent demux checks order, every video payload and both clocks.
+    for track in ["v", "a"] {
+        let old = packets(original, track);
+        let new = packets(&dest, track);
+        assert!(!old.is_empty());
+        assert_eq!(old.len(), new.len());
+        for (a, b) in old.iter().zip(&new) {
+            assert_eq!(a["dts_time"], b["dts_time"]);
+            assert_eq!(a["pts_time"], b["pts_time"]);
+            if track == "v" {
+                assert!(a["data_hash"].is_string());
+                assert_eq!(a["data_hash"], b["data_hash"]);
+            }
+        }
+    }
+    let decode = |file: &Path| {
+        let result = tool("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-i"])
+            .arg(file)
+            .args(["-map", "0:a:0", "-f", "s16le", "pipe:1"])
+            .output()
+            .unwrap();
+        assert!(result.status.success() && result.stderr.is_empty());
+        result.stdout
+    };
+    let before = decode(original);
+    let after = decode(&dest);
+    assert!(!after.is_empty());
+    assert_eq!(before.len(), after.len());
+    let original_audible = before.iter().any(|b| *b != 0);
+    if expect_sound {
+        assert!(original_audible);
+    }
+    assert!(after.iter().all(|b| *b == 0));
+    check_scene_playback(
+        &dest,
+        (s.end_90k - s.decode_start_90k) as f64 / 90000.,
+        false,
+        s.start_90k - s.decode_start_90k,
+    );
+    eprintln!(
+        "Silent highlight {}",
+        json!({"rate":s.audio_rate,"frames":s.frames,"packets":s.audio_packets,
+       "samples_across_channels":after.len()/2,"peak":0,"original_audible":original_audible,"video_preserved":true,"silent_scene_playback":true,"first_pts_90k":s.start_90k-s.decode_start_90k})
+    );
+}
+
 pub(super) fn verify_reordered(source: &Path, n: usize) {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("stereo.mp4");
@@ -100,6 +152,8 @@ pub(super) fn verify_reordered(source: &Path, n: usize) {
         verify_packets(source, &dest, s, false) as u64,
         s.audio_packets
     );
+    // The first relay pulse precedes the cut. The second sits inside it.
+    verify_silent(source, &dest, 531..1945, n == 1);
     let decoded = check_file(&dest, "320,180", 25);
     assert_eq!(decoded["streams"][1]["sample_rate"], "44100");
     assert_eq!(decoded["streams"][1]["channels"], 2);
@@ -164,6 +218,7 @@ fn lossless_highlights_from_wide_tall_and_remuxed_recordings() {
         let n = ready.save(&dest, |_, _| false).unwrap();
         assert_eq!(std::fs::read(&source).unwrap(), original_bytes);
         assert!(n < (original_bytes.len() as u64));
+        verify_silent(&source, &dest, marks, true);
         let frames = verify_packets(&source, &dest, s, true);
         let packets = verify_packets(&source, &dest, s, false);
         assert_eq!((frames as u64, packets as u64), (s.frames, s.audio_packets));
