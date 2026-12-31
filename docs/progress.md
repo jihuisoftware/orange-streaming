@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Audio and picture warnings across local rooms (0.2.188 development preview)
+
+[Source c51f1144](https://github.com/jihuisoftware/orange-streaming/commit/c51f1144d115993324d57a79e2dccf0f893be04a) · [Operator guide](room-multiview.md#find-a-missing-track-or-an-active-warning) · [Measurements](evidence/windows-room-health-0.2.188.json)
+
+The Windows overview checks audio and video packet ages separately. It also shows current silence, black picture and still picture incidents for the checks enabled in each local console. An operator can acknowledge one incident without changing the programme. The desk verifies the room, session, watch revision and incident before submitting the acknowledgement.
+
+The local RTMP trials identified a video interruption of about 3.68 seconds and an audio interruption of about 3.52 seconds in both the MP4 and FLV cases. Each recovered on its existing connection. In a separate scene test, five content warnings appeared while both destinations kept receiving packets. Two acknowledgements affected only the chosen warnings. Recording pause left three warnings. On resume the old incident could no longer be acknowledged. Standby cleared the display.
+
+The workspace passed 1,373 tests with 471 ignored. Six additional tests passed with the packaged worker. Strict Clippy passed on Windows and both Apple targets. The preview is at `target/portable-0.2.188-room-health`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52969810728) was pending when checked. Physical devices, platform playback and long broadcasts remain open.
+
 ## 2026-12-31 · Protect private recording pictures in the Windows overview (0.2.188 development preview)
 
 [Source 644e309c](https://github.com/jihuisoftware/orange-streaming/commit/644e309c0fac16e11314681c0d201038fd0d4c03) · [Operator guide](room-multiview.md#protect-a-clean-only-layout) · [Measurements](evidence/windows-room-privacy-0.2.188.json)

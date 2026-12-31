@@ -1,0 +1,572 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "c51f1144d115993324d57a79e2dccf0f893be04a",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-room-health",
+  "sha256": {
+    "orange-avatar-worker.exe": "eac2a39ab9f0cbb3c5b892e9cda581a980fa198c0c9f270a52f70e007bc216e0",
+    "orange-media-worker.exe": "8bd0609667d5cdec0ea64fda7729c6f0bb59af3de2b96d33d3cdb6e608548a46",
+    "orange-streaming.exe": "4e8a426e47d03280dcfe53a9d909981e491042dbc7a055cfc02ead5368de8c20",
+    "orange-team-server.exe": "cc95bb88dd0dcdd50f8c41fbba3d3d8486a374a42e6f50ece226d3117423c471",
+    "portable.json": "156940874a1f50e333fc3d157a5d55af6fc099b02da87c3f24628a143f47cc22",
+    "studio.md": "311e966e644b45b2c917aba45b22a64dd9189732508c2a078c9e730952033953"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1373,
+      "failed": 0,
+      "ignored": 471,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "relay::mixer::tests::room_silence_watch_ignores_a_paused_recorder_and_suspends_during_cover",
+      "relay::multiview::tests::health::windows_wall_audio_and_picture_alerts_acknowledge_only_the_current_incident",
+      "relay::multiview::tests::privacy::windows_wall_filters_clean_only_canvas_and_invalidates_old_mask_pictures",
+      "relay::multiview::tests::windows_wall_recording_pause_and_reused_room_address",
+      "relay::multiview::tests::windows_wall_two_rooms_four_targets_cover_and_restore",
+      "recording::avc_ingest::corrected_idr_and_track_stalls_recover_without_reconnection"
+    ]
+  },
+  "method": [
+    "The Windows preview used committed sources. The worker used by all six additional tests had the same SHA-256 as the verified package. A separate cargo check included local edits.",
+    "In a Windows scene room two loopback destinations and one recording continued receiving silent audio and static pictures. The red landscape composition and black portrait composition triggered different warnings. The wall displayed five incidents but zero packet gaps. Pointer clicks acknowledged stream silence and the black portrait. Pausing the recording removed two incidents. Resume produced a new recording silence. An attempt to confirm the previous incident failed. Standby suspended the warnings.",
+    "For each container the synthetic external RTMP fixture withheld or damaged selected source packets. Compared the full status and restricted overview at five input positions including independent video and audio stalls. The two reads have slightly different ages. Both had to identify the same missing track and return to a fresh pair after recovery. The late second receiver waited for the next independently decodable frame.",
+    "Other tests covered the room mixer watch, two-room standby and recovery, session replacement and exclusion of clean recording pictures. The CLI smoke test used generated 720p25 input. No real platform or physical audio endpoint participated."
+  ],
+  "health": {
+    "acknowledged": 2,
+    "alerts": [
+      {
+        "acknowledged": false,
+        "elapsed_ms": 3040,
+        "incident": 1,
+        "revision": 2,
+        "signal": {
+          "bus": "stream",
+          "kind": "silence"
+        }
+      },
+      {
+        "acknowledged": false,
+        "elapsed_ms": 3040,
+        "incident": 1,
+        "revision": 2,
+        "signal": {
+          "bus": "recording",
+          "kind": "silence"
+        }
+      },
+      {
+        "acknowledged": false,
+        "elapsed_ms": 3040,
+        "incident": 1,
+        "revision": 3,
+        "signal": {
+          "black": false,
+          "kind": "picture",
+          "output": "landscape"
+        }
+      },
+      {
+        "acknowledged": false,
+        "elapsed_ms": 3040,
+        "incident": 1,
+        "revision": 3,
+        "signal": {
+          "black": true,
+          "kind": "picture",
+          "output": "portrait"
+        }
+      },
+      {
+        "acknowledged": false,
+        "elapsed_ms": 3040,
+        "incident": 1,
+        "revision": 3,
+        "signal": {
+          "black": false,
+          "kind": "picture",
+          "output": "recording"
+        }
+      }
+    ],
+    "connections": 2,
+    "legacy_compatible": true,
+    "mix_preserved": true,
+    "new_incident": 2,
+    "retries": 0,
+    "sealed": true,
+    "skipped": 0,
+    "stale_rejected": true,
+    "standby_cleared": true,
+    "while_paused": 3
+  },
+  "relay": [
+    {
+      "container": "mp4",
+      "input_frames": 350,
+      "not_submitted": 1,
+      "corrected": 225,
+      "skipped": 124,
+      "malformed": 4,
+      "observations": [
+        {
+          "at": 65,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 21,
+            "elapsed_ms": 1601,
+            "video_age_ms": 42
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 19,
+            "elapsed_ms": 1599,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 166,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 6,
+            "elapsed_ms": 5640,
+            "video_age_ms": 3681
+          },
+          "ready": false,
+          "tracks": {
+            "audio_age_ms": 5,
+            "elapsed_ms": 5639,
+            "video_age_ms": 3680
+          }
+        },
+        {
+          "at": 195,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 15,
+            "elapsed_ms": 6801,
+            "video_age_ms": 42
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 13,
+            "elapsed_ms": 6799,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 287,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 3524,
+            "elapsed_ms": 10480,
+            "video_age_ms": 41
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 3523,
+            "elapsed_ms": 10479,
+            "video_age_ms": 40
+          }
+        },
+        {
+          "at": 340,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 12,
+            "elapsed_ms": 12600,
+            "video_age_ms": 41
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 11,
+            "elapsed_ms": 12599,
+            "video_age_ms": 40
+          }
+        }
+      ],
+      "retries": 0,
+      "connections_per_target": 1,
+      "track_events": 6,
+      "first": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "late": {
+        "audio": 140,
+        "decoded_samples": 143360,
+        "first_source_frame": 175,
+        "matched_key_flags_and_payloads": true,
+        "video": 175
+      },
+      "local": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      }
+    },
+    {
+      "container": "flv",
+      "input_frames": 350,
+      "not_submitted": 1,
+      "corrected": 225,
+      "skipped": 124,
+      "malformed": 4,
+      "observations": [
+        {
+          "at": 65,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 21,
+            "elapsed_ms": 1600,
+            "video_age_ms": 42
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 20,
+            "elapsed_ms": 1599,
+            "video_age_ms": 41
+          }
+        },
+        {
+          "at": 166,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 8,
+            "elapsed_ms": 5641,
+            "video_age_ms": 3682
+          },
+          "ready": false,
+          "tracks": {
+            "audio_age_ms": 6,
+            "elapsed_ms": 5639,
+            "video_age_ms": 3680
+          }
+        },
+        {
+          "at": 195,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 14,
+            "elapsed_ms": 6800,
+            "video_age_ms": 42
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 13,
+            "elapsed_ms": 6799,
+            "video_age_ms": 41
+          }
+        },
+        {
+          "at": 287,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 3526,
+            "elapsed_ms": 10481,
+            "video_age_ms": 43
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 3524,
+            "elapsed_ms": 10479,
+            "video_age_ms": 41
+          }
+        },
+        {
+          "at": 340,
+          "connection": 1,
+          "overview_tracks": {
+            "audio_age_ms": 13,
+            "elapsed_ms": 12600,
+            "video_age_ms": 42
+          },
+          "ready": true,
+          "tracks": {
+            "audio_age_ms": 12,
+            "elapsed_ms": 12599,
+            "video_age_ms": 41
+          }
+        }
+      ],
+      "retries": 0,
+      "connections_per_target": 1,
+      "track_events": 6,
+      "first": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      },
+      "late": {
+        "audio": 140,
+        "decoded_samples": 143360,
+        "first_source_frame": 175,
+        "matched_key_flags_and_payloads": true,
+        "video": 175
+      },
+      "local": {
+        "audio": 422,
+        "decoded_samples": 432128,
+        "first_source_frame": 25,
+        "matched_key_flags_and_payloads": true,
+        "video": 225
+      }
+    }
+  ],
+  "privacy": {
+    "desk_clean_48k": 57600,
+    "empty_while_waiting": 4,
+    "mask_48k": 63360,
+    "old_frames_rejected": true,
+    "post_mask_probes": 16,
+    "private_excluded": true,
+    "private_frames": [
+      33,
+      25
+    ],
+    "public_48k": 57600,
+    "public_frames": [
+      33,
+      25
+    ],
+    "retries": 0,
+    "sealed": true
+  },
+  "two_rooms": {
+    "connections_unchanged": true,
+    "cross_room_refused": true,
+    "private_data_excluded": true,
+    "recordings_sealed": true,
+    "rooms": [
+      {
+        "covered": true,
+        "outputs": [
+          {
+            "checked": [
+              72,
+              57,
+              27
+            ],
+            "frames": 172,
+            "origin": 0,
+            "peaks": [
+              4222,
+              0,
+              4226
+            ],
+            "samples": 330752
+          },
+          {
+            "checked": [
+              72,
+              57,
+              27
+            ],
+            "frames": 172,
+            "origin": 0,
+            "peaks": [
+              4222,
+              0,
+              4226
+            ],
+            "samples": 330752
+          },
+          {
+            "checked": [
+              72,
+              57,
+              27
+            ],
+            "frames": 172,
+            "origin": 0,
+            "peaks": [
+              4222,
+              0,
+              4226
+            ],
+            "samples": 330752
+          }
+        ],
+        "window_48k": [
+          145920,
+          270720
+        ]
+      },
+      {
+        "covered": false,
+        "outputs": [
+          {
+            "checked": [
+              45,
+              38,
+              33
+            ],
+            "frames": 132,
+            "origin": 0,
+            "peaks": [
+              4123,
+              4131,
+              4152
+            ],
+            "samples": 253952
+          },
+          {
+            "checked": [
+              45,
+              38,
+              33
+            ],
+            "frames": 132,
+            "origin": 0,
+            "peaks": [
+              4123,
+              4131,
+              4152
+            ],
+            "samples": 253952
+          },
+          {
+            "checked": [
+              45,
+              38,
+              33
+            ],
+            "frames": 132,
+            "origin": 0,
+            "peaks": [
+              4123,
+              4131,
+              4152
+            ],
+            "samples": 253952
+          }
+        ],
+        "window_48k": [
+          94080,
+          182400
+        ]
+      }
+    ],
+    "stale_restore_disarmed": true,
+    "targets": 4,
+    "thumbnails": 4
+  },
+  "restart": {
+    "one_canvas": true,
+    "pause_and_resume": true,
+    "previous_approval_rejected": true,
+    "same_revision": true,
+    "stale_tiles_dropped": true
+  },
+  "silence": {
+    "events": 5,
+    "held": {
+      "recording": {
+        "elapsed_ms": 0,
+        "incidents": 1,
+        "phase": "muted",
+        "seconds": 3
+      },
+      "revision": 3,
+      "stream": {
+        "elapsed_ms": 0,
+        "incidents": 1,
+        "phase": "muted",
+        "seconds": 3
+      }
+    },
+    "parts": 2,
+    "paused": {
+      "recording": {
+        "elapsed_ms": 0,
+        "incidents": 0,
+        "phase": "inactive",
+        "seconds": 3
+      },
+      "revision": 2,
+      "stream": {
+        "elapsed_ms": 3000,
+        "incidents": 1,
+        "phase": "alert",
+        "seconds": 3
+      }
+    },
+    "resumed": {
+      "recording": {
+        "elapsed_ms": 3000,
+        "incidents": 1,
+        "phase": "alert",
+        "seconds": 3
+      },
+      "revision": 3,
+      "stream": {
+        "elapsed_ms": 6800,
+        "incidents": 1,
+        "phase": "acknowledged",
+        "seconds": 3
+      }
+    },
+    "same_connections": true
+  },
+  "synthetic": {
+    "mean_fps": 24.991150688881895,
+    "fps_samples": [
+      25.122440494359385,
+      24.89249315169217,
+      24.931099072160382,
+      25.336991735073298,
+      24.708980103242027,
+      24.982944336078255,
+      25.022785170727577,
+      25.256938348104917,
+      24.665683788499063
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10083,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 11348,
+      "inputs_us": 83848,
+      "composition_us": 146407,
+      "publish_us": 578803
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2259,
+      "composition_us": 1618,
+      "publish_us": 7470
+    }
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52969810728",
+  "limits": [
+    "This overview is for local Windows rooms. Track clocks describe sender writes only. Content monitoring requires an enabled detector. Live accounts, devices, endurance and native Mac execution of shared changes remain open."
+  ]
+}
