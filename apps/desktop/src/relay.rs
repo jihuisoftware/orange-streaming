@@ -301,6 +301,8 @@ fn request(address: SocketAddr, token: &str, mut value: Value) -> io::Result<Opt
     );
     socket.set_read_timeout(Some(Duration::from_secs(if scene_request {
         16
+    } else if value["command"] == "show_card" && value["edit"]["read_aloud"].is_array() {
+        4
     } else {
         2
     })))?;

@@ -55,6 +55,11 @@ fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
     draft.spec.text = "Which colour?".into();
     let ctx = egui::Context::default();
     draft.review(&ctx, &s).unwrap();
+    s["card"]["narrator"] = "system".into();
+    s["card"]["read_aloud_version"] = 1.into();
+    draft.preview.as_mut().unwrap().read_aloud = true;
+    assert!(draft.command(&desk.sources, &s, "a").is_err());
+    draft.preview.as_mut().unwrap().read_aloud = false;
     for (path, key, value) in [
         ("scene", "version", json!(7)),
         ("scene", "pending", json!(true)),
@@ -338,6 +343,39 @@ fn only_approved_material_enters_a_manual_draft_and_long_copy_requires_editing()
         link: 20,
     });
     assert!(!draft.material(&item));
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn live_announcement_requires_new_narration_consent_after_every_review() {
+    let mut s = synthetic();
+    s["card"]["narrator"] = "system".into();
+    s["card"]["read_aloud_version"] = 1.into();
+    s["card"]["ticker_version"] = 1.into();
+    let ctx = egui::Context::default();
+    let mut d = Draft::new(
+        Spec {
+            text: "请注意".into(),
+            ..Default::default()
+        },
+        None,
+    );
+    let sources = Sources::new();
+    d.direction = Some(Direction::Left);
+    d.review(&ctx, &s).unwrap();
+    d.preview.as_mut().unwrap().read_aloud = true;
+    let cmd = d.command(&sources, &s, "id").unwrap();
+    assert_eq!(cmd["edit"]["read_aloud"], json!([1]));
+    assert_eq!(cmd["edit"]["spec"]["ticker"]["direction"], "left");
+    assert!(d.command(&sources, &synthetic(), "id").is_err());
+    s["card"]["narrator"] = "host".into();
+    assert!(d.command(&sources, &s, "id").is_err());
+    d.review(&ctx, &s).unwrap();
+    assert!(
+        d.command(&sources, &s, "id").unwrap()["edit"]
+            .get("read_aloud")
+            .is_none()
+    );
 }
 
 #[cfg(any(windows, target_os = "macos"))]

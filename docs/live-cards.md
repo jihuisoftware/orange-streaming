@@ -6,6 +6,8 @@ To schedule a saved card after a scene change, see [Scene cards](scene-cards.md)
 
 Live cards let an operator put an announcement, a product note or a selected question on the programme. The independent studio supports this while recording, publishing, or doing both. The scene programme can run without a model, avatar, microphone or chat service. An external RTMP relay keeps the original encoded video and does not offer cards.
 
+A timed operator announcement can [read its public body aloud](card-narration.md) after a separate voice approval. Questions, replies and polls stay silent.
+
 To prepare a reusable list before going live, see [card decks](card-decks.md). The saved deck is independent of the live comment editor.
 
 [Audience polls](audience-polls.md) use the same graphic layer. Replacing an open poll with a manual card cancels voting.

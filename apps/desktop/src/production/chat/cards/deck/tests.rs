@@ -154,4 +154,33 @@ fn saved_tickers_preview_both_shapes_and_require_a_capable_worker() {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-mod output;
+#[test]
+fn narration_selection_follows_review_pages_and_never_the_saved_deck() {
+    let ctx = egui::Context::default();
+    let mut s = state();
+    s["card"]["narrator"] = "system".into();
+    s["card"]["read_aloud_version"] = 1.into();
+    let d = sample();
+    let review = |mode| Review::new(&ctx, &d, 2, Resolution::P720, mode, Some(&s)).unwrap();
+    let mut single = review(Mode::Single);
+    single.spoken[2] = true;
+    let cmd = single.command(&d, &s, "id").unwrap();
+    assert_eq!(cmd["edit"]["read_aloud"], json!([1]));
+    assert_eq!(cmd["edit"]["spec"], json!(d.cards[2]));
+    let mut r = review(Mode::Rotation);
+    r.spoken[0] = true;
+    assert!(r.command(&d, &s, "id").is_err());
+    for i in [3, 1, 2] {
+        r.page(&ctx, i).unwrap();
+    }
+    r.spoken[2] = true;
+    let cmd = r.command(&d, &s, "id").unwrap();
+    assert_eq!(cmd["edit"]["read_aloud"], json!([1, 3]));
+    assert_eq!(cmd["edit"]["spec"], json!(d));
+    assert!(r.command(&d, &state(), "id").is_err());
+    assert!(!serde_json::to_string(&d).unwrap().contains("read_aloud"));
+    assert!(review(Mode::Rotation).spoken.iter().all(|v| !*v));
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod output;

@@ -2,6 +2,7 @@
 //! workflow. The worker receives only the approved card, never a row handle,
 //! author, provider message ID or draft.
 pub(crate) mod deck;
+mod narration;
 pub(crate) mod poll;
 mod ticker;
 use super::{RowId, Source, connection, now};
@@ -80,6 +81,7 @@ impl Stamp {
 struct Preview {
     stamp: Stamp,
     spec: Spec,
+    read_aloud: bool,
     motion: Option<Box<ticker::Motion>>,
     textures: [(egui::TextureHandle, egui::Rect); 2],
 }
@@ -124,6 +126,7 @@ impl Preview {
         Ok(Self {
             stamp,
             spec: spec.clone(),
+            read_aloud: false,
             motion,
             textures,
         })
@@ -229,10 +232,15 @@ impl Draft {
             spec = json!({"ticker":ticker});
         }
         let issued = s["card"]["now_ms"].as_u64().ok_or("请等待本场信息刷新")?;
-        Ok(
-            json!({"command":"show_card","edit":{"id":id,"scene":review.stamp.scene,"gate":review.stamp.gate,
-            "expected":review.stamp.version,"issued_ms":issued,"origin":self.pin.map(Pin::origin),"spec":spec}}),
-        )
+        let mut cmd = json!({"command":"show_card","edit":{"id":id,"scene":review.stamp.scene,"gate":review.stamp.gate,
+            "expected":review.stamp.version,"issued_ms":issued,"origin":self.pin.map(Pin::origin),"spec":spec}});
+        if review.read_aloud {
+            if self.pin.is_some() || self.reply_to.is_some() || review.spec.seconds == 0 {
+                return Err("只可朗读定时公告正文");
+            }
+            narration::attach(&mut cmd, s, &[true])?;
+        }
+        Ok(cmd)
     }
     // Copy only the two fields visible to the editor. Never include private
     // aliases, product codes, script notes or the unedited catalogue record.
@@ -568,7 +576,12 @@ impl Panel {
                     Some("right") => " · 向右滚动",
                     _ => "",
                 };
-                ui.label(format!("{kind}{motion} · {state}"));
+                let voice = if card["read_aloud"] == true {
+                    " · 已授权朗读"
+                } else {
+                    ""
+                };
+                ui.label(format!("{kind}{motion}{voice} · {state}"));
                 if ui.button("立即撤下").clicked() && !send(json!({"command":"hide_card","id":id}))
                 {
                     self.message = "控制通路忙，请再次撤下并核对监看。".into();
@@ -621,10 +634,19 @@ impl Panel {
                         format!("显示 {} 秒", d.spec.seconds)
                     };
                     ui.weak(duration);
+                    if d.pin.is_none() && d.spec.seconds != 0 {
+                        narration::choose(ui, s, &mut preview.read_aloud);
+                    }
                     if ui.button("返回修改").clicked() {
                         d.preview = None;
                     } else if ui
-                        .button(if d.reply_to.is_some() {
+                        .button(if preview.read_aloud {
+                            if card["id"].is_string() {
+                                "确认替换并朗读"
+                            } else {
+                                "确认上屏并朗读"
+                            }
+                        } else if d.reply_to.is_some() {
                             if card["id"].is_string() {
                                 "确认用回复替换当前信息卡"
                             } else {

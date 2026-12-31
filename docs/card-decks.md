@@ -10,6 +10,8 @@ The sample alternates upper and lower cards in four colors. Two rounds last 93 s
 
 For a shorter run import [PetStreetTicker.orange-cards](../assets/templates/PetStreetTicker.orange-cards). The opening card stays still for eight seconds. An upper question moves left for ten seconds and a lower invitation moves right for ten seconds. Two one-second gaps bring the total to 30 seconds. These are operator-written prompts.
 
+To [read selected cards aloud](card-narration.md), start a local scene without a presenter and check the voice box on each desired page during confirmation. Opening the list again clears those choices.
+
 ## Prepare a show
 
 1. Add, copy, move or remove cards. Enter a title and body or fill them from an approved room product or knowledge item. This copies text into the editor. Changes to the catalogue do not rewrite an existing card.
@@ -35,7 +37,7 @@ Profile backups include saved decks. The restore preview shows counts without re
 
 ## Implementation and local checks
 
-The [portable model](../crates/program/src/scene/card/deck.rs) uses a versioned list of timed cards and rejects unknown fields. Version 1 cards can include `"scroll": "left"` or `"scroll": "right"`. A still card omits the field so its existing scene links remain valid. The desk checks the worker's `card.deck_tickers` capability before it sends a moving card. The [worker](../apps/media-worker/src/cards.rs) prepares both images for every card before replacing the current graphic. A single preparation permit bounds the number of concurrent builds. Text is dropped after rasterization. The [rotation clock](../apps/media-worker/src/cards/rotation.rs) uses 48 kHz programme samples. Commands carry the active deck ID and a step revision so that a late click cannot affect a later card. The deck identity stays stable across steps.
+The [portable model](../crates/program/src/scene/card/deck.rs) uses a versioned list of timed cards and rejects unknown fields. Version 1 cards can include `"scroll": "left"` or `"scroll": "right"`. A still card omits the field so its existing scene links remain valid. The desk checks the worker's `card.deck_tickers` capability before it sends a moving card. The [worker](../apps/media-worker/src/cards.rs) prepares both images for every card before replacing the current graphic. A single preparation permit bounds the number of concurrent builds. The worker drops text after preparing both images and any approved local speech. The [rotation clock](../apps/media-worker/src/cards/rotation.rs) uses 48 kHz programme samples. Commands carry the active deck ID and a step revision so that a late click cannot affect a later card. The deck identity stays stable across steps.
 
 ```sh
 cargo test --locked --workspace --lib -- scene::card::deck::

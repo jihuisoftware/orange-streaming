@@ -380,6 +380,15 @@ impl Entry {
             {
                 return None;
             }
+            let spoken = match msg.get("read_aloud") {
+                None | Some(Value::Bool(false)) => "",
+                Some(Value::Bool(true))
+                    if msg["poll"].is_null() && msg["origin"].is_null() && !reply =>
+                {
+                    " · 已授权朗读"
+                }
+                _ => return None,
+            };
             let origin = if !msg["poll"].is_null() {
                 let summary: orange_program::scene::card::poll::Summary =
                     serde_json::from_value(msg["poll"].clone()).ok()?;
@@ -417,7 +426,7 @@ impl Entry {
             Some((
                 "live_card".into(),
                 format!(
-                    "#{} · {action} · {origin}{ticker} · {} ms",
+                    "#{} · {action} · {origin}{ticker}{spoken} · {} ms",
                     msg["revision"].as_u64()?,
                     msg["sample_48k"].as_u64()? / 48
                 ),

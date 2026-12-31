@@ -2,6 +2,8 @@
 
 In Orange Streaming 0.2.107 or later, a [scene playlist](scene-cards.md) can read selected cards aloud. A recording can have a Mandarin voice-over without an avatar, microphone or model. When a virtual presenter is enabled, its saved voice reads the card and drives the mouth animation.
 
+For manual notices or a rotating list independent of scene changes, use [live announcement narration](card-narration.md).
+
 ## Try the four Pet Street shots
 
 1. Download [PetStreet.orange-room](../assets/templates/PetStreet.orange-room). In **独立场景制作 → 房间移交**, choose **选择房间包** and **校验并创建新房间**. Open **宠物街 · 午后散步**.

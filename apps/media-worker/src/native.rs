@@ -1029,7 +1029,7 @@ async fn broadcast_scene<const N: usize>(
         let card = room
             .cards
             .as_ref()
-            .and_then(|c| c.frame(room, sample, standby));
+            .and_then(|c| c.frame(room, sample, standby, &mut role_pcm));
         let linked = room.scenes.as_ref().and_then(|s| {
             s.linked_frame(
                 sample,

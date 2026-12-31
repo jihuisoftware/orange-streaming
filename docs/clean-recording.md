@@ -26,7 +26,7 @@ Use a clean recording when viewers need graphics that would get in the way of ed
 | Emergency slate or standby scene | Shown in full in both outputs, including any marked backup layers |
 | Microphone, loopback, video audio and presenter speech | Follow the recording mix independently of visual settings |
 
-**Check the recording audio separately.** Hiding a character can leave its voice in the file. Hiding a video can leave its soundtrack. [Instant replay](instant-replay.md) uses the picture and audio of the recording. Ordinary recordings continue to include live graphics and every visible layer.
+**Check the recording audio separately.** Hiding a character can leave its voice in the file. A hidden [spoken card](card-narration.md) can also remain audible. Hiding a video can leave its soundtrack. [Instant replay](instant-replay.md) uses the picture and audio of the recording. Ordinary recordings continue to include live graphics and every visible layer.
 
 ## Routing and compatibility
 

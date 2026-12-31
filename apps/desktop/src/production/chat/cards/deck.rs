@@ -4,6 +4,9 @@ pub(crate) mod storage;
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(test, windows))]
+pub(crate) use tests::output::voice_peaks;
+
 use super::{Draft, Preview, Stamp, nonce};
 use crate::production::worker::Run;
 use eframe::egui;
@@ -50,6 +53,7 @@ struct Review {
     frozen: Deck,
     mode: Mode,
     index: usize,
+    spoken: Vec<bool>,
     visited: Vec<bool>,
     image: Preview,
 }
@@ -98,6 +102,7 @@ impl Review {
             frozen: deck.clone(),
             mode,
             index,
+            spoken: vec![false; deck.cards.len()],
             visited,
             image,
         })
@@ -137,10 +142,15 @@ impl Review {
             json!(self.image.spec)
         };
         let issued = s["card"]["now_ms"].as_u64().ok_or("请等待本场刷新")?;
-        Ok(
-            json!({"command":"show_card","edit":{"id":id,"scene":stamp.scene,"gate":stamp.gate,
-            "expected":stamp.version,"issued_ms":issued,"origin":null,"spec":content}}),
-        )
+        let mut cmd = json!({"command":"show_card","edit":{"id":id,"scene":stamp.scene,"gate":stamp.gate,
+            "expected":stamp.version,"issued_ms":issued,"origin":null,"spec":content}});
+        let selected = if self.mode == Mode::Rotation {
+            &self.spoken[..]
+        } else {
+            std::slice::from_ref(&self.spoken[self.index])
+        };
+        super::narration::attach(&mut cmd, s, selected)?;
+        Ok(cmd)
     }
 }
 
@@ -564,6 +574,9 @@ impl Panel {
                 ui.strong(format!("第 {} / {count} 张 · {} 秒",review.index+1,spec.seconds));
                 ui.label(format!("{}  {}",spec.title,spec.text));
                 review.image.draw_animated(ui);
+                if review.mode!=Mode::Inspect && let Some(s)=state{
+                    ui.push_id(("read-card",review.index),|ui|super::narration::choose(ui,s,&mut review.spoken[review.index]));
+                }
                 if review.mode!=Mode::Single{
                     let mut page=review.index;
                     ui.horizontal_wrapped(|ui|{
@@ -583,7 +596,17 @@ impl Panel {
                     if state.is_some_and(|s|s["card"]["id"].is_string()){
                         ui.colored_label(ui.visuals().warn_fg_color,"确认后会替换正在显示的信息卡或整组轮播。");
                     }
-                    let label=if review.mode==Mode::Rotation{"确认开始信息卡轮播"}else{"确认单张上屏"};
+                    let count=review.spoken.iter().filter(|v|**v).count();
+                    let label=match (review.mode==Mode::Rotation,count>0) {
+                        (true,true)=>{
+                            let positions=review.spoken.iter().enumerate().filter(|(_,v)|**v).map(|(i,_)|(i+1).to_string()).collect::<Vec<_>>().join("、");
+                            ui.strong(format!("每轮朗读第 {positions} 张，共 {count} 张。"));
+                            "确认轮播并朗读所选正文"
+                        },
+                        (false,true)=>"确认单张上屏并朗读",
+                        (true,false)=>"确认开始信息卡轮播",
+                        (false,false)=>"确认单张上屏",
+                    };
                     if ui.add_enabled(review.ready(),egui::Button::new(label)).clicked(){submit=true;}
                 }
                 if ui.button("返回卡组编辑").clicked(){close=true;}

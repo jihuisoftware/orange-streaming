@@ -1,5 +1,7 @@
 //! Live cards belong to a local scene programme. Text is consumed
-//! on the preparation thread. Only bounded raster images reach the clock.
+//! on the preparation thread. Only bounded raster images and PCM reach the clock.
+mod readings;
+use readings::Readings;
 mod rotation;
 use crate::{Room, monitor};
 use orange_program::scene::card::deck::{Deck, Edit};
@@ -28,6 +30,8 @@ pub struct Show {
     pub scene: u64,
     issued_ms: u64,
     pub origin: Option<Origin>,
+    #[serde(default)]
+    read_aloud: Vec<usize>,
     spec: Content,
 }
 
@@ -103,10 +107,18 @@ struct Active {
     renewed: Instant,
     start: Option<u64>,
     images: Arc<Images>,
+    readings: Readings,
     rotation: Option<Rotation>,
 }
 
 impl Active {
+    fn reads_current(&self) -> bool {
+        let index = self.rotation.as_ref().map_or(0, |r| {
+            r.clock.cursor().map_or(r.slides.len() - 1, |cur| cur.index)
+        });
+        self.readings.selected(index)
+    }
+
     fn leased(&self) -> bool {
         self.origin.is_some()
             || self
@@ -144,7 +156,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"ticker":card.images.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"read_aloud":card.reads_current(),"origin":card.origin,"reply":card.reply,"ticker":card.images.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -206,20 +218,25 @@ impl Controller {
         value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
+        value["read_aloud_version"] = json!(1);
         value["deck_tickers"] = json!(true);
         value["ticker_version"] = json!(1);
         value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
-            if let Some(direction) = c.images.ticker_direction()
-                && !c
-                    .rotation
-                    .as_ref()
-                    .and_then(|r| r.clock.cursor())
-                    .is_some_and(|cur| cur.gap)
-            {
-                value["ticker"] = json!(direction);
+            let gap = c
+                .rotation
+                .as_ref()
+                .and_then(|r| r.clock.cursor())
+                .is_some_and(|cur| cur.gap);
+            if !gap {
+                if let Some(direction) = c.images.ticker_direction() {
+                    value["ticker"] = json!(direction);
+                }
+                if c.reads_current() {
+                    value["read_aloud"] = true.into();
+                }
             }
             value["origin"] = json!(c.origin);
             if c.reply {
@@ -297,6 +314,14 @@ impl Controller {
         } else {
             None
         };
+        let plan = edit.script(room.config.host().is_some())?;
+        let delay_ms = if plan.is_empty() {
+            0
+        } else {
+            room.mixer.presenter_delay_ms()
+        };
+        let created = controller.created;
+        let stop_signal = stop.clone();
         let resolution = room.config.video.resolution;
         // One bounded preparation per room, even after a control timeout.
         let permit = controller
@@ -304,9 +329,14 @@ impl Controller {
             .clone()
             .try_acquire_owned()
             .map_err(|_| "card unavailable")?;
-        let (images, rotation) = tokio::task::spawn_blocking(move || -> Result<_> {
+        let (images, rotation, readings) = tokio::task::spawn_blocking(move || -> Result<_> {
             let _permit = permit;
-            match edit.spec {
+            let readings = Readings::prepare(&plan, delay_ms, || {
+                stop_signal.is_closed()
+                    || *stop_signal.borrow()
+                    || created.elapsed().as_millis() > u128::from(edit.issued_ms) + 3000
+            })?;
+            let prepared: Result<_> = match edit.spec {
                 Content::One(spec) | Content::Reply { reply: spec } => {
                     Ok((Arc::new(Self::prepare(&spec, resolution)?), None))
                 }
@@ -343,7 +373,9 @@ impl Controller {
                         }),
                     ))
                 }
-            }
+            };
+            let (images, rotation) = prepared?;
+            Ok((images, rotation, readings))
         })
         .await
         .map_err(|_| "card unavailable")??;
@@ -387,6 +419,7 @@ impl Controller {
             renewed: controller.created + Duration::from_millis(edit.issued_ms),
             images,
             rotation,
+            readings,
         });
         Ok(s.revision)
     }
@@ -470,7 +503,13 @@ impl Controller {
         s.remove("detached");
         empty.then_some((prior, s.revision))
     }
-    pub fn frame(&self, room: &Room, sample: u64, standby: crate::standby::Frame) -> Option<Frame> {
+    pub fn frame(
+        &self,
+        room: &Room,
+        sample: u64,
+        standby: crate::standby::Frame,
+        pcm: &mut [i16],
+    ) -> Option<Frame> {
         // Read the scene before taking the card lock. A take in progress can
         // carry an already visible card, but cannot admit a new approval.
         let initial = {
@@ -532,6 +571,11 @@ impl Controller {
                 r.clock.paint_elapsed(&cur)
             };
             in_gap = cur.gap;
+            if !cur.gap && !r.clock.paused && action != Some("resumed") {
+                c.readings.mix(cur.index, cur.elapsed, pcm);
+            }
+        } else {
+            c.readings.mix(0, elapsed, pcm);
         }
         let images = Arc::clone(&c.images);
         if let Some(what) = action {
@@ -656,6 +700,7 @@ mod tests {
                     renewed: start + Duration::from_secs(9),
                     start: Some(48_000),
                     images: Arc::new(images),
+                    readings: Readings::default(),
                     rotation: None,
                 }),
                 ..Default::default()

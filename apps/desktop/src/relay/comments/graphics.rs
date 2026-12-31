@@ -14,6 +14,7 @@ enum Reply {
     Shown(String),
     Hidden(String),
     Edited,
+    ReadingFailed,
     Failed,
 }
 pub(super) struct Graphics {
@@ -50,9 +51,12 @@ impl Graphics {
                         let Some(id) = cmd["edit"]["id"].as_str().map(str::to_owned) else {
                             continue;
                         };
+                        let reading = cmd["edit"]["read_aloud"].is_array();
                         if call(cmd).is_some_and(|v| v["card_revision"].is_u64()) {
                             active = Some(id.clone());
                             Reply::Shown(id)
+                        } else if reading {
+                            Reply::ReadingFailed
                         } else {
                             Reply::Failed
                         }
@@ -123,6 +127,10 @@ impl Graphics {
                         self.owned = None;
                     }
                     self.error = None;
+                }
+                Reply::ReadingFailed => {
+                    self.error =
+                        Some("未确认朗读上屏，请核对节目、普通话音色和显示时长，或减少朗读张数。")
                 }
                 Reply::Failed => {
                     self.error = Some("信息卡操作未获确认，请核对节目画面、评论连接和场景状态。")

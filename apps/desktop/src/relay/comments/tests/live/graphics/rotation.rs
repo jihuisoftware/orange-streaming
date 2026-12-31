@@ -56,6 +56,90 @@ fn inspect_deck(file: &Path, portrait: bool, origin: u64, marks: [u64; 5]) -> Va
     }
     json!({"frames":frames,"portrait":portrait,"origin_48k":origin,"visible":samples,"clear":clear})
 }
+pub(super) fn spoken(d: &mut Desk, r: &mut Session, dir: &Path) {
+    const READ: &str = "同意用本机普通话公开朗读此卡正文";
+    for label in [
+        "编辑上屏文字…",
+        "从已审核商品或知识填入…",
+        "商品 · cup · 试播杯",
+        "向右滚动",
+        "预览横竖屏",
+        READ,
+        "确认上屏并朗读",
+    ] {
+        d.click(r, label);
+    }
+    let active = visible(d, r);
+    assert_eq!(active.card["read_aloud"], true);
+    assert_eq!(active.card["ticker"], "right");
+    let start = active.card["start_sample_48k"].as_u64().unwrap();
+    pump(d, r, |s| through(s) > start + 57600);
+    d.click(r, "立即撤下");
+    let stop = through(&pump(d, r, |s| s.card["last"] == "hidden"));
+    pump(d, r, |s| through(s) > stop + 62400);
+    d.cards = Some(reopen());
+    for label in [
+        "信息卡编排 · 0 张",
+        "添加信息卡",
+        "从已审核商品或知识填入…",
+        "商品 · cup · 试播杯",
+        "复制选中卡",
+        "保存本房间卡组",
+        "核对整组轮播…",
+        "下一张",
+        READ,
+        "上一张",
+        "确认轮播并朗读所选正文",
+    ] {
+        d.click(r, label);
+    }
+    let first = visible(d, r);
+    assert!(first.card["read_aloud"].is_null());
+    assert_eq!(first.card["rotation"]["index"], 1);
+    let quiet = through(&first);
+    pump(d, r, |s| through(s) > quiet + 57600);
+    d.click(r, "提前切到下一张");
+    let spoken = pump(d, r, |s| s.card["rotation"]["index"] == 2);
+    let second = through(&spoken);
+    assert_eq!(spoken.card["read_aloud"], true);
+    pump(d, r, |s| through(s) > second + 172800);
+    d.click(r, "立即撤下");
+    pump(d, r, |s| s.card["id"].is_null());
+    d.click(r, "核对单张上屏…");
+    d.click(r, "确认单张上屏");
+    let single = visible(d, r);
+    assert!(single.card["read_aloud"].is_null());
+    let last = through(&single);
+    pump(d, r, |s| through(s) > last + 72000);
+    d.panel.close();
+    r.send(Action::Stop).unwrap();
+    let id = std::mem::take(&mut r.1);
+    let files = movies(dir);
+    assert_eq!(files.len(), 1);
+    let windows = [
+        (start - 36000, start - 9600, false),
+        (start + 4800, start + 52800, true),
+        (stop + 14400, stop + 52800, false),
+        (quiet + 4800, quiet + 48000, false),
+        (second + 4800, second + 134400, true),
+        (last + 9600, last + 57600, false),
+    ];
+    let peaks = card_deck::voice_peaks(&files[0], 0, &windows);
+    let db = orange_sessions::user_data().unwrap();
+    let log = orange_sessions::record(&db, 1, &id).unwrap();
+    assert!(log.lost == 0 && log.answers.is_empty());
+    let mut bytes = Vec::new();
+    orange_sessions::export(&db, 1, &id, &mut bytes).unwrap();
+    let export = String::from_utf8(bytes).unwrap();
+    for secret in ["试播杯", "三百毫升", LINE] {
+        assert!(!export.contains(secret));
+    }
+    println!(
+        "Room narration evidence {}",
+        json!({"peaks":peaks,"windows_48k":windows,"redacted":true,"silent_on_reopen":true})
+    );
+}
+
 fn launch(d: &mut Desk, r: &Session) -> Snapshot {
     d.click(r, "核对整组轮播…");
     d.click(r, "确认开始信息卡轮播");

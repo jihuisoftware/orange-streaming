@@ -12,6 +12,8 @@ A [live ticker](live-ticker.md) is an approved temporary graphic above the scene
 
 Prepare reusable scrolling announcements in a [card deck](card-decks.md). Each [scene playlist link](scene-cards.md) identifies the exact card including its direction. The independent rotation has priority over linked cards.
 
+An independent announcement or deck can [read selected bodies aloud](card-narration.md) in sessions without a presenter. Its card and voice share a clock and withdrawal rules. Voice approval is local to that review.
+
 The [poll collection](poll-collections.md) can link each option to a saved preview scene. An imported list verifies its scene references before use. A winning option still needs a manual preview and a separate take.
 
 For a server with several addresses, the studio check and the live sender share [TCP fallback](dual-stack.md). Local recording and the other destinations keep their own clocks and queues during a reconnect.

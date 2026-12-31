@@ -155,6 +155,7 @@ impl Connection {
             cmd["command"].as_str(),
             Some("take_scene" | "preload_scene" | "arm_scene" | "replace_backup")
         );
+        let reading = cmd["command"] == "show_card" && cmd["edit"]["read_aloud"].is_array();
         let snapshot = cmd["command"] == "snapshot";
         cmd["token"] = json!(self.token);
         cmd["session_id"] = json!(self.session);
@@ -162,7 +163,13 @@ impl Connection {
             .set_write_timeout(Some(Duration::from_secs(2)))
             .map_err(|_| BROKEN)?;
         socket
-            .set_read_timeout(Some(Duration::from_secs(if take { 16 } else { 2 })))
+            .set_read_timeout(Some(Duration::from_secs(if take {
+                16
+            } else if reading {
+                4
+            } else {
+                2
+            })))
             .map_err(|_| BROKEN)?;
         // Submit the approved script in one write, including larger lists
         // that would otherwise cause thousands of tiny TCP writes.
@@ -305,6 +312,13 @@ impl Connection {
                 Some("invalid scene narration") => "请核对朗读项目、主持形象与本场控制状态",
                 Some("invalid playlist card") => "随场信息卡无效，请核对延时、显示时长和已保存卡组",
                 Some("playlist card changed") => "随场卡片已有变化，请查看当前节目",
+                Some("invalid card narration") => "请使用无主持人的本机场景，重新核对公告朗读授权",
+                Some("card voice too long") => {
+                    "朗读超出信息卡显示时长或整组语音超过两分钟，请延长显示时间或缩短正文"
+                }
+                Some("card voice unavailable") => {
+                    "无法合成信息卡语音，请检查本机普通话音色或取消朗读"
+                }
                 Some("invalid card") => "信息卡无法排版，请检查文字或字体",
                 Some("card changed" | "card source changed" | "card unavailable") => {
                     "场景、来源或信息卡状态已变化，请刷新后重新核对"

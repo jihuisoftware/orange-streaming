@@ -294,6 +294,8 @@ For a single moving line, choose **向左滚动** or **向右滚动**. The title
 
 To reuse an announcement open **信息卡编排**. Choose **信息卡**, **向左滚动** or **向右滚动** per card. Preview both layouts before saving. Use **核对整组轮播…** to review every page, or select a saved card for a scene in **场景轮播**. A change of direction requires you to select the card again in the playlist. Share a moving deck only with a version supporting saved tickers.
 
+For a spoken announcement use a local scene without a presenter. Check **角色语音** in the mix and **同意用本机普通话公开朗读此卡正文** on the desired preview pages. Only timed announcements are eligible. The voice can reach a clean recording. Pause or advance to control a rotating line, or choose **立即撤下** to end the card and its voice. Voice choices clear on the next review.
+
 A selected comment or reply still requires an active, reviewed source and lasts 3–30 seconds. A manual notice can run for 3–120 seconds. **立即撤下** removes it early. The ticker appears in normal recordings and streams. A clean recording omits it.
 
 使用本机场景开始录制或推流后，在独立工作台的「节目监看」下方或 Windows 房间的「直播中控」中点「编辑上屏文字…」。普通公告、商品提示和观众提问都不需要启用虚拟主持、模型或麦克风。外部 RTMP 直转不叠加信息卡。

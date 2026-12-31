@@ -160,6 +160,9 @@ impl Mixer {
         }
         s.version
     }
+    pub(crate) fn presenter_delay_ms(&self) -> u16 {
+        self.state.lock().unwrap().levels.effects.presenter_ms
+    }
     pub fn snapshot(&self) -> Value {
         let watch = self.watch.lock().unwrap().snapshot();
         let s = self.state.lock().unwrap();

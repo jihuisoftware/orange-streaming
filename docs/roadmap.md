@@ -530,6 +530,8 @@ The development build adds an [explicit RTMP and RTMPS connection check](route-c
 
 ### 4. 可选虚拟主持人与内容制作
 
+[Live announcement narration](card-narration.md) covers unscheduled product lines and selected pages in a rotating deck. Check explicit voice approval, pause, early advance, recording routes, overload rejection and silent viewer content on both desks.
+
 - 2D 图层角色、Blender GLB 和 VRM 1.0 都能输出透明背景，作为普通图层缩放、遮挡、移动和隐藏。保留角色独立排练、资产校验、版本冻结和回退。
 - 保留口型、眨眼、动作、角色人设与音色。支持文字和按键提问、流式中文回复、字幕、人工插播、审批、打断及恢复节目单。允许不调用模型，按固定台词播报。
 - 运营人员可编辑节目单、商品资料、知识与审核话术。真人接管时旧回答停止，恢复后不会重复播报。模型离线时仍可播真人画面和预录素材。

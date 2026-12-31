@@ -12,6 +12,10 @@ use orange_program::{
 };
 use std::{net::TcpListener, path::Path, process::Command, thread};
 
+mod readings;
+#[cfg(windows)]
+pub(crate) use readings::voice_peaks;
+
 fn inspect(file: &Path, portrait: bool, origin: u64, start: u64) -> Value {
     let (w, h) = if portrait { (180, 320) } else { (320, 180) };
     let raw =

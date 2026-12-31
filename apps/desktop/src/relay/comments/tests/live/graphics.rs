@@ -73,6 +73,7 @@ enum Scenario {
     Recording,
     Practice,
     PracticeReply,
+    ReadNotice,
     PracticeTicker,
     HeldReply,
     Chat,
@@ -100,7 +101,9 @@ fn exercise_graphics(scenario: Scenario) {
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if ticker {
+    let dir = home.join(if matches!(scenario, Scenario::ReadNotice) {
+        "graphics-narration"
+    } else if ticker {
         "graphics-ticker"
     } else if held_review {
         "graphics-held-reply"
@@ -221,6 +224,10 @@ fn exercise_graphics(scenario: Scenario) {
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if matches!(scenario, Scenario::ReadNotice) {
+        rotation::spoken(&mut desk, &mut run, &dir);
+        return;
+    }
     if practice {
         assert!(initial.card["practice"]["link"].is_i64());
         desk.click(&run, "模拟评论排练 · 0 条待选");
@@ -616,6 +623,12 @@ fn room_rehearsal_publishes_reviewed_facts_as_a_reply_and_withdraws_it() {
 fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
     exercise_graphics(Scenario::Reply);
 }
+#[test]
+#[ignore = "requires Windows Mandarin voice, isolated profile, packaged worker and FFmpeg"]
+fn room_public_announcement_and_selected_deck_pages_require_new_voice_approval() {
+    exercise_graphics(Scenario::ReadNotice);
+}
+
 #[test]
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_saved_deck_reopens_rotates_and_clears() {
