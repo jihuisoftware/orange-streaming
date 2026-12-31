@@ -32,6 +32,7 @@ pub struct Show {
     pub origin: Option<Origin>,
     #[serde(default)]
     keyword_reply: bool,
+    keyword_gesture: Option<orange_program::gesture::Edit>,
     #[serde(default)]
     read_aloud: Vec<usize>,
     spec: Content,
@@ -78,6 +79,7 @@ impl Images {
     }
 }
 pub struct Frame {
+    pub(crate) reaction: Option<crate::gestures::Reaction>,
     pub(crate) images: Arc<Images>,
     pub(crate) elapsed: u64,
     pub(crate) duration: Option<u64>,
@@ -102,6 +104,7 @@ struct Poll {
 struct Active {
     poll: Option<Poll>,
     keyword_reply: bool,
+    keyword_gesture: Option<orange_program::gesture::Edit>,
     reply: bool,
     id: String,
     origin: Option<Origin>,
@@ -225,6 +228,7 @@ impl Controller {
         value["deck_tickers"] = json!(true);
         value["ticker_version"] = json!(1);
         value["keyword_version"] = json!(1);
+        value["keyword_gesture_version"] = json!(1);
         value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
@@ -312,6 +316,11 @@ impl Controller {
         // source, content and speech checks also apply to this operation.
         if edit.keyword_reply && (!reply || edit.origin.is_none() || controller.occupied()) {
             return Err("card unavailable");
+        }
+        if let Some(gesture) = edit.keyword_gesture
+            && (!edit.keyword_reply || gesture.action == orange_program::gesture::Action::Stop)
+        {
+            return Err("invalid keyword gesture");
         }
         let poll = if let Content::Poll(board) = &edit.spec {
             if board.sources.is_empty() != room.config.destinations.is_empty()
@@ -428,6 +437,7 @@ impl Controller {
             poll,
             reply,
             keyword_reply: edit.keyword_reply,
+            keyword_gesture: edit.keyword_gesture,
             id: edit.id,
             origin: edit.origin,
             scene: edit.scene,
@@ -598,11 +608,16 @@ impl Controller {
         } else {
             c.readings.mix(0, elapsed, pcm);
         }
+        let reaction = c.keyword_gesture.map(|edit| crate::gestures::Reaction {
+            edit,
+            start: sample - elapsed,
+        });
         let images = Arc::clone(&c.images);
         if let Some(what) = action {
             s.event(what);
         }
         (!in_gap).then_some(Frame {
+            reaction,
             duration: images.duration,
             images,
             elapsed: at,
@@ -712,6 +727,7 @@ mod tests {
                     poll: None,
                     reply: false,
                     keyword_reply: false,
+                    keyword_gesture: None,
                     id: "first".into(),
                     origin: Some(Origin {
                         target: 1,

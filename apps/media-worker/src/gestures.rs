@@ -20,6 +20,19 @@ use std::sync::Mutex;
 #[cfg(test)]
 mod tests;
 
+// A viewer reaction has no independent queue. Its lifetime is the visible
+// reply, and its only opportunity to start is the first graphic sample.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Reaction {
+    pub edit: Edit,
+    pub start: u64,
+}
+
+pub(crate) struct Cues {
+    pub script: Option<ScriptFrame>,
+    pub reaction: Option<Reaction>,
+}
+
 #[derive(Default)]
 pub struct Controller(Mutex<State>);
 
@@ -30,6 +43,7 @@ struct State {
     revision: u64,
     queued: Option<Action>,
     scripted: Option<u64>,
+    reaction: Option<Reaction>,
     cue: Option<Receipt>,
     last: Option<Event>,
 }
@@ -103,6 +117,7 @@ impl State {
     fn finish(&mut self, sample: u64, reason: Phase) -> Option<Event> {
         let e = self.last.as_mut().filter(|e| e.phase == Phase::Running)?;
         self.scripted = None;
+        self.reaction = None;
         e.phase = if reason == Phase::Completed && e.rendered_48k.is_none() {
             Phase::Missed
         } else {
@@ -149,7 +164,9 @@ impl State {
         };
         let Some(scope) = scope else { return result };
         let running = self.last.filter(|e| e.phase == Phase::Running);
-        result.outcome = if manual || (running.is_some() && self.scripted.is_none()) {
+        result.outcome = if manual
+            || (running.is_some() && self.scripted.is_none() && self.reaction.is_none())
+        {
             Outcome::ManualPriority
         } else if mark.action == Action::Stop {
             if let Some(active) = running {
@@ -185,11 +202,28 @@ impl State {
         (picture, ended)
     }
 
+    #[cfg(test)]
     fn tick(
         &mut self,
         scope: Option<Scope>,
-        mut pose: FrameRequest,
+        pose: FrameRequest,
         script: Option<ScriptFrame>,
+    ) -> (Picture, Option<Event>, Option<Receipt>) {
+        self.compose(
+            scope,
+            pose,
+            Cues {
+                script,
+                reaction: None,
+            },
+        )
+    }
+
+    fn compose(
+        &mut self,
+        scope: Option<Scope>,
+        mut pose: FrameRequest,
+        Cues { script, reaction }: Cues,
     ) -> (Picture, Option<Event>, Option<Receipt>) {
         let at = pose.sample_48k;
         self.clock = at;
@@ -202,9 +236,11 @@ impl State {
         } else if let Some(active) = self.last.filter(|e| e.phase == Phase::Running) {
             if at.saturating_sub(active.sample_48k) >= u64::from(active.duration_ms) * 48 {
                 ended = self.finish(at, Phase::Completed);
-            } else if self.scripted.is_some() && self.scripted != script.map(|f| f.visit) {
-                // A pause, takeover, insertion or new segment releases only
-                // a scripted pose. Earlier cues are never replayed on resume.
+            } else if (self.scripted.is_some() && self.scripted != script.map(|f| f.visit))
+                || (self.reaction.is_some() && self.reaction != reaction)
+            {
+                // Changing the owning visit or withdrawing the reply only
+                // releases the action that belonged to it.
                 ended = self.finish(at, Phase::Cancelled);
                 if self.queued.is_none() {
                     self.revision = self.revision.saturating_add(1);
@@ -229,6 +265,19 @@ impl State {
         {
             cue = Some(self.trigger(scope, at, frame, mark, manual.is_some(), &mut ended));
             self.cue = cue;
+        }
+        // A manual request or fresh script mark always wins this sample.
+        // A stale or occupied presenter still allows the text to appear.
+        if let (Some(scope), Some(r)) = (scope, reaction)
+            && r.start == at
+            && manual.is_none()
+            && cue.is_none()
+            && self.status().is_some_and(|s| s.allows_reaction(r.edit))
+            && let Some(next) = self.revision.checked_add(1)
+        {
+            self.revision = next;
+            self.start(scope, at, r.edit.action, None);
+            self.reaction = Some(r);
         }
         let mut earliest = 0;
         if let Some(scope) = scope
@@ -273,10 +322,10 @@ impl Controller {
         host: u64,
         renderer: Option<(u32, Gestures)>,
         pose: FrameRequest,
-        script: Option<ScriptFrame>,
+        cues: Cues,
     ) -> Picture {
         let scope = Scope::live(room, standby, host, renderer);
-        let (picture, ended, cue) = self.0.lock().unwrap().tick(scope, pose, script);
+        let (picture, ended, cue) = self.0.lock().unwrap().compose(scope, pose, cues);
         if let Some(receipt) = cue {
             monitor::report(serde_json::json!({"gesture_cue_event":receipt}));
         }

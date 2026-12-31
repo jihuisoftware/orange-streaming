@@ -10,6 +10,18 @@ Use **关键词回应** to let viewers request a fixed message from a saved card
 4. Choose **模拟关键词 · 豆豆**. The message enters the normal rehearsal inbox. The dog introduction scrolls left. Use **撤回全部模拟评论** in the rehearsal controls to withdraw the source. To try another message after the interval, switch to another simulated viewer first.
 5. Choose **停止关键词回应** to stop accepting triggers and withdraw the current automatic reply. Check the picture before closing the room. Ending rehearsal cannot erase recorded frames.
 
+## Let the presenter react
+
+To try a silent reaction in the independent studio, put a visible avatar layer in the starting scene and select the matching character. The built-in duck supports a greeting and a blink. Leave the speaking host disabled. In a Windows room, choose a scene with a live character. Start a recording and open **关键词回应**.
+
+1. Choose **橘子** in the sample deck. Select **回应时打招呼**. You can choose **回应时眨眼** on a different keyword if the character supports it. **仅显示卡片** is the default for every card.
+2. Review each page. Check the action label as well as the words, then confirm. The preview shows the graphic. Use a recording to judge the movement and any overlap with the graphic.
+3. Trigger **模拟关键词 · 橘子**. The worker starts the gesture on the first programme sample of the reply. The character renderer can take a few frames to return a matching pose. Withdrawing the reply early cancels its movement. A short gesture can finish while the text remains visible.
+
+A manual action or a programme cue takes priority. If the presenter is busy or the command has gone stale, only the card appears. There is no delayed gesture. A presenter change or human takeover ends an authorization that includes movements. Choose the actions again after returning to the character. Cards imported from another room carry no permissions to animate the presenter.
+
+**Clean recordings** exclude the graphic. A visible character in the clean composition still moves. Choose **仅显示卡片** when the recording must show no audience reactions.
+
 ## Use during a show
 
 - Connect the [YouTube or Twitch inbox](room-comments.md) for each desired destination. Check the specific chat rooms, then select sources under **关键词回应**. A reserved but inactive destination cannot provide rehearsal messages. The selected inputs control eligibility. A reply appears across all ordinary programme layouts, including local recordings and other destinations. [Clean recording](clean-recording.md) omits the graphic.
@@ -22,9 +34,33 @@ Use **关键词回应** to let viewers request a fixed message from a saved card
 
 ## Local checks
 
-Use a fresh profile, FFmpeg and the matching worker as described in [live cards](live-cards.md). The Windows room exercise clicks the recording-only controls. The dual receiver exercise uses synthetic comments and local RTMP listeners.
+Use FFmpeg and matching media and avatar workers as described in [live cards](live-cards.md). The Windows room exercise clicks the recording-only controls. The dual receiver exercise uses synthetic comments and local RTMP listeners.
 
 ```sh
 cargo test --workspace --locked -- keyword_
-cargo test --workspace --locked --bin orange-streaming -- --ignored --nocapture --test-threads=1 keyword_deletion_and_feed_loss room_keyword_replies_require
 ```
+
+On Windows set `ORANGE_TEST_MEDIA_WORKER` to the absolute path of the packaged worker and `FFMPEG_BIN` to the directory containing FFmpeg and FFprobe. The studio tests start a real preview. Run the test executable beside a copy of the matching avatar worker in a disposable directory. The following PowerShell example uses separate room profiles so both tests start with an empty card library.
+
+```powershell
+$build = cargo test --workspace --locked --bin orange-streaming --no-run --message-format=json
+if ($LASTEXITCODE) { throw 'Build failed' }
+$test = $build | ForEach-Object { $_ | ConvertFrom-Json } |
+    Where-Object { $_.target.name -eq 'orange-streaming' -and $_.profile.test -and $_.executable }
+$avatar = Join-Path (Split-Path -LiteralPath $env:ORANGE_TEST_MEDIA_WORKER) 'orange-avatar-worker.exe'
+foreach ($room in 'room_keyword_replies_require', 'room_keyword_greeting_on_a_glb') {
+    $dir = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+    $env:ORANGE_OUTPUT_TEST_HOME = $dir
+    $env:LOCALAPPDATA = $dir
+    Copy-Item -LiteralPath $test.executable -Destination "$dir/fixture.exe"
+    Copy-Item -LiteralPath $avatar -Destination $dir
+    $cases = @($room)
+    if ($room -eq 'room_keyword_greeting_on_a_glb') {
+        $cases += 'keyword_reaction_on_both_canvases', 'keyword_blink_on_a_vrm', 'keyword_deletion_and_feed_loss'
+    }
+    & "$dir/fixture.exe" --ignored --nocapture --test-threads=1 @cases
+    if ($LASTEXITCODE) { throw 'Keyword check failed' }
+}
+```
+
+Use a fresh PowerShell session for this check. Close it after inspecting the files in the two temporary directories.

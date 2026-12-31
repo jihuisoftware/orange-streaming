@@ -2,6 +2,7 @@
 //! never any of the text sent to the media worker.
 use super::*;
 use crate::production::playlist::CardLibrary;
+use orange_program::gesture::{Action, Edit, Status};
 use std::collections::BTreeSet;
 
 mod panel;
@@ -12,8 +13,50 @@ const CHANGED: &str = "场景、场次或评论连接已变化，关键词回应
 const BUSY: &str = "请先结束投票、场景轮播或信息卡，再核对关键词。";
 const TIMEOUT: &str = "已到本次授权上限，关键词回应已停止。";
 
+// Freeze the actor and the handoff generation during review. Action
+// revisions change on every cue, so bind those only when a match arrives.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Presenter {
+    renderer: u64,
+    host: Option<u64>,
+    greet_ms: u32,
+    blink: bool,
+}
+impl Presenter {
+    fn read(s: &Value) -> Option<Self> {
+        if s["card"]["keyword_gesture_version"] != 1 || s["scene"]["host_present"] != true {
+            return None;
+        }
+        let handoff = &s["handoff"];
+        let host = if handoff.is_null() {
+            None
+        } else if handoff["human"] == false && handoff["pending"] == false {
+            Some(handoff["revision"].as_u64()?)
+        } else {
+            return None;
+        };
+        let status: Status = serde_json::from_value(s["gesture"].clone()).ok()?;
+        Some(Self {
+            renderer: s["scene"]["renderer_pid"]
+                .as_u64()
+                .filter(|pid| *pid != 0)?,
+            host,
+            greet_ms: status.greet_ms,
+            blink: status.blink,
+        })
+    }
+    fn supports(self, action: Action) -> bool {
+        match action {
+            Action::Greet => (1..=120000).contains(&self.greet_ms),
+            Action::Blink => self.blink,
+            Action::Stop => false,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 struct Rule {
+    action: Option<Action>,
     word: String,
     spec: Spec,
     direction: Option<Direction>,
@@ -37,6 +80,7 @@ impl Rule {
         spec.title = origin.reply_title().into();
         spec.validate_reply(Some(origin))?;
         Ok(Self {
+            action: None,
             word: word.to_owned(),
             spec,
             direction,
@@ -60,10 +104,20 @@ impl Rule {
             json!({"reply":self.spec})
         };
         let issued = s["card"]["now_ms"].as_u64().ok_or(CHANGED)?;
-        Ok(
-            json!({"command":"show_card","edit":{"id":id,"scene":stamp.scene,"gate":stamp.gate,
-            "expected":stamp.version,"issued_ms":issued,"origin":origin,"keyword_reply":true,"spec":spec}}),
-        )
+        let mut command = json!({"command":"show_card","edit":{"id":id,"scene":stamp.scene,"gate":stamp.gate,
+            "expected":stamp.version,"issued_ms":issued,"origin":origin,"keyword_reply":true,"spec":spec}});
+        if let Some(action) = self.action {
+            let status: Status =
+                serde_json::from_value(s["gesture"].clone()).map_err(|_| CHANGED)?;
+            let edit = Edit {
+                revision: status.revision,
+                action,
+            };
+            if status.allows_reaction(edit) {
+                command["edit"]["keyword_gesture"] = json!(edit);
+            }
+        }
+        Ok(command)
     }
 }
 
@@ -106,11 +160,13 @@ impl Default for Limits {
 #[derive(Default)]
 struct Selection {
     cards: BTreeSet<[u8; 32]>,
+    reactions: BTreeMap<[u8; 32], Action>,
     targets: BTreeSet<usize>,
     limits: Limits,
 }
 #[derive(PartialEq, Eq)]
 struct Plan {
+    presenter: Option<Presenter>,
     stamp: Stamp,
     feeds: Vec<Feed>,
     rules: Vec<Rule>,
@@ -147,11 +203,20 @@ impl Selection {
             .map(|&i| Feed::read(sources, s, i).ok_or(CHANGED))
             .collect::<Result<Vec<_>>>()?;
         let mut rules = Vec::<Rule>::new();
+        let mut presenter = None;
         for (key, spec) in cards.rows() {
             if !self.cards.contains(key) {
                 continue;
             }
-            let rule = Rule::from_card(spec, feeds[0].target == 0)?;
+            let mut rule = Rule::from_card(spec, feeds[0].target == 0)?;
+            if let Some(&action) = self.reactions.get(key) {
+                presenter = Some(
+                    Presenter::read(s)
+                        .filter(|p| p.supports(action))
+                        .ok_or("请检查当前形象是否支持所选动作，或改为仅显示卡片。")?,
+                );
+                rule.action = Some(action);
+            }
             if rule.direction.is_some() && s["card"]["ticker_version"] != 1 {
                 return Err("本场不支持滚动回应。");
             }
@@ -164,6 +229,7 @@ impl Selection {
             return Err("已保存的卡组发生变化，请重选。");
         }
         Ok(Plan {
+            presenter,
             stamp,
             feeds,
             rules,
@@ -260,6 +326,10 @@ impl Armed {
             || stamp.gate != original.gate
             || stamp.resolution != original.resolution
             || stamp.session != original.session
+            || self
+                .plan
+                .presenter
+                .is_some_and(|p| Presenter::read(s) != Some(p))
             || self
                 .plan
                 .feeds

@@ -77,6 +77,7 @@ enum Scenario {
     PracticeReply,
     Followup,
     Keywords,
+    KeywordPresenter,
     ReadNotice,
     PracticeTicker,
     HeldReply,
@@ -105,7 +106,10 @@ fn exercise_graphics(scenario: Scenario) {
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if matches!(scenario, Scenario::Keywords) {
+    let reaction = matches!(scenario, Scenario::KeywordPresenter);
+    let dir = home.join(if reaction {
+        "graphics-keyword-actor"
+    } else if matches!(scenario, Scenario::Keywords) {
         "graphics-keywords"
     } else if matches!(scenario, Scenario::Followup) {
         "graphics-followup"
@@ -160,7 +164,25 @@ fn exercise_graphics(scenario: Scenario) {
     deck.scenes[0].layers.clear();
     deck.scenes[0].tone = false;
     deck.scenes[0].background = [5, 7, 9];
-    let source = StartSource::Scene(deck.current().clone(), None);
+    let presenter = if reaction {
+        let asset = orange_avatar::Asset::Builtin {
+            id: "studio-fox".into(),
+        };
+        deck.scenes[0]
+            .add(Input::Avatar {
+                digest: asset.content_digest().unwrap().into(),
+            })
+            .unwrap();
+        Some(Box::new(NativeStart {
+            asset,
+            name: "Fox".into(),
+            opening: String::new(),
+            rundown: Default::default(),
+        }))
+    } else {
+        None
+    };
+    let source = StartSource::Scene(deck.current().clone(), presenter);
     let session = orange_sessions::Launch {
         id: id.clone(),
         room_id: 1,
@@ -232,6 +254,10 @@ fn exercise_graphics(scenario: Scenario) {
     desk.ctx.style_mut(|style| style.animation_time = 0.);
     desk.panel.poll(Some(&initial), &catalog);
 
+    if reaction {
+        keywords::react(&mut desk, &mut run, &dir);
+        return;
+    }
     if matches!(scenario, Scenario::Keywords) {
         keywords::exercise(&mut desk, &mut run, &initial, &dir);
         return;
@@ -641,6 +667,12 @@ fn room_visual_reply_follows_the_origin_then_yields_to_a_poll() {
 }
 #[test]
 #[ignore = "isolated Windows room, packaged worker and FFmpeg"]
+fn room_keyword_greeting_on_a_glb_stops_when_the_reply_is_withdrawn() {
+    exercise_graphics(Scenario::KeywordPresenter);
+}
+
+#[test]
+#[ignore = "Windows room, temporary profile, packaged worker and FFmpeg"]
 fn room_keyword_replies_require_page_review_and_stop_on_request() {
     exercise_graphics(Scenario::Keywords);
 }

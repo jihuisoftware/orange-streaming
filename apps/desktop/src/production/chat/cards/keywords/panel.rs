@@ -45,6 +45,8 @@ impl Selection {
             ui.weak("请先在「信息卡编排」保存本房间卡组。可用「宠物街回应卡示例」排练。");
         }
         self.cards.retain(|key| cards.find(*key).is_some());
+        self.reactions.retain(|key, _| self.cards.contains(key));
+        let presenter = Presenter::read(s);
         ui.weak("选择关键词 · 标题只用于匹配。仅显示固定回复标题和卡片正文，保留颜色、位置、方向和时长。");
         let mut seen = BTreeSet::new();
         for (key, card) in cards.rows() {
@@ -67,7 +69,33 @@ impl Selection {
                     self.cards.insert(*key);
                 } else {
                     self.cards.remove(key);
+                    self.reactions.remove(key);
                 }
+            }
+            if chosen && (presenter.is_some() || self.reactions.contains_key(key)) {
+                ui.push_id(key, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        let mut action = self.reactions.get(key).copied();
+                        ui.selectable_value(&mut action, None, "仅显示卡片");
+                        for a in [Action::Greet, Action::Blink] {
+                            if presenter.is_some_and(|p| p.supports(a)) {
+                                ui.selectable_value(
+                                    &mut action,
+                                    Some(a),
+                                    format!("回应时{}", a.label()),
+                                );
+                            }
+                        }
+                        if let Some(a) = action {
+                            self.reactions.insert(*key, a);
+                            if !presenter.is_some_and(|p| p.supports(a)) {
+                                ui.colored_label(ui.visuals().warn_fg_color, "所选动作已不可用");
+                            }
+                        } else {
+                            self.reactions.remove(key);
+                        }
+                    });
+                });
             }
         }
         ui.horizontal_wrapped(|ui| {
@@ -122,6 +150,12 @@ impl Panel {
             ));
             ui.label(format!("{} · {} 秒", rule.spec.title, rule.spec.seconds));
             ui.label(&rule.spec.text);
+            if let Some(action) = rule.action {
+                ui.strong(format!("角色动作 · {}", action.label()));
+                ui.label("回复上屏时尝试一次，手动与节目单动作优先。撤下回复会结束关联动作。净版录像也可能录到角色动作。");
+            } else if plan.presenter.is_some() {
+                ui.weak("仅显示卡片");
+            }
             review.image.draw_animated(ui);
             let mut next = review.index;
             ui.horizontal_wrapped(|ui| {
@@ -222,6 +256,14 @@ impl Panel {
                 return;
             }
             ui.weak("仅使用本次核对的版本，保存新卡组不会修改已启用的内容。");
+            if plan.presenter.is_some() {
+                let actions = plan
+                    .rules
+                    .iter()
+                    .filter_map(|rule| Some(format!("{} · {}", rule.word, rule.action?.label())))
+                    .collect::<Vec<_>>();
+                ui.label(format!("形象互动　{}", actions.join("、")));
+            }
             if plan.feeds[0].target == 0
                 && let Some(src) = sources.get_mut(&0)
             {

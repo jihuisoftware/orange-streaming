@@ -283,6 +283,7 @@ impl Switcher {
         let duration = Some(list.cue.as_ref()?.duration);
         Some((
             Frame {
+                reaction: None,
                 images,
                 elapsed,
                 duration,

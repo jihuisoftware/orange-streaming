@@ -90,6 +90,13 @@ pub struct Status {
     pub last: Option<Event>,
 }
 impl Status {
+    /// A chat reaction may fill an idle slot but never interrupt a presenter.
+    pub fn allows_reaction(self, edit: Edit) -> bool {
+        edit.action != Action::Stop
+            && self.last.is_none_or(|e| e.phase != Phase::Running)
+            && self.allows(edit)
+    }
+
     pub fn allows(self, edit: Edit) -> bool {
         !self.pending
             && self.revision == edit.revision

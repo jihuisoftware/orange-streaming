@@ -216,3 +216,121 @@ fn presenter_gesture_replacement_and_stop_do_not_suppress_automatic_blink() {
     assert_eq!(e.unwrap().phase, Phase::Stopped);
     assert!(s.advance(Some(live()), pose(168960, 0)).0.pose.blink);
 }
+
+fn response(state: &State, action: Action) -> Reaction {
+    Reaction {
+        start: 1920,
+        edit: Edit {
+            revision: state.revision,
+            action,
+        },
+    }
+}
+fn reply(reaction: Reaction) -> Cues {
+    Cues {
+        script: None,
+        reaction: Some(reaction),
+    }
+}
+
+#[test]
+fn keyword_action_follows_the_visible_reply_and_never_replays() {
+    for action in [Action::Greet, Action::Blink] {
+        let mut s = State::default();
+        let scope = Some(live());
+        s.advance(scope, pose(0, 0));
+        let r = response(&s, action);
+        let (first, _, _) = s.compose(scope, pose(r.start, 71), reply(r));
+        assert_eq!(first.pose.mouth, 71);
+        assert_eq!(first.earliest, r.start);
+        assert_eq!(first.pose.greeting, action == Action::Greet);
+        assert_eq!(first.pose.blink, action == Action::Blink);
+        assert!(s.compose(scope, pose(3840, 72), reply(r)).1.is_none());
+        let (next, event) = s.advance(scope, pose(5760, 73));
+        let e = event.unwrap();
+        assert_eq!(e.phase, Phase::Cancelled);
+        assert_eq!(e.end_48k, Some(5760));
+        assert!(!next.pose.greeting && !next.pose.blink);
+        let (later, _, _) = s.compose(scope, pose(7680, 74), reply(r));
+        assert!(!later.pose.greeting && !later.pose.blink);
+        assert_eq!(s.last, Some(e));
+    }
+}
+
+#[test]
+fn keyword_action_yields_to_the_operator_and_rundown_even_while_visible() {
+    for manual in [true, false] {
+        for first in [true, false] {
+            let mut s = State::default();
+            let scope = Some(live());
+            s.advance(scope, pose(0, 0));
+            let r = response(&s, Action::Greet);
+            if !first {
+                assert!(s.compose(scope, pose(1920, 73), reply(r)).0.pose.greeting);
+            }
+            let mut cues = reply(r);
+            if manual {
+                s.enqueue(
+                    Edit {
+                        revision: s.revision,
+                        action: Action::Blink,
+                    },
+                    2,
+                    6,
+                )
+                .unwrap();
+            } else {
+                cues.script = script(4, Some((0, Action::Blink)));
+            }
+            let t = if first { 1920 } else { 3840 };
+            let (picture, old, receipt) = s.compose(scope, pose(t, 74), cues);
+            assert!(picture.pose.blink && !picture.pose.greeting);
+            assert_eq!(old.map(|e| e.phase), (!first).then_some(Phase::Stopped));
+            if !manual {
+                assert_eq!(receipt.unwrap().outcome, Outcome::Started);
+            }
+            let script = if manual { None } else { script(4, None) };
+            // The reply is withdrawn. The newer action must survive.
+            let (still, ended, _) = s.tick(scope, pose(t + 1920, 75), script);
+            assert!(still.pose.blink && ended.is_none());
+        }
+    }
+}
+
+#[test]
+fn keyword_action_cannot_stop_a_presenter_or_wait_for_a_free_slot() {
+    let mut s = State::default();
+    let scope = Some(live());
+    s.advance(scope, pose(0, 0));
+    for (action, revision) in [(Action::Stop, s.revision), (Action::Blink, 0)] {
+        let r = Reaction {
+            start: 1920,
+            edit: Edit { action, revision },
+        };
+        s.compose(scope, pose(1920, 0), reply(r));
+        assert!(s.last.is_none());
+    }
+    s.enqueue(
+        Edit {
+            revision: s.revision,
+            action: Action::Blink,
+        },
+        2,
+        6,
+    )
+    .unwrap();
+    s.advance(scope, pose(3840, 0));
+    let mut r = response(&s, Action::Greet);
+    r.start = 5760;
+    let first = s.compose(scope, pose(r.start, 0), reply(r)).0;
+    assert!(first.pose.blink && !first.pose.greeting);
+    assert!(!s.compose(scope, pose(19200, 0), reply(r)).0.pose.greeting);
+    r.start = 21120;
+    let other = Scope { pid: 44, ..live() };
+    assert!(
+        !s.compose(Some(other), pose(r.start, 0), reply(r))
+            .0
+            .pose
+            .greeting
+    );
+}

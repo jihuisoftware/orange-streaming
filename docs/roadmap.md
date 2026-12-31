@@ -556,6 +556,8 @@ The development build adds [portable poll collections](poll-collections.md). An 
 
 [Poll follow-ups](poll-followups.md) connect an audience choice to a saved announcement. Verify the final tally, original choice after a runoff, matching deck content and a fresh operator confirmation. Confirm the announcement remains independent of the poll and cannot trigger a scene take.
 
+For [presenter reactions](keyword-replies.md#let-the-presenter-react), check the approved action against the first card sample, the first matching rendered pose and the decoded character region. Withdraw a reply during a greeting and confirm that manual and scheduled actions retain priority. Include a silent studio scene and a Windows room.
+
 For [keyword replies](keyword-replies.md), require session-specific approval of fixed responses, source selection, rate and time limits. Check stale input, moderation, source changes, explicit stop, graphic priority and privacy on both desks.
 
 **0.2.186** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.

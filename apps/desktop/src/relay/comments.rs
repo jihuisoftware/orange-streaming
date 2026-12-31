@@ -165,7 +165,7 @@ impl Snapshot {
         })).collect::<Vec<_>>();
         json!({
             "session_id":self.session_id,"source":if age<3000{self.source.as_str()}else{"stale"},"mode":self.mode,
-            "card":self.card,
+            "card":self.card,"gesture":self.gesture,
             "room_comments":self.room_comments,"material_qa":self.material_qa,
             "dialogue_memory":self.dialogue_memory,"mix":{"question_input":self.mix["question_input"]},
             "manual_answer_version":self.manual_answer_version,"answer_sources_version":self.answer_sources_version,

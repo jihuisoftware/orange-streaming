@@ -2,6 +2,62 @@ use super::*;
 use crate::{production::card_deck, room::RoomStore};
 use std::path::Path;
 
+pub(super) fn react(d: &mut Desk, r: &mut Session, dir: &Path) {
+    let store = RoomStore::open().unwrap();
+    let deck = card_deck::Panel::windows_room(&store);
+    d.cards = Some((store, deck));
+    let ready = pump(d, r, |s| s.gesture.is_some_and(|g| g.greet_ms > 0));
+    for label in [
+        "信息卡编排 · 0 张",
+        "宠物街回应卡示例",
+        "确认载入卡组",
+        "保存本房间卡组",
+        "信息卡编排 · 4 张",
+        "关键词回应",
+        "橘子 · 8 秒",
+        "回应时打招呼",
+        "核对关键词回应…",
+        "确认本场自动显示已核对回复",
+    ] {
+        d.click(r, label);
+        assert!(r.snapshot().card["id"].is_null());
+    }
+    assert_eq!(
+        r.snapshot().gesture.unwrap().revision,
+        ready.gesture.unwrap().revision
+    );
+    d.click(r, "模拟关键词 · 橘子");
+    let on = pump(d, r, |s| {
+        s.gesture
+            .and_then(|g| g.last)
+            .is_some_and(|e| e.rendered_48k.is_some())
+    });
+    let e = on.gesture.unwrap().last.unwrap();
+    assert_eq!(e.action, orange_program::gesture::Action::Greet);
+    assert_eq!(on.card["start_sample_48k"], e.sample_48k);
+    assert_eq!(on.card["keyword_reply"], true);
+    d.click(r, "停止关键词回应");
+    let off = pump(d, r, |s| {
+        s.card["id"].is_null()
+            && s.gesture
+                .and_then(|g| g.last)
+                .is_some_and(|e| e.phase == orange_program::gesture::Phase::Cancelled)
+    });
+    let ended = off.gesture.unwrap().last.unwrap();
+    assert_eq!(e.revision, ended.revision);
+    assert_eq!(on.recording["run"], off.recording["run"]);
+    assert!(ended.end_48k.unwrap() < e.sample_48k + u64::from(e.duration_ms) * 48);
+    r.send(Action::Stop).unwrap();
+    let id = std::mem::take(&mut r.1);
+    assert_eq!(movies(dir).len(), 1);
+    let log = orange_sessions::record(&orange_sessions::user_data().unwrap(), 1, &id).unwrap();
+    assert!(log.lost == 0 && log.answers.is_empty() && log.recordings[0].complete);
+    println!(
+        "Keyword GLB evidence {}",
+        json!({"action":ended,"card_start":e.sample_48k,"sealed":true,"responses":0})
+    );
+}
+
 pub(super) fn exercise(d: &mut Desk, r: &mut Session, initial: &Snapshot, dir: &Path) {
     let store = RoomStore::open().unwrap();
     let deck = card_deck::Panel::windows_room(&store);

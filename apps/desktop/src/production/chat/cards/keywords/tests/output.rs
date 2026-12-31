@@ -10,7 +10,7 @@ use crate::relay::scenes::Editor;
 use orange_program::{canvas::Canvas, scene::ImageStore};
 use std::{net::TcpListener, path::Path, thread};
 
-fn pump(d: &mut Desk, r: &Run, ready: impl Fn(&Value) -> bool) -> Value {
+pub(super) fn pump(d: &mut Desk, r: &Run, ready: impl Fn(&Value) -> bool) -> Value {
     let limit = Instant::now() + Duration::from_secs(14);
     loop {
         let s = r.state().snapshot;

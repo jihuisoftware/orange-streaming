@@ -8,6 +8,7 @@ use orange_program::scene::card::deck::Deck;
 use orange_youtube::Event;
 use tokio::sync::mpsc::Sender;
 mod output;
+mod reactions;
 
 fn cards() -> CardLibrary {
     let deck = Deck::from_json(include_bytes!(concat!(
@@ -257,5 +258,76 @@ fn keyword_authority_expires_without_rearming_and_withdraws_only_its_own_id() {
             });
         assert_eq!(actions, [json!({"command":"hide_card","id":id})], "{cause}");
         assert!(d.keywords.active.is_none());
+    }
+}
+
+fn enable_presenter(s: &mut Value) {
+    s["card"]["keyword_gesture_version"] = 1.into();
+    s["gesture"] = json!({"revision":4,"greet_ms":1200,"blink":true,"pending":false,"last":null});
+    s["handoff"] = json!({"human":false,"pending":false,"revision":5});
+    s["scene"]["host_present"] = true.into();
+    s["scene"]["renderer_pid"] = 18.into();
+}
+
+#[test]
+fn keyword_actions_are_opt_in_and_bound_to_the_reviewed_presenter() {
+    let (mut d, mut s, _tx) = setup();
+    let library = cards();
+    let mut sel = select(&library);
+    let key = library.rows()[0].0;
+    sel.reactions.insert(key, Action::Greet);
+    assert!(sel.plan(&d.sources, &s, &library).is_err());
+    enable_presenter(&mut s);
+    let plan = sel.plan(&d.sources, &s, &library).unwrap();
+    assert_eq!(plan.rules[0].action, Some(Action::Greet));
+    assert_eq!(plan.rules[1].action, None);
+    sel.reactions.insert(key, Action::Stop);
+    assert!(sel.plan(&d.sources, &s, &library).is_err());
+    sel.reactions.insert(key, Action::Blink);
+    assert!(plan != sel.plan(&d.sources, &s, &library).unwrap());
+    for change in ["host", "actor", "worker", "ability", "takeover"] {
+        approve(&mut d, &s, &sel, &library);
+        let mut other = s.clone();
+        match change {
+            "host" => other["handoff"]["revision"] = 7.into(),
+            "actor" => other["scene"]["renderer_pid"] = 20.into(),
+            "worker" => other["card"]["keyword_gesture_version"] = Value::Null,
+            "ability" => other["gesture"]["blink"] = false.into(),
+            _ => other["handoff"]["human"] = true.into(),
+        }
+        assert!(tick(&mut d, &other, false).is_empty());
+        assert!(d.keywords.active.is_none());
+    }
+}
+
+#[test]
+fn keyword_gesture_is_one_atomic_edit_and_busy_actions_leave_text_only() {
+    for busy in [true, false] {
+        let (mut d, mut s, _tx) = setup();
+        enable_presenter(&mut s);
+        let library = cards();
+        let mut selection = select(&library);
+        selection
+            .reactions
+            .insert(library.rows()[1].0, Action::Blink);
+        approve(&mut d, &s, &selection, &library);
+        s["gesture"]["revision"] = 8.into();
+        s["gesture"]["pending"] = busy.into();
+        accept(&mut d, 1, message("private-event", "viewer", "豆豆"));
+        let sent = tick(&mut d, &s, false);
+        assert_eq!(sent.len(), 1);
+        let edit = &sent[0]["edit"];
+        assert_eq!(edit["keyword_reply"], true);
+        assert!(edit["spec"]["ticker"].is_object());
+        if busy {
+            assert!(edit.get("keyword_gesture").is_none());
+        } else {
+            assert_eq!(
+                edit["keyword_gesture"],
+                json!({"revision":8,"action":"blink"})
+            );
+        }
+        assert!(!edit.to_string().contains("private"));
+        assert!(edit["read_aloud"].is_null());
     }
 }
