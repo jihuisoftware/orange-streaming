@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Prepare concurrent Mac opening pictures (0.2.188 development preview)
+
+[Source 75f852f2](https://github.com/jihuisoftware/orange-streaming/commit/75f852f2e65682d8ac03e38f90cae2b960954d14) · [Operator guide](static-encoding.md#preparing-an-opening-before-the-programme-clock-starts) · [Measurements](evidence/windows-opening-preparation-0.2.188.json)
+
+In the [previous Intel job](https://github.com/jihuisoftware/orange-streaming/actions/runs/52950935197/job/163946705906), the slowest 30 fps playlist frame spent 359,836 µs in VideoToolbox submission. The storage and scheduled recording checks also reported skips. Windows, Apple silicon and both scene returns to Windows passed that revision. The slow frames were not localized to opening time. The new Mac path moves eligible first-second encoding ahead of the clock while retaining the 55 ms live deadline. It still checks every frame before reuse.
+
+In the Windows codec harness, two separate 720p compositions took 168 ms at 25 fps and 229 ms at 30 fps to prepare together. Each returned 30 and 35 frames respectively with zero remaining wait budget. The public overlay, moving clean picture and emergency cover matched on every decoded frame. The regular Windows worker kept its existing encoding path. Six playlist trials, the detached recording start and the storage reserve test passed. The local preview is at `target/portable-0.2.188-opening-preparation`.
+
+The workspace passed 1,358 tests with 469 ignored. Nine additional codec and packaged tests and 20 diagnostic parser tests passed. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52962305315) was pending when checked. Intel recovery and Mac startup cost remain unverified.
+
 ## 2026-12-31 · Full-size live programme stills (0.2.188 development preview)
 
 [Source 6b978558](https://github.com/jihuisoftware/orange-streaming/commit/6b97855815d8c5649e6859118317efbc06faa5d0) · [Operator guide](live-stills.md) · [Measurements](evidence/windows-live-stills-0.2.188.json)

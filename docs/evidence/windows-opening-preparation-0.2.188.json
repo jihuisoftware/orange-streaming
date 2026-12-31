@@ -1,0 +1,434 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "75f852f2e65682d8ac03e38f90cae2b960954d14",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-opening-preparation",
+  "sha256": {
+    "orange-avatar-worker.exe": "d688d48015350dce2329945927bee43e630edc171c278553f26de133b8d5beb3",
+    "orange-media-worker.exe": "1abee7cadf6b582d424971dbc5798d37864885c517628139c05bb8fea13fe2bc",
+    "orange-streaming.exe": "49fe0e8b7851bad94cf5446ad34ed21f7e160afc4dc5f788d5fb1227c4d78cae",
+    "orange-team-server.exe": "db2a31e77c8edaace52d7a52207170a00874e57d11e02c8024b146b75a768889",
+    "portable.json": "ea845d54acb6cfe8df5c20876b7f64b8b7d016d008adb80a6a2ac06760d94924",
+    "studio.md": "10609c3974ef3e2109fcba76f652b7425c26904408c76afc6263551e3da5a862"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1358,
+      "failed": 0,
+      "ignored": 469,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_parser_tests": 20,
+    "additional_tests": [
+      "native::parallel::still::decode::static_work_decodes_both_rates_and_a_fresh_cover",
+      "native::parallel::still::decode::static_work_decodes_motion_with_a_midcycle_cut",
+      "native::parallel::still::decode::static_work_decodes_returning_slides_and_a_new_subscriber",
+      "native::parallel::still::decode::opening::static_work_decodes_first_sample_distinct_outputs_and_cover",
+      "production::tests::rotation::timing::operator_holds_survive_detachment_and_require_a_fresh_release_each_round",
+      "production::tests::rotation::timing::retimed_visits_change_both_outputs_and_restore_the_next_round",
+      "production::tests::rotation::timing::scheduled_playlist_runs_two_rounds_after_studio_detaches",
+      "production::tests::timed::start::scheduled_recording_starts_while_detached_without_reconnecting",
+      "recording::storage_volume::native_reserve_stops_only_the_recording"
+    ]
+  },
+  "method": [
+    "The Windows codec harness exercised the same opening preparation and reuse code as the concurrent Mac path. Windows production output uses its existing encoders. The preview and media worker were built separately from local edits.",
+    "Prepared the public and clean compositions together before starting the programme clock. The public picture hid the moving source under a red overlay. The clean picture retained a one-second sweep and flash. Verified that preparation left the programme renderer consistent with a fresh composition. Matched timestamps and decoded every frame with FFmpeg. At each cache hit the harness supplied zero remaining wait time. Both outputs had to switch to a blue cover on an IDR at the same programme sample.",
+    "The regular Windows worker ran three scheduling cases at both frame rates, a detached recording start and a storage reserve fault with two loopback receivers. Prepared pictures were disabled in these Windows production trials. The reserve test raised the reserve threshold on a temporary directory. No volume was filled.",
+    "The Windows desktop smoke test used the packaged programme CLI with synthetic input. An independent cargo check included the uncommitted working directory changes. Native workflow results for prior revisions do not validate this one."
+  ],
+  "preparation": [
+    {
+      "cover_frame": 30,
+      "decoded_per_output": 50,
+      "first_sample": 0,
+      "fps": 25,
+      "fresh_idr": true,
+      "independent_clean": true,
+      "outputs": 2,
+      "preparation": {
+        "elapsed_us": 168095,
+        "frames": 25,
+        "ready": true
+      },
+      "reused_per_output": 30,
+      "zero_wait_hits": true
+    },
+    {
+      "cover_frame": 35,
+      "decoded_per_output": 60,
+      "first_sample": 0,
+      "fps": 30,
+      "fresh_idr": true,
+      "independent_clean": true,
+      "outputs": 2,
+      "preparation": {
+        "elapsed_us": 229226,
+        "frames": 30,
+        "ready": true
+      },
+      "reused_per_output": 35,
+      "zero_wait_hits": true
+    }
+  ],
+  "other_codec_checks": {
+    "Still": [
+      {
+        "first_blue": 55,
+        "fps": 25,
+        "frames": 125,
+        "hardware": null,
+        "refresh": 107,
+        "reused": 37
+      },
+      {
+        "first_blue": 65,
+        "fps": 30,
+        "frames": 150,
+        "hardware": null,
+        "refresh": 127,
+        "reused": 42
+      }
+    ],
+    "Loop": [
+      {
+        "first_blue": 82,
+        "fps": 25,
+        "frames": 150,
+        "hardware": null,
+        "join": 108,
+        "reentries": 2,
+        "restore": 100,
+        "reused": 90,
+        "sweep_error_px_at_320": 1
+      },
+      {
+        "first_blue": 97,
+        "fps": 30,
+        "frames": 180,
+        "hardware": null,
+        "join": 128,
+        "reentries": 2,
+        "restore": 120,
+        "reused": 105,
+        "sweep_error_px_at_320": 1
+      }
+    ],
+    "Return": [
+      {
+        "cuts": [
+          55,
+          105,
+          157,
+          179,
+          200
+        ],
+        "fps": 25,
+        "frames": 225,
+        "hardware": null,
+        "join": 131,
+        "late_subscriber_frames": 94,
+        "reentries": 5,
+        "refresh": 208,
+        "reused": 138
+      },
+      {
+        "cuts": [
+          65,
+          125,
+          187,
+          214,
+          240
+        ],
+        "fps": 30,
+        "frames": 270,
+        "hardware": null,
+        "join": 156,
+        "late_subscriber_frames": 114,
+        "reentries": 5,
+        "refresh": 248,
+        "reused": 163
+      }
+    ]
+  },
+  "playlists": [
+    {
+      "name": "Operator hold",
+      "fps": 25,
+      "cuts_48k": [
+        336000,
+        524160,
+        572160,
+        648960
+      ],
+      "same_connections": true,
+      "frames": [
+        391,
+        391,
+        391
+      ],
+      "trigger_delay_ms": 37
+    },
+    {
+      "name": "Operator hold",
+      "fps": 30,
+      "cuts_48k": [
+        371200,
+        560000,
+        608000,
+        684800
+      ],
+      "same_connections": true,
+      "frames": [
+        492,
+        492,
+        492
+      ],
+      "trigger_delay_ms": 32
+    },
+    {
+      "name": "Retimed list",
+      "fps": 25,
+      "cuts_48k": [
+        343680,
+        535680,
+        631680,
+        775680
+      ],
+      "same_connections": true,
+      "frames": [
+        452,
+        452,
+        452
+      ],
+      "trigger_delay_ms": 26
+    },
+    {
+      "name": "Retimed list",
+      "fps": 30,
+      "cuts_48k": [
+        323200,
+        515200,
+        611200,
+        755200
+      ],
+      "same_connections": true,
+      "frames": [
+        532,
+        532,
+        532
+      ],
+      "trigger_delay_ms": 3
+    },
+    {
+      "name": "Timed list",
+      "fps": 25,
+      "cuts_48k": [
+        345600,
+        393600,
+        441600,
+        489600
+      ],
+      "same_connections": true,
+      "frames": [
+        320,
+        320,
+        320
+      ],
+      "trigger_delay_ms": 13
+    },
+    {
+      "name": "Timed list",
+      "fps": 30,
+      "cuts_48k": [
+        334400,
+        382400,
+        430400,
+        478400
+      ],
+      "same_connections": true,
+      "frames": [
+        378,
+        378,
+        378
+      ],
+      "trigger_delay_ms": 0
+    }
+  ],
+  "scheduled_recording": {
+    "connections_preserved": true,
+    "detached": true,
+    "elapsed_ms": 3013,
+    "events": [
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 30
+        },
+        "elapsed_ms": 399,
+        "revision": 1
+      },
+      {
+        "action": {
+          "kind": "cancelled"
+        },
+        "elapsed_ms": 452,
+        "revision": 2
+      },
+      {
+        "action": {
+          "kind": "armed",
+          "seconds": 3
+        },
+        "elapsed_ms": 802,
+        "revision": 3
+      },
+      {
+        "action": {
+          "kind": "triggered"
+        },
+        "elapsed_ms": 3815,
+        "revision": 3
+      }
+    ],
+    "recording": {
+      "audio_end_ms": 3338,
+      "audio_packets": 156,
+      "frames": 83,
+      "video_end_ms": 3320
+    },
+    "retries": 0,
+    "skips": 0,
+    "streams": [
+      {
+        "audio_end_ms": 7338,
+        "audio_packets": 344,
+        "frames": 183,
+        "video_end_ms": 7320
+      },
+      {
+        "audio_end_ms": 7338,
+        "audio_packets": 344,
+        "frames": 183,
+        "video_end_ms": 7320
+      }
+    ]
+  },
+  "storage": {
+    "arch": "x86_64",
+    "complete_parts": 3,
+    "fault": "reserve",
+    "free_before_mib": 504351,
+    "free_under_pressure_mib": 504312,
+    "os": "windows",
+    "parts": 3,
+    "reserve_mib": 504343,
+    "resumed": {
+      "abs_p95_ms": 0,
+      "audio": 347,
+      "change_ms": null,
+      "duration_ms": 7405,
+      "frames": 185,
+      "pairs": 6
+    },
+    "retries": 0,
+    "tall": {
+      "abs_p95_ms": 0,
+      "audio": 769,
+      "change_ms": 0,
+      "duration_ms": 16406,
+      "frames": 410,
+      "pairs": 15
+    },
+    "version": "0.2.188",
+    "wide": {
+      "abs_p95_ms": 0,
+      "audio": 769,
+      "change_ms": 0,
+      "duration_ms": 16406,
+      "frames": 410,
+      "pairs": 15
+    }
+  },
+  "synthetic": {
+    "mean_fps": 25.016849922842223,
+    "fps_samples": [
+      24.921151967290687,
+      25.21746914957868,
+      25.15376691203844,
+      24.74465655796688,
+      25.22273371554829,
+      24.739293048058837,
+      25.215708261238227,
+      24.77135562386945,
+      25.16551406999052
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10079,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 13970,
+      "inputs_us": 76314,
+      "composition_us": 133028,
+      "publish_us": 530777
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2972,
+      "composition_us": 2025,
+      "publish_us": 8971
+    }
+  },
+  "earlier_native": {
+    "revision": "286aa67f37640ecc3e436cf43750927c9d9d9892",
+    "job": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52950935197/job/163946705906",
+    "intel": {
+      "passed": false,
+      "playlist_30fps": {
+        "skipped": 8,
+        "late": 3,
+        "peak_encode_us": 363776,
+        "pixels_us": 1051,
+        "submit_us": 359836,
+        "wait_us": 0
+      },
+      "storage": {
+        "skipped": 2,
+        "late": 1,
+        "peak_encode_us": 71397,
+        "pixels_us": 39287,
+        "submit_us": 25147,
+        "wait_us": 2
+      },
+      "timers": "Scheduled recording start failed the zero-skips check. No skip count was reported."
+    },
+    "apple_silicon": "passed",
+    "windows": "passed",
+    "intel_return_to_windows": "passed",
+    "apple_silicon_return_to_windows": "passed"
+  },
+  "limits": [
+    "The specific slow frames in the previous Intel job could have occurred at startup or during later changes. Native execution must determine the effect. No guarantee is made for a changing input, a new slide or a saturated machine. Real devices, platform trials and long runs remain open."
+  ],
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52962305315"
+}
