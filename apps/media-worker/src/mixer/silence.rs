@@ -178,6 +178,9 @@ impl Watch {
 }
 
 impl Mixer {
+    pub(crate) fn silence_status(&self) -> Status {
+        self.watch.lock().unwrap().snapshot()
+    }
     fn log_silence(&self, event: Event) {
         if let Some(log) = &self.history {
             log.observe(&json!({"silence_event":event}));

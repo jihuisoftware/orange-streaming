@@ -1,6 +1,7 @@
 //! Real Windows room profiles and workers. Only loopback destinations and
 //! generated solid colours and tones are used. No physical device is opened.
 use super::*;
+mod health;
 mod privacy;
 use crate::{
     production::tests::{finish, movies, path},
@@ -558,6 +559,7 @@ fn multiview_discards_failed_stale_and_unconfirmed_recovery() {
         scene_pending: false,
         minimum_sample: 0,
         picture_policy: Some(Default::default()),
+        alerts: None,
         gate: Some(Gate {
             revision: 3,
             active: true,

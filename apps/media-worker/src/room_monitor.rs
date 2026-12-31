@@ -1,7 +1,13 @@
 //! Restricted public programme snapshot for the Windows room overview.
 //! The outer authenticated protocol checks the exact session ID.
 use crate::{Room, monitor};
-use orange_program::room_monitor::PicturePolicy;
+use orange_program::{
+    mix::silence,
+    room_monitor::{Alert, PicturePolicy, Signal},
+    video::watch,
+};
+#[cfg(test)]
+mod tests;
 use orange_program::room_monitor::{FORMAT, Gate, Mode, Output, Recording, Report, Source, State};
 use serde_json::{Value, json};
 
@@ -13,7 +19,48 @@ pub(crate) struct Scene {
     pub minimum_sample: u64,
 }
 
-pub(crate) fn snapshot(room: &Room, room_id: i64, include_policy: bool) -> Option<Value> {
+fn incidents(audio: silence::Status, video: watch::Status) -> Vec<Alert> {
+    let mut out = Vec::new();
+    for (bus, lane) in [
+        (silence::Bus::Stream, audio.stream),
+        (silence::Bus::Recording, audio.recording),
+    ] {
+        if matches!(
+            lane.phase,
+            silence::Phase::Alert | silence::Phase::Acknowledged
+        ) {
+            out.push(Alert {
+                signal: Signal::Silence { bus },
+                revision: audio.revision,
+                incident: lane.incidents,
+                elapsed_ms: lane.elapsed_ms,
+                acknowledged: lane.phase == silence::Phase::Acknowledged,
+            });
+        }
+    }
+    for lane in video.lanes {
+        if matches!(lane.phase, watch::Phase::Alert | watch::Phase::Acknowledged) {
+            out.push(Alert {
+                signal: Signal::Picture {
+                    output: lane.output,
+                    black: lane.black,
+                },
+                revision: video.revision,
+                incident: lane.incidents,
+                elapsed_ms: lane.elapsed_ms,
+                acknowledged: lane.phase == watch::Phase::Acknowledged,
+            });
+        }
+    }
+    out
+}
+
+pub(crate) fn snapshot(
+    room: &Room,
+    room_id: i64,
+    include_policy: bool,
+    health: bool,
+) -> Option<Value> {
     let spec = room
         .config
         .session
@@ -69,6 +116,12 @@ pub(crate) fn snapshot(room: &Room, room_id: i64, include_policy: bool) -> Optio
             state,
             connection: d["connection"].as_i64().unwrap_or(0),
             age_ms: d["progress_age_ms"].as_u64(),
+            tracks: if health && state == State::Sending {
+                d.get("tracks")
+                    .and_then(|t| serde_json::from_value(t.clone()).ok())
+            } else {
+                None
+            },
             retries: q["retries"].as_u64().unwrap_or(0),
             skipped: q["skipped_frames"].as_u64().unwrap_or(0),
             kbps: q["media_kbps"].as_u64(),
@@ -104,6 +157,8 @@ pub(crate) fn snapshot(room: &Room, room_id: i64, include_policy: bool) -> Optio
     } else {
         None
     };
+    let alerts = (health && room.local_standby && room.config.mix.is_some())
+        .then(|| incidents(room.mixer.silence_status(), room.picture_watch.snapshot()));
     let mut report = Report {
         format: FORMAT,
         room: room_id,
@@ -115,12 +170,17 @@ pub(crate) fn snapshot(room: &Room, room_id: i64, include_policy: bool) -> Optio
         scene_pending: scene.as_ref().is_some_and(|s| s.pending),
         minimum_sample: scene.as_ref().map_or(0, |s| s.minimum_sample),
         picture_policy: Some(policy),
+        alerts,
         gate,
         outputs,
         recording,
         duration_ms: rec["duration_ms"].as_u64().unwrap_or(0),
         frames: Vec::new(),
     };
+    if let Some(mut alerts) = report.alerts.take() {
+        alerts.retain(|a| a.current(&report, 0));
+        report.alerts = Some(alerts);
+    }
     let now = monitor::unix_ms();
     report.frames = frames
         .into_iter()

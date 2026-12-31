@@ -1,5 +1,6 @@
 //! Opt-in, paged multiview for local rooms. Only the visible page requests
 //! thumbnails. Never reuse pictures or recovery confirmation across sessions.
+mod health;
 #[cfg(test)]
 mod tests;
 mod wire;
@@ -159,24 +160,22 @@ impl View {
         if report.outputs.is_empty() {
             ui.weak("仅本地输出");
         }
+        if report.mode != Mode::External
+            && report.picture_policy.is_some()
+            && report.alerts.is_none()
+        {
+            ui.weak("当前媒体进程未提供无声和画面提醒。");
+        }
         for d in &report.outputs {
             let sending = d.sending(age);
-            let status = match d.state {
-                State::Sending if sending => "发送中",
-                State::Sending => "发送进度待确认",
-                State::Pending => "等待信号",
-                State::Disabled => "已停用",
-                State::Stopped => "已停止",
-                State::Connecting => "连接中",
-                State::Retrying => "重试中",
-            };
+            let status = health::delivery(d, age);
             let mut line = format!(
                 "目标 {} · {} · {} · {status}",
                 d.slot,
                 d.platform.name(),
                 d.canvas.map_or("原画", Canvas::label)
             );
-            if sending {
+            if sending && d.track_gap(age).is_none() {
                 if let Some(fps) = d.fps {
                     line.push_str(&format!(" · {fps:.1} fps"));
                 }
@@ -187,7 +186,7 @@ impl View {
             if d.retries > 0 || d.skipped > 0 {
                 line.push_str(&format!(" · 重试 {} 次 · 漏发 {} 帧", d.retries, d.skipped));
             }
-            if !sending && d.state != State::Disabled {
+            if d.track_gap(age).is_some() || (!sending && d.state != State::Disabled) {
                 ui.colored_label(ui.visuals().warn_fg_color, line);
             } else {
                 ui.label(line);
@@ -200,6 +199,7 @@ struct Tile {
     probe: Option<Probe>,
     view: Option<View>,
     action: Option<mpsc::Receiver<wire::Result<()>>>,
+    acknowledgements: health::Panel,
     confirm: Option<Change>,
     failure: Option<&'static str>,
     note: Option<&'static str>,
@@ -214,6 +214,7 @@ impl Tile {
             probe: None,
             view: None,
             action: None,
+            acknowledgements: Default::default(),
             confirm: None,
             failure: None,
             note: None,
@@ -278,13 +279,13 @@ impl Tile {
         self.confirm = None;
         // Discard every outstanding pre-cover reply and texture immediately.
         self.probe = None;
+        self.acknowledgements = Default::default();
         self.view = None;
         self.failure = None;
         self.note = None;
         self.action = Some(change.submit(self.key.clone(), ctx.clone()));
     }
     fn show(&mut self, ui: &mut egui::Ui, name: &str, plan: Option<&str>) -> bool {
-        self.tick(ui.ctx());
         let mut open = false;
         let key = egui::Id::new((self.key.room, &self.key.session));
         ui.push_id(key, |ui| {
@@ -296,6 +297,7 @@ impl Tile {
                 });
                 if let Some(view) = &self.view {
                     view.show(ui);
+                    self.acknowledgements.show(ui, &self.key, view);
                     if let Some(plan) = plan
                         && !view.report.gate.is_some_and(|g| g.active || g.pending)
                     {
@@ -407,6 +409,13 @@ impl Wall {
                 .iter()
                 .any(|(r, _)| r.id == *id && r.session == tile.key.session)
         });
+        for (r, _) in visible {
+            self.tiles
+                .entry(r.id)
+                .or_insert_with(|| Tile::new(r))
+                .tick(ui.ctx());
+        }
+        health::summary(ui, self.tiles.values());
         let mut open = None;
         let columns = if ui.available_width() >= 840. && visible.len() > 1 {
             2
@@ -416,7 +425,7 @@ impl Wall {
         for row in visible.chunks(columns) {
             ui.columns(columns, |uis| {
                 for ((r, name), cell) in row.iter().zip(uis) {
-                    let tile = self.tiles.entry(r.id).or_insert_with(|| Tile::new(r));
+                    let tile = self.tiles.get_mut(&r.id).expect("visible tile");
                     if tile.show(cell, name, r.scene_plan.as_deref()) {
                         open = Some(r.id);
                     }

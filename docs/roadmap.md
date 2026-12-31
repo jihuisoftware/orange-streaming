@@ -522,6 +522,8 @@ The [recording start countdown](recording-start.md) can run without an attached 
 
 ### 3. 推流、录制与现场控制
 
+For [room health monitoring](room-multiview.md#find-a-missing-track-or-an-active-warning), distinguish missing packets from silent or static media. Check independent audio and video stalls on an external relay, one-incident acknowledgement, a fresh incident after recording resumes and the ability to enter standby while monitoring.
+
 For the [local room overview](room-multiview.md#protect-a-clean-only-layout), verify that a private recording cannot appear on the wall even after the desk requests it. Check the image boundary after masking and moving layers, status-only fallback with older workers and independent audio mixes when previews share a JPEG.
 
 For [live programme stills](live-stills.md), verify the original landscape and portrait pixel dimensions, visible overlays, separation from the clean recording, stale session and privacy checks, and uninterrupted local receivers. Include a recording-only room and a clean-only rejection.

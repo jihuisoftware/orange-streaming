@@ -22,8 +22,15 @@ const UNAVAILABLE: &str = "无法连接本机场次，请打开直播中控核�
 const CHANGED: &str = "场次或控制状态已变化，请重新核对。";
 const FORMAT: &str = "未收到兼容的监看数据，请检查媒体进程版本。";
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Detail {
+    #[default]
+    Health,
+    Pictures,
+    Status,
+}
 struct Endpoint {
-    legacy: std::cell::Cell<bool>,
+    detail: std::cell::Cell<Detail>,
     address: SocketAddr,
     token: String,
 }
@@ -59,43 +66,56 @@ impl Endpoint {
         }
         Ok(Self {
             address: SocketAddr::from(([127, 0, 0, 1], port + 1)),
-            legacy: Default::default(),
+            detail: Default::default(),
             token,
         })
     }
     fn read(&self, key: &Key) -> Result<Report> {
-        let read = |guarded: bool| {
+        // Negotiate read-only details once per room endpoint. A previous
+        // worker closes the socket on an unknown field. Never retry writes.
+        let mut detail = self.detail.get();
+        let raw = loop {
             let mut cmd =
                 json!({"command":"room_monitor","room_id":key.room,"session_id":key.session});
-            if guarded {
+            if detail != Detail::Status {
                 cmd["picture_policy"] = true.into();
             }
-            request(self.address, &self.token, cmd)
-        };
-        // A legacy worker rejects unknown fields before sending a response.
-        // Negotiate once per endpoint. Keep emergency control available but
-        // never decode older thumbnails that lack visibility information.
-        let (result, legacy) = if self.legacy.get() {
-            (read(false), true)
-        } else {
-            match read(true) {
-                Err(e) if e.kind() == std::io::ErrorKind::Other => (read(false), true),
-                result => (result, false),
+            if detail == Detail::Health {
+                cmd["health"] = true.into();
+            }
+            match request(self.address, &self.token, cmd) {
+                Ok(reply) => break reply.ok_or(UNAVAILABLE)?,
+                Err(e) if e.kind() == std::io::ErrorKind::Other => {
+                    detail = match detail {
+                        Detail::Health => Detail::Pictures,
+                        Detail::Pictures => Detail::Status,
+                        Detail::Status => return Err(FORMAT),
+                    };
+                }
+                Err(_) => return Err(FORMAT),
             }
         };
-        let raw = result.map_err(|_| FORMAT)?.ok_or(UNAVAILABLE)?;
         let mut report: Report = serde_json::from_value(raw).map_err(|_| FORMAT)?;
-        if legacy {
+        if detail != Detail::Health {
+            report.alerts = None;
+            for d in &mut report.outputs {
+                d.tracks = None;
+            }
+        }
+        if detail == Detail::Status {
             report.picture_policy = None;
             report.frames.clear();
         }
         if !report.matches(key.room, &key.session) {
             return Err(CHANGED);
         }
-        self.legacy.set(legacy);
+        self.detail.set(detail);
         Ok(report)
     }
 }
+
+mod ack;
+pub(super) use ack::acknowledge;
 
 pub(super) struct Image {
     pub canvas: Canvas,

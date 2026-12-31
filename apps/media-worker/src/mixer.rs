@@ -186,7 +186,7 @@ impl Mixer {
         self.state.lock().unwrap().levels.effects.presenter_ms
     }
     pub fn snapshot(&self) -> Value {
-        let watch = self.watch.lock().unwrap().snapshot();
+        let watch = self.silence_status();
         let s = self.state.lock().unwrap();
         json!({"version":s.version,"question_input":s.mutes.question(),"input_mute":s.mutes.controller.status(),
             "microphone_timer":{"version":1,"remaining_ms":s.mutes.controller.remaining_ms(std::time::Instant::now())},"custom_ducking":true,"speech_compression":1,"speech_eq":1,"levels":s.levels,"input_change":s.inputs.last,"monitor_attached":s.inputs.monitored(),"meter":s.peaks,"microphone":s.mic,"system":s.system,

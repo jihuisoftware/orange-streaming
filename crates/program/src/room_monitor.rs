@@ -2,6 +2,8 @@
 //! No editable content, device names, paths, chat or destination URLs.
 use crate::{canvas::Canvas, output::Platform};
 use serde::{Deserialize, Serialize};
+mod health;
+pub use health::{Alert, Signal};
 
 pub const FORMAT: u8 = 1;
 pub const REFRESH_MS: u64 = 500;
@@ -62,6 +64,8 @@ pub struct Output {
     pub state: State,
     pub connection: i64,
     pub age_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<crate::viewing::Tracks>,
     pub retries: u64,
     pub skipped: u64,
     pub kbps: Option<u64>,
@@ -112,6 +116,8 @@ pub struct Report {
     pub minimum_sample: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture_policy: Option<PicturePolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alerts: Option<Vec<Alert>>,
     pub gate: Option<Gate>,
     pub outputs: Vec<Output>,
     pub recording: Recording,
@@ -124,6 +130,7 @@ impl Report {
             && self.room == room
             && self.session == session
             && self.outputs.len() <= 2
+            && self.valid_health()
             && self.outputs.iter().all(|d| (1..=2).contains(&d.slot))
             && self.outputs.windows(2).all(|a| a[0].slot != a[1].slot)
             && self.frames.len() <= 2
@@ -153,7 +160,7 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn example() -> Report {
+    pub(super) fn example() -> Report {
         Report {
             format: FORMAT,
             room: 1,
@@ -165,6 +172,7 @@ mod tests {
             scene_pending: false,
             minimum_sample: 48000,
             picture_policy: Some(PicturePolicy::default()),
+            alerts: None,
             gate: Some(Gate {
                 active: false,
                 pending: false,
@@ -204,6 +212,7 @@ mod tests {
             state: State::Sending,
             connection: 5,
             age_ms: Some(5),
+            tracks: None,
             retries: 1,
             skipped: 0,
             kbps: Some(1200),

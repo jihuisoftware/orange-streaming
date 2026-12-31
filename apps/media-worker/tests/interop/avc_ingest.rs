@@ -242,15 +242,15 @@ fn exercise(format: &str) {
         &exe,
         dir.path(),
         json!([
-        {"id":"a","server":format!("rtmp://{a}/live"),"stream_key":"test"},
-        {"id":"b","server":format!("rtmp://{b}/live"),"stream_key":"test"}]),
+        {"id":"output-1","server":format!("rtmp://{a}/live"),"stream_key":"test"},
+        {"id":"output-2","server":format!("rtmp://{b}/live"),"stream_key":"test"}]),
         json!({"session":session(),"listen":input.to_string(),
         "recording":{"directory":dir.path(),"canvas":null,"segment_seconds":60,"container":format}}),
     );
     let enable = |enabled| {
         command(
             &addr,
-            json!({"command":"set_enabled","id":"b","enabled":enabled}),
+            json!({"command":"set_enabled","id":"output-2","enabled":enabled}),
         )
     };
     enable(false);
@@ -306,13 +306,23 @@ fn exercise(format: &str) {
                     _ => None,
                 };
                 assert_eq!(tracks.gap(), expected, "frame {n} {tracks:?}");
+                let wall:orange_program::room_monitor::Report=serde_json::from_value(command(&addr,
+                    json!({"command":"room_monitor","room_id":1,"picture_policy":true,"health":true}))).unwrap();
+                assert!(wall.matches(1, ID));
+                assert!(wall.frames.is_empty() && wall.alerts.is_none());
+                let destination = &wall.outputs[0];
+                assert_eq!(destination.connection, one["connection"].as_i64().unwrap());
+                assert_eq!(destination.track_gap(0), expected, "overview at {n}");
                 assert_eq!(one["state"], "sending");
                 assert!(one["progress_age_ms"].as_u64().unwrap() < 500);
                 if n == 166 {
                     assert_eq!(s["ingest"]["video_ready"], false);
                     assert_eq!(s["destinations"][1]["state"], "waiting_keyframe");
                 }
-                stats.push(json!({"at":n,"tracks":tracks,"connection":one["connection"],"ready":s["ingest"]["video_ready"]}));
+                stats.push(
+                    json!({"at":n,"tracks":tracks,"overview_tracks":destination.tracks,
+                    "connection":one["connection"],"ready":s["ingest"]["video_ready"]}),
+                );
             }
             if (75..175).contains(&n) && key {
                 // Simulate a truncated length-prefixed slice.

@@ -388,6 +388,8 @@ enum Command {
         room_id: i64,
         #[serde(default)]
         picture_policy: bool,
+        #[serde(default)]
+        health: bool,
     },
     Snapshot {
         #[serde(default)]
@@ -1576,6 +1578,7 @@ fn control(
         Command::RoomMonitor {
             room_id,
             picture_policy,
+            health,
         } => {
             if independent()
                 || supervisor::has_lease()
@@ -1584,7 +1587,7 @@ fn control(
             {
                 serde_json::json!({"error":"room monitor unavailable"})
             } else {
-                room_monitor::snapshot(room, room_id, picture_policy)
+                room_monitor::snapshot(room, room_id, picture_policy, health)
                     .unwrap_or_else(|| serde_json::json!({"error":"room monitor unavailable"}))
             }
         }
