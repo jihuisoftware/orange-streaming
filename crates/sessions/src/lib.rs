@@ -512,6 +512,13 @@ impl Entry {
                 return None;
             }
             Some(("mix_memory".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("capture_hold_event") {
+            let event: orange_program::scene::capture::curtain::hold::Event =
+                serde_json::from_value(value.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some(("capture_hold".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(value) = v.get("capture_cover_event") {
             let e: orange_program::scene::capture::curtain::Event =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1717,6 +1724,17 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["mix_memory"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "混音记忆记录不可读".into();
+            }
+        } else if kind == "capture_hold" {
+            if let Ok(e) = serde_json::from_str::<
+                orange_program::scene::capture::curtain::hold::Event,
+            >(&detail)
+                && e.valid()
+            {
+                row["detail"] = e.description().into();
+                row["capture_hold"] = serde_json::to_value(e)?;
+            } else {
+                row["detail"] = "采集定格记录不可读".into();
             }
         } else if kind == "capture_cover" {
             if let Ok(event) =

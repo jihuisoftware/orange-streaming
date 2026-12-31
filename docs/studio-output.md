@@ -182,6 +182,8 @@ To start with picture covers or audio locks, select [开场输入保护](opening
 
 To [cover windows and displays or cameras](capture-curtain.md) across both orientations without muting audio, open **采集画面遮挡**. Confirm the applied status in the programme monitor before changing documents.
 
+For a [single frozen layer](capture-holds.md), open **采集画面定格** and choose the layer number. Check the actual input before confirming a return to live video. A new scene visit does not inherit the hold.
+
 每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。未主动保存时，关闭窗口或切换房间后需要重新填写。
 
 - 推流使用与本地录像相同的节目时钟。相同画幅共享视频编码，录像和推流的混音可分离。若按默认方式同时启用两者，确认按钮会明确提示「确认开始录像与推流」。

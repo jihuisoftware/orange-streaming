@@ -1,6 +1,9 @@
 //! A visual cover is latched on the switcher, across cuts and reattachment.
 //! Health sampling and protected-source standby always run before this filter.
+mod hold;
 use super::{Input, OnAir, Prepared, State, Switcher};
+pub(super) use hold::Pictures;
+use orange_program::scene::capture::curtain::hold::Marker;
 use orange_program::scene::{
     MAX_LAYERS,
     capture::curtain::{Edit, Event, Group, Mask, Status},
@@ -16,6 +19,7 @@ struct Identity {
     layer: u32,
     group: Group,
     instance: Option<u64>,
+    ready: bool,
     size: Option<(u32, u32)>,
 }
 
@@ -24,6 +28,8 @@ pub(super) struct Bank {
     status: Status,
     signature: [Option<Identity>; MAX_LAYERS],
     release: Option<Edit>,
+    holds: Vec<Marker>,
+    published_holds: Vec<Marker>,
     last_mask: Mask,
 }
 
@@ -69,6 +75,10 @@ impl Bank {
                     unavailable.set(group, true);
                 }
                 *slot = Some(Identity {
+                    ready: !l.locked
+                        && !current.sampled.issues.contains_key(&l.id)
+                        && size.is_some()
+                        && current.sampled.instances.contains_key(&l.id),
                     layer: l.id,
                     group,
                     instance: current.sampled.instances.get(&l.id).copied(),
@@ -85,17 +95,37 @@ impl Bank {
 }
 
 fn eligible(s: &State, edit: Edit, gate: Option<u64>, now: u64) -> bool {
-    let Edit::Release {
-        group,
-        revision,
-        version,
-        gate: expected,
-        seen_ms,
-    } = edit
-    else {
-        return false;
-    };
     let status = s.curtain.status;
+    let (revision, version, expected, seen_ms, allowed) = match edit {
+        Edit::Release {
+            group,
+            revision,
+            version,
+            gate,
+            seen_ms,
+        } => (
+            revision,
+            version,
+            gate,
+            seen_ms,
+            status.mask.blocked(group) && !status.unavailable.blocked(group),
+        ),
+        Edit::SetFrozen {
+            layer,
+            frozen,
+            revision,
+            version,
+            gate,
+            seen_ms,
+        } => (
+            revision,
+            version,
+            gate,
+            seen_ms,
+            s.curtain.can_hold(layer, frozen),
+        ),
+        Edit::Block { .. } => return false,
+    };
     gate == Some(expected)
         && s.active.is_some()
         && s.version == version
@@ -103,8 +133,7 @@ fn eligible(s: &State, edit: Edit, gate: Option<u64>, now: u64) -> bool {
         && s.applying.is_none()
         && !s.playlist.stopping()
         && revision == status.revision
-        && status.mask.blocked(group)
-        && !status.unavailable.blocked(group)
+        && allowed
         && now
             .checked_sub(seen_ms)
             .is_some_and(|age| age <= Duration::from_secs(3).as_millis() as u64)
@@ -122,7 +151,7 @@ impl Switcher {
                 bank.status.revision += 1;
                 bank.status.declined = false;
             }
-            Edit::Release { .. } => {
+            Edit::Release { .. } | Edit::SetFrozen { .. } => {
                 if s.curtain.status.pending || !eligible(&s, edit, gate, now_ms()) {
                     return Err(CHANGED);
                 }
@@ -137,9 +166,30 @@ impl Switcher {
     pub(crate) fn curtain_frame(&self, programme: &mut OnAir, gate: Option<u64>) -> u64 {
         let mut s = self.state.lock().unwrap();
         s.curtain.observe(&programme.current);
-        if let Some(edit @ Edit::Release { group, .. }) = s.curtain.release.take() {
+        let mask = s.curtain.status.mask;
+        programme.current.check_holds(mask, gate);
+        if let Some(old) = &mut programme.outgoing {
+            old.check_holds(mask, gate);
+        }
+        s.curtain.track(&programme.current);
+        if let Some(edit) = s.curtain.release.take() {
             if eligible(&s, edit, gate, now_ms()) {
-                s.curtain.status.mask.set(group, false);
+                match edit {
+                    Edit::Release { group, .. } => s.curtain.status.mask.set(group, false),
+                    Edit::SetFrozen {
+                        layer,
+                        frozen,
+                        gate,
+                        ..
+                    } => {
+                        programme
+                            .current
+                            .held
+                            .set(layer, frozen, gate, &programme.current.sampled);
+                        s.curtain.track(&programme.current);
+                    }
+                    Edit::Block { .. } => unreachable!(),
+                }
             } else {
                 s.curtain.status.declined = true;
             }
@@ -164,16 +214,29 @@ impl Switcher {
         }
         bank.status.sample_48k = Some(sample);
         bank.status.pending = false;
-        if bank.last_mask != bank.status.mask {
+        let cover = (bank.last_mask != bank.status.mask).then(|| {
             bank.last_mask = bank.status.mask;
-            let event = Event {
+            Event {
                 revision: ticket,
                 sample_48k: sample,
                 mask: bank.last_mask,
-            };
-            drop(s);
-            if let Some(history) = &self.reporter {
+            }
+        });
+        let held = (bank.published_holds != bank.holds).then(|| {
+            bank.published_holds.clone_from(&bank.holds);
+            orange_program::scene::capture::curtain::hold::Event {
+                revision: ticket,
+                sample_48k: sample,
+                layers: bank.holds.clone(),
+            }
+        });
+        drop(s);
+        if let Some(history) = &self.reporter {
+            if let Some(event) = cover {
                 history.observe(&serde_json::json!({"capture_cover_event":event}));
+            }
+            if let Some(event) = held {
+                history.observe(&serde_json::json!({"capture_hold_event":event}));
             }
         }
     }

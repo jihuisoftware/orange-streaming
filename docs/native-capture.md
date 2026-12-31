@@ -68,6 +68,8 @@ The Windows test uses a dedicated colour window. The test reads the delivered di
 
 During a local show, [cover all camera layers or all windows and displays](capture-curtain.md) while retaining the rest of the composition. Capture and audio continue. Wait for the applied status before changing private content.
 
+To [freeze one use of a capture](capture-holds.md), open **采集画面定格** during a local scene show. The worker continues observing the underlying window, display or camera for source loss.
+
 同一房间或独立工作台内，多个图层可复用一个窗口、显示器或摄像头视频流。采集进程按来源启动，只有通过双向验证的订阅者才会触发设备采集。摄像头的分辨率上限与帧率在订阅端处理，不需要为两种参数分别打开摄像头。预览和节目中的同一来源可共享实例，音频输入另行管理。
 
 Windows 使用本机命名管道，Mac 使用用户私有目录下的 Unix 域套接字。Mac 端验证目录与连接双方所属用户，用文件锁选出一个采集进程。只对已确认拒绝连接的遗留套接字执行回收，遇到正在使用的端点、普通文件或符号链接时停止。IPC 地址使用不透明摘要。场景包不保存这些地址、设备标识或连接凭据。

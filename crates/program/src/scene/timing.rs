@@ -109,6 +109,12 @@ impl Track {
     }
 }
 impl History {
+    /// A frozen source must restart from live input, even if it is
+    /// released immediately on the next tick.
+    pub fn forget(&mut self, layer: u32) {
+        self.queues.remove(&layer);
+        self.status.remove(&layer);
+    }
     pub fn clear(&mut self) {
         self.queues.clear();
         self.status.clear();

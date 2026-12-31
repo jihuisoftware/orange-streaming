@@ -1,4 +1,6 @@
 //! Use a single dedicated non-activating test window, never a desktop or user window.
+#[path = "curtain/hold.rs"]
+mod hold;
 use super::*;
 use crate::profiles::{ID, config, finish, wait, worker};
 use orange_program::{
@@ -96,16 +98,29 @@ fn inspect(path: &Path, rate: Rate, origin: u64, start: u64, end: u64) -> Value 
 #[test]
 #[ignore = "dedicated Windows capture window, local RTMP receivers and packaged worker"]
 fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
-    exercise(false);
+    exercise(Exercise::Cover);
 }
 
 #[test]
 #[ignore = "dedicated Windows capture window, local RTMP receivers and packaged worker"]
 fn opening_inputs_cover_first_encoded_frames_on_all_outputs() {
-    exercise(true);
+    exercise(Exercise::Opening);
 }
 
-fn exercise(start_covered: bool) {
+enum Exercise {
+    Cover,
+    Opening,
+    Hold,
+}
+
+#[test]
+#[ignore = "dedicated Windows capture window, local RTMP receivers and packaged worker"]
+fn capture_hold_keeps_one_copy_still_and_restarts_its_delay() {
+    exercise(Exercise::Hold);
+}
+
+fn exercise(case: Exercise) {
+    let start_covered = matches!(case, Exercise::Opening);
     for rate in [Rate::Fps25, Rate::Fps30] {
         let window = TestWindow::open();
         let tmp = tempfile::tempdir().unwrap();
@@ -183,6 +198,18 @@ fn exercise(start_covered: bool) {
                     .is_some_and(|ds| ds.len() == 2 && ds.iter().all(|d| d["state"] == "sending"))
         });
         assert_eq!(live["recording"]["clean"], true);
+        if matches!(case, Exercise::Hold) {
+            hold::check(
+                &window,
+                &addr,
+                &live,
+                &mut process,
+                &mut sinks,
+                root,
+                &profile,
+            );
+            continue;
+        }
         let block = json!({"action":"block","group":"screens"});
         assert_eq!(
             admin(

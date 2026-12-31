@@ -1102,6 +1102,10 @@ Use the live picture and audio controls to review and release each group separat
 
 In a local scene show, open **采集画面遮挡**. Choose **遮挡窗口和显示器** or **遮挡摄像头**. Wait for the status to settle and check both programme layouts. The neutral placeholder applies across cuts, transitions and recording. It remains in effect when the desk reattaches. Devices, local preview, audio and other layers continue. Use emergency standby if the whole programme must be hidden and muted.
 
+To keep one capture picture on screen, open **采集画面定格** and choose **定格 #…**. The same layer freezes on both layouts and any recording that includes it. Sound and other copies of the input continue. Check the monitor before continuing. Choose **恢复实时 #…** and confirm within ten seconds to return to the current picture. Delayed layers restart their delay from the live input.
+
+Loss, resize, a new capture producer, group cover or standby clears the held frame. The neutral placeholder stays until a separate confirmed release. The next scene starts live. A freeze cannot protect a source across cuts. Use group cover or standby for sensitive material.
+
 Review the current sources before choosing **恢复窗口和显示器…** or **恢复摄像头…**. Confirm the chosen group within ten seconds. **保持遮挡** cancels. Delayed pictures start fresh after release. Restoring the group permits its use in later scenes. New sessions use the current opening settings.
 
 1. 在「场景制作」中选中摄像头、窗口或显示器图层，勾选「来源中断时整场切备用并静音」。默认关闭，普通来源丢失时保留其他图层与声音。可以只保护主画面。开播后修改预览，需切到直播才能生效。

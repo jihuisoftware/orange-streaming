@@ -1,5 +1,6 @@
 //! Session-only suppression of visual capture classes. No device references
 //! or saved-scene edits are part of the control protocol.
+pub mod hold;
 use super::Kind;
 use serde::{Deserialize, Serialize};
 
@@ -85,6 +86,14 @@ impl Mask {
 pub enum Edit {
     Block {
         group: Group,
+    },
+    SetFrozen {
+        layer: u32,
+        frozen: bool,
+        version: u64,
+        gate: u64,
+        revision: u64,
+        seen_ms: u64,
     },
     Release {
         group: Group,

@@ -37,6 +37,7 @@ pub struct Prepared {
     pub transition: Transition,
     inputs: orange_capture::Inputs,
     timing: orange_program::scene::timing::History,
+    held: curtain::Pictures,
     sampled: orange_capture::Snapshot,
     quality: quality::Log,
     players: orange_capture::player::Players,
@@ -109,6 +110,7 @@ impl Prepared {
             host: None,
             host_frame: None,
             inputs,
+            held: Default::default(),
             sampled: Default::default(),
             quality: quality::Log::new(switcher.and_then(|s| s.reporter.clone())),
             timing: Default::default(),
@@ -240,6 +242,7 @@ impl Prepared {
         }
     }
     fn time_captures(&mut self, sample: u64, covered: bool) {
+        self.held.before_delay(&mut self.sampled.frames);
         if covered {
             self.timing.clear();
         } else {
@@ -250,6 +253,7 @@ impl Prepared {
                 &mut self.sampled.frames,
                 &self.sampled.instances,
             );
+            self.held.paint(&mut self.sampled.frames, &mut self.timing);
         }
     }
     fn clean_frame(&self, canvas: Canvas, frame: &mut [u8]) {
@@ -898,6 +902,7 @@ impl Switcher {
                 "slot":state.last_mix_recall.map(|e| e.slot),
                 "start_sample_48k":state.scene_start,
             });
+            out["capture_holds"] = json!(state.curtain.hold_views());
             out["capture_cover"] = json!(state.curtain.status());
             out["recent"] = json!(state.recent.visits());
             out["placement"] = json!(self.placement_status(&state, active));

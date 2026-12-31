@@ -1,4 +1,5 @@
 //! Shared by the independent desk and classic Windows rooms.
+mod hold;
 use eframe::egui;
 use orange_program::scene::capture::curtain::{Edit, Group, Status};
 use serde_json::Value;
@@ -23,6 +24,7 @@ struct Review {
 
 #[derive(Default)]
 pub(crate) struct Panel {
+    thaw: Option<hold::Review>,
     review: Option<Review>,
 }
 impl Panel {
@@ -40,6 +42,7 @@ impl Panel {
             serde_json::from_value::<Status>(scene["capture_cover"].clone()),
         ) else {
             self.review = None;
+            self.thaw = None;
             return None;
         };
         let can_release = |group| {
@@ -65,7 +68,7 @@ impl Panel {
         let groups = [Group::Screens, Group::Cameras];
         if status.pending {
             ui.spinner();
-            ui.label("采集遮挡切换中，请核对节目监看。");
+            ui.label("采集画面切换中，请核对节目监看。");
         } else {
             for group in groups {
                 if status.mask.blocked(group) {
@@ -77,7 +80,7 @@ impl Panel {
             }
         }
         if status.declined {
-            ui.weak("恢复条件已变化，请重新核对采集画面。");
+            ui.weak("采集状态已变化，本次操作未生效，请重新核对。");
         }
         let section = egui::CollapsingHeader::new("采集画面遮挡")
             .id_salt(("capture-cover", session))
@@ -143,6 +146,21 @@ impl Panel {
             });
         if section.body_returned.is_none() {
             self.review = None;
+        }
+        if command.is_some() || self.review.is_some() {
+            self.thaw = None;
+        } else {
+            command = self.show_holds(
+                ui,
+                scene,
+                status,
+                hold::Context {
+                    session,
+                    version,
+                    gate,
+                    enabled,
+                },
+            );
         }
         command
     }
