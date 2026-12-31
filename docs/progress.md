@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Independent screen and camera covers (0.2.188 development preview)
+
+[Source cd4d013](https://github.com/jihuisoftware/orange-streaming/commit/cd4d013dcb9f6e983abbadb8d58f4c5ff613cff2) · [Operator guide](capture-curtain.md) · [Measurements and hashes](evidence/windows-capture-cover-0.2.188.json)
+
+- Independent studio and local Windows room operators can cover windows and displays separately from cameras. The worker keeps the choice across takes and controller reattachment. Release requires a fresh confirmation. Raw capture health still drives protected standby. The desk shows the group states and local history records acknowledged changes.
+- Checked the unsigned preview in `target/portable-0.2.188-capture-cover`. The studio rehearsal armed both groups, cancelled a release, reattached and restored each group without changing the session, recording run or mix.
+- The dedicated Windows test window had a direct view and a copy delayed by 600 ms. During a 600 ms dissolve both RTMP receivers and the clean MP4 showed exactly 35 covered frames at 25 fps and 43 at 30 fps. FFmpeg checked all 654 decoded frames. The uncovered region and test audio continued. Neither destination skipped frames or retried.
+- The packaged 720p25 trial averaged 25.04 fps with nine matched markers. The Windows suite passed 1,241 tests with 422 ignored by default. Strict Clippy passed for the Windows workspace and affected crates targeting both Mac architectures.
+- [The current native workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/52892947823) was pending at review. In [earlier run 207](https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866), both Mac edits reopened on Windows and the Apple silicon job passed. The Intel playlist receiver reported skipped frames. Native Mac performance, physical devices, real accounts, long broadcasts and installation acceptance remain open.
+
 ## 2026-12-31 · Layer shadows and Moonlight (0.2.188 development preview)
 
 [Source 2e60baa](https://github.com/jihuisoftware/orange-streaming/commit/2e60baacb848ee38af1ac8193d82eb0a35a34d23) · [Guide and previews](layer-shadows.md) · [Moonlight scene](../assets/templates/Moonlight.orange-scene) · [Measurements](evidence/windows-layer-shadows-0.2.188.json)

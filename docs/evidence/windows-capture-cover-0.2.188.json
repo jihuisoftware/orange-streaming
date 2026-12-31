@@ -1,0 +1,347 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "cd4d013dcb9f6e983abbadb8d58f4c5ff613cff2",
+  "build": "Unsigned portable development preview. The original 0.2.188 MSI and previous previews are unchanged.",
+  "portable": "target/portable-0.2.188-capture-cover",
+  "sha256": {
+    "orange-streaming.exe": "3f8c46b028800e7575d0754091de1ae39a47a74d316ede35e3b09a70c7b3b427",
+    "orange-media-worker.exe": "c78325f316035ae41daf4741c5850ac3a28b0d6ff629becfe1c6bf1472082fc2",
+    "orange-avatar-worker.exe": "0606f2e6cd56fd994cd7b38a2231dbc31b8c1b41a4ec084b7f2e86c0923133f7",
+    "orange-team-server.exe": "e90bc0642ae9fb11a39bf504abc850379df534c924864cee54cafcfc48605ead",
+    "portable.json": "d25b39216b0dc34951a6c621734e0141f0466b343314c8d2a187ed929d047d33",
+    "studio.md": "c61d008f1efc8ef5a7db7d54829669452954b07dbfe17ad876105144e04128fc"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1241,
+      "failed": 0,
+      "ignored": 422,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays",
+      "capture_delay_is_per_layer_and_never_hides_signal_loss_or_replays_after_standby",
+      "capture_size_lock_rejects_wrong_take_and_covers_before_delayed_frames",
+      "capture_curtain_prearms_both_groups_and_survives_reattachment"
+    ]
+  },
+  "method": [
+    "The desktop harness and packaged worker ran in a disposable profile. The operator clicked both cover buttons before any capture was present, cancelled a release, detached, reopened the same session and restored the groups separately. The four applied events came from redacted local history.",
+    "A separate Windows fixture used its own non-activating color window. Each canvas showed direct and delayed views of this window. A 600 ms dissolve ran while the screens group stayed blocked. A synthetic audio clip and an uncovered blue region remained live throughout. Requests from a different session, an active transition, a prior scene and a duplicate release were refused.",
+    "For each rate, outputs are ordered clean MP4, landscape RTMP, portrait RTMP. FFmpeg checked both copies of the input and the unaffected region on every decoded frame. Minimum audio peak is measured over 40 ms mono blocks in the interior of the covered interval.",
+    "A separate synthetic 720p25 trial ran in the new portable executable. No real platform, user window, desktop or physical camera was selected."
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10026,
+    "mean_fps": 25.04,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "live_desk": {
+    "events": [
+      {
+        "mask": {
+          "cameras": false,
+          "screens": true
+        },
+        "revision": 1,
+        "sample_48k": 42240
+      },
+      {
+        "mask": {
+          "cameras": true,
+          "screens": true
+        },
+        "revision": 2,
+        "sample_48k": 57600
+      },
+      {
+        "mask": {
+          "cameras": false,
+          "screens": true
+        },
+        "revision": 3,
+        "sample_48k": 80640
+      },
+      {
+        "mask": {
+          "cameras": false,
+          "screens": false
+        },
+        "revision": 4,
+        "sample_48k": 97920
+      }
+    ],
+    "real_devices": false,
+    "same_mix": true,
+    "same_recording": true,
+    "same_session": true
+  },
+  "window_trials": [
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": false,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 71040
+        },
+        {
+          "mask": {
+            "cameras": false,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 138240
+        }
+      ],
+      "fps": 25,
+      "outputs": [
+        {
+          "before_covered_after": [
+            37,
+            35,
+            27
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            37,
+            35,
+            27
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            37,
+            35,
+            27
+          ],
+          "frames": 99,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    },
+    {
+      "delay_ms": 600,
+      "dissolve_ms": 600,
+      "events": [
+        {
+          "mask": {
+            "cameras": false,
+            "screens": true
+          },
+          "revision": 2,
+          "sample_48k": 70400
+        },
+        {
+          "mask": {
+            "cameras": false,
+            "screens": false
+          },
+          "revision": 3,
+          "sample_48k": 139200
+        }
+      ],
+      "fps": 30,
+      "outputs": [
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        },
+        {
+          "before_covered_after": [
+            44,
+            43,
+            32
+          ],
+          "frames": 119,
+          "min_audio_peak": 4105,
+          "origin_48k": 0
+        }
+      ],
+      "retries": 0,
+      "same_connections": true,
+      "skips": 0,
+      "stale_rejected": true
+    }
+  ],
+  "size_guard": {
+    "cover_sample": 72000,
+    "delay_ms": 200,
+    "expected": [
+      400,
+      225
+    ],
+    "landscape": {
+      "aac": 213,
+      "end_frame": 97,
+      "frames": 136,
+      "middle_peak": 0,
+      "start_frame": 45
+    },
+    "manual_return_required": true,
+    "mask_checked": true,
+    "mismatch_rejected": true,
+    "observation_ms": 643,
+    "portrait": {
+      "aac": 213,
+      "end_frame": 97,
+      "frames": 136,
+      "middle_peak": 0,
+      "start_frame": 45
+    },
+    "recording": {
+      "aac": 213,
+      "end_frame": 97,
+      "frames": 136,
+      "middle_peak": 0,
+      "start_frame": 45
+    },
+    "resized": [
+      450,
+      275
+    ],
+    "return_sample": 155200,
+    "silent_monitor_blocks": 27
+  },
+  "native_workflow_at_review": {
+    "id": 52892947823,
+    "run_number": 209,
+    "head_sha": "cd4d013dcb9f6e983abbadb8d58f4c5ff613cff2",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52892947823"
+  },
+  "earlier_workflow": {
+    "source": {
+      "id": 52880610866,
+      "run_number": 207,
+      "head_sha": "a6e7532283c6870c59c730675a379d20dee9ab66",
+      "status": "completed",
+      "conclusion": "failure",
+      "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866"
+    },
+    "jobs": [
+      {
+        "job": "Export Windows fixtures",
+        "id": 163717007754,
+        "result": "success",
+        "failed_steps": []
+      },
+      {
+        "job": "Windows x64 tests and packages",
+        "id": 163717008180,
+        "result": "success",
+        "failed_steps": []
+      },
+      {
+        "job": "Native Mac app (macos-15-intel)",
+        "id": 163719438856,
+        "result": "failure",
+        "failed_steps": [
+          "Verify playlist timing and final packets on two receivers"
+        ]
+      },
+      {
+        "job": "Native Mac app (macos-26)",
+        "id": 163719438865,
+        "result": "success",
+        "failed_steps": []
+      },
+      {
+        "job": "Reopen x86_64 edit on Windows",
+        "id": 163740802454,
+        "result": "success",
+        "failed_steps": []
+      },
+      {
+        "job": "Reopen aarch64 edit on Windows",
+        "id": 163740802489,
+        "result": "success",
+        "failed_steps": []
+      }
+    ],
+    "intel": [
+      {
+        "title": "Playlist receivers",
+        "message": "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation/timing.rs:246 (process exit 1) · 25 fps, output 0, skipped 2, lagged 0, max encoder skips 3, late 2, peak encode 137762 us",
+        "annotation_level": "failure"
+      },
+      {
+        "title": "Playlist receivers",
+        "message": "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation.rs:38 (process exit 1)",
+        "annotation_level": "failure"
+      },
+      {
+        "title": "Mac recording isolation",
+        "message": "reserve, 3/3 parts sealed, 36 AV pairs, worst P95 0.00 ms, zero retries",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "Recording alignment",
+        "message": "Flash and tone offset 0.000 ms",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "VideoToolbox input",
+        "message": "420v source, pool true",
+        "annotation_level": "notice"
+      },
+      {
+        "title": "Raw AAC delay",
+        "message": "48 kHz mono, reported Some(2112), measured Some(2112), residual Some(0) samples",
+        "annotation_level": "notice"
+      }
+    ]
+  },
+  "limits": [
+    "An applied sample is an encoder handoff marker. Network and playback buffers can still show older content. The control keeps acquisition running, leaves the draft visible and never mutes audio.",
+    "Camera and display grouping used controlled frame data. Physical devices, real platforms, endurance, current-revision native Mac runs, installation and upgrade remain open."
+  ]
+}
