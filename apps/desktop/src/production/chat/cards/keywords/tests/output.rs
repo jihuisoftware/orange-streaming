@@ -79,6 +79,10 @@ fn keyword_deletion_and_feed_loss_withdraw_only_approved_replies() {
     let library = cards();
     let mut selection = select(&library);
     selection.targets.insert(2);
+    selection.aliases.insert(library.rows()[0].0, "桔子".into());
+    selection
+        .aliases
+        .insert(library.rows()[1].0, "Doudou".into());
     selection.limits.seconds = 5;
     let through = |s: &Value| s["mix"]["input_mute"]["through_48k"].as_u64().unwrap();
     let invalid = json!({"command":"show_card","edit":{"id":nonce().unwrap(),"expected":initial["card"]["revision"],
@@ -90,7 +94,7 @@ fn keyword_deletion_and_feed_loss_withdraw_only_approved_replies() {
     accept(desk, 2, message("wrong", "no", "豆豆？"));
     pump(desk, run, |s| through(s) > through(&initial) + 28800);
     assert!(run.state().snapshot["card"]["id"].is_null());
-    accept(desk, 1, message("private-selected", "shared", "豆豆"));
+    accept(desk, 1, message("private-selected", "shared", "  dOuDou  "));
     let first = pump(desk, run, |s| s["card"]["start_sample_48k"].is_u64());
     let a = first["card"]["start_sample_48k"].as_u64().unwrap();
     assert_eq!(first["card"]["keyword_reply"], true);
@@ -126,7 +130,7 @@ fn keyword_deletion_and_feed_loss_withdraw_only_approved_replies() {
     overwrite["edit"]["issued_ms"] = current["card"]["now_ms"].clone();
     overwrite["edit"]["read_aloud"] = json!([1]);
     assert!(run.fixture_command(overwrite).is_err());
-    accept(desk, 2, message("private-second", "shared", "橘子"));
+    accept(desk, 2, message("private-second", "shared", "桔子"));
     let second = pump(desk, run, |s| s["card"]["start_sample_48k"].is_u64());
     let b = second["card"]["start_sample_48k"].as_u64().unwrap();
     assert_eq!(second["card"]["origin"]["target"], 2);
@@ -185,6 +189,9 @@ fn keyword_deletion_and_feed_loss_withdraw_only_approved_replies() {
         "橘子",
         "豆豆",
         "studio-check",
+        "dOuDou",
+        "Doudou",
+        "桔子",
     ] {
         assert!(!export.contains(private));
     }
@@ -197,6 +204,6 @@ fn keyword_deletion_and_feed_loss_withdraw_only_approved_replies() {
     println!(
         "Keyword delivery {}",
         json!({"marks_48k":marks,"outputs":outputs,"events":events,"retries":0,"skipped":0,"redacted":true,
-        "preexisting_ignored":true,"deletion_withdrawn":true,"feed_loss_stopped":true,"occupied_rejected":true,"speech_rejected":true})
+        "alias_matches":2,"preexisting_ignored":true,"deletion_withdrawn":true,"feed_loss_stopped":true,"occupied_rejected":true,"speech_rejected":true})
     );
 }

@@ -69,10 +69,12 @@ pub(super) fn exercise(d: &mut Desk, r: &mut Session, initial: &Snapshot, dir: &
         "保存本房间卡组",
         "信息卡编排 · 4 张",
         "关键词回应",
-        "橘子 · 8 秒",
-        "豆豆 · 8 秒 · 向左滚动",
+        "宠物街触发词示例",
+        "确认载入触发词表",
         "核对关键词回应…",
         "确认本场自动显示已核对回复",
+        "下一条回应",
+        "下一条回应",
         "下一条回应",
         "确认本场自动显示已核对回复",
     ] {
@@ -80,7 +82,7 @@ pub(super) fn exercise(d: &mut Desk, r: &mut Session, initial: &Snapshot, dir: &
         assert!(r.snapshot().card["id"].is_null());
     }
     pump(d, r, |s| through(s) > through(initial) + 38400);
-    d.click(r, "模拟关键词 · 豆豆");
+    d.click(r, "模拟关键词 · 小豆");
     let on = visible(d, r);
     let at = on.card["start_sample_48k"].as_u64().unwrap();
     assert_eq!(on.card["keyword_reply"], true);
@@ -122,12 +124,12 @@ pub(super) fn exercise(d: &mut Desk, r: &mut Session, initial: &Snapshot, dir: &
     let mut data = vec![];
     orange_sessions::export(&db, 1, &id, &mut data).unwrap();
     let report = String::from_utf8(data).unwrap();
-    for word in ["豆豆", "小红球", "模拟观众"] {
+    for word in ["豆豆", "小红球", "模拟观众", "小豆", "Doudou"] {
         assert!(!report.contains(word));
     }
     println!(
         "Keyword room {}",
         json!({"frames":frames,"upper_pixels":pairs,"start_48k":at,"hidden_by_48k":end,
-        "pages":2,"destinations":0,"redacted":true,"explicit_stop":true})
+        "pages":4,"alias_trigger":true,"destinations":0,"redacted":true,"explicit_stop":true})
     );
 }

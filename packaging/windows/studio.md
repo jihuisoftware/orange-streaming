@@ -325,9 +325,11 @@ A selected comment or reply still requires an active, reviewed source and lasts 
 
 ### Keyword replies
 
-Use **关键词回应** with a saved card deck. The title is the exact trigger, the body is the public reply. Select eligible chat sources and cards, set the interval, submission and time limits, then choose **核对关键词回应…**. Check every page before **确认本场自动显示已核对回复**. Matching comments can now trigger reviewed replies without another click. Choose **停止关键词回应** to end the authorization.
+Use **关键词回应** with a saved card deck. The title and up to five extra phrases select the same public reply. Enter one phrase per line under **其他触发词**. Use **试配一句评论** to check the exact match locally before enabling replies. Select eligible chat sources and cards, set the interval, submission and time limits, then choose **核对关键词回应…**. Check every page before **确认本场自动显示已核对回复**. Matching comments can now trigger reviewed replies without another click. Choose **停止关键词回应** to end the authorization.
 
-For a recording-only rehearsal, save **宠物街回应卡示例** in a spare room and select **豆豆**. After approval choose **模拟关键词 · 豆豆**. No account or model is required.
+For a recording-only rehearsal, save **宠物街回应卡示例** in a spare room. Choose **宠物街触发词示例** and inspect the four groups before **确认载入触发词表**. Review all four pages and approve. Try **模拟关键词 · 小豆** to display the 豆豆 ticker. No account or model is required.
+
+Use **另存触发词表…** in setup to save selected card fingerprints and extra phrases. **载入触发词表…** requires the exact matching cards in the saved room deck. Confirming replacement clears live sources and gesture choices. Recheck the local limits and authorize each show separately.
 
 ### 找回最近播过的场景
 

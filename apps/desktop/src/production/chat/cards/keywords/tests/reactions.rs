@@ -202,6 +202,7 @@ fn keyword_reaction_on_both_canvases_leaves_the_approved_card_on_screen() {
     desk.sources.get_mut(&1).unwrap().reading = true;
     let library = cards();
     let mut sel = select(&library);
+    sel.aliases.insert(library.rows()[0].0, "小橘".into());
     sel.reactions.insert(library.rows()[0].0, Action::Greet);
     let pin = Pin {
         row: RowId {
@@ -226,7 +227,7 @@ fn keyword_reaction_on_both_canvases_leaves_the_approved_card_on_screen() {
     forged["edit"]["keyword_gesture"]["action"] = "greet".into();
     assert!(run.fixture_command(forged).is_err());
     approve(desk, &initial, &sel, &library);
-    accept(desk, 1, message("private-word", "private-author", "橘子"));
+    accept(desk, 1, message("private-word", "private-author", "小橘"));
     let shown = output::pump(desk, run, |s| s["card"]["start_sample_48k"].is_u64());
     let at = shown["card"]["start_sample_48k"].as_u64().unwrap();
     let done = output::pump(desk, run, |s| {
@@ -283,12 +284,13 @@ fn keyword_reaction_on_both_canvases_leaves_the_approved_card_on_screen() {
         "private-author",
         "橘子",
         "小爪子",
+        "小橘",
         "studio-check",
     ] {
         assert!(!export.contains(secret));
     }
     println!(
         "Keyword duck evidence {}",
-        json!({"action":last,"card_start":at,"decoded":checks,"redacted":true,"retries":0,"skips":0,"answers":0,"invalid_commands_rejected":2})
+        json!({"action":last,"card_start":at,"decoded":checks,"redacted":true,"retries":0,"skips":0,"answers":0,"invalid_commands_rejected":2,"alias_trigger":true})
     );
 }

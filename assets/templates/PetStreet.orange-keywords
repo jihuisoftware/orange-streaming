@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "responses": [
+    {
+      "card": "f98a6c7a62cfa214ee29904da5a8ea5a4bcaeb2c82e222d252e69c56cfdec38d",
+      "aliases": [
+        "桔子",
+        "小橘",
+        "Orange"
+      ]
+    },
+    {
+      "card": "a02140546f57f54b3b3d1d29a391bef4a9220167497d99eabfdd2a841fab5a56",
+      "aliases": [
+        "豆豆来啦",
+        "小豆",
+        "Doudou"
+      ]
+    },
+    {
+      "card": "cf4949ee1331d66b3a39c44bd4c4aa274bb4aa1a1a1f21895afb4903af12301e",
+      "aliases": [
+        "小雪团",
+        "Snowball"
+      ]
+    },
+    {
+      "card": "ed656fe9eaa776fdf6544aef5af8fc6ebea65f5739afac88dabf7dcdc6b75a2d",
+      "aliases": [
+        "小青豆",
+        "Pea"
+      ]
+    }
+  ]
+}

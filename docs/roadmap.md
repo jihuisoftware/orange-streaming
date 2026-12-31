@@ -574,6 +574,8 @@ The development build adds [portable poll collections](poll-collections.md). An 
 
 For [presenter reactions](keyword-replies.md#let-the-presenter-react), check the approved action against the first card sample, the first matching rendered pose and the decoded character region. Withdraw a reply during a greeting and confirm that manual and scheduled actions retain priority. Include a silent studio scene and a Windows room.
 
+For [portable keyword lists](keyword-replies.md#reuse-a-trigger-list), check exact matches and conflicts across all selected titles and phrases. Require the same saved cards in the receiving room, a fresh source choice, renewed presenter permissions and review of each response. Verify that local tryouts, blocked messages and edits during review cannot trigger output.
+
 For [keyword replies](keyword-replies.md), require session-specific approval of fixed responses, source selection, rate and time limits. Check stale input, moderation, source changes, explicit stop, graphic priority and privacy on both desks.
 
 **0.2.186** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.

@@ -92,6 +92,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Cannot run $tool" }
           }
           "FFMPEG_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Check exact chat triggers on both studio outputs and in a Windows room
+        run: |
+          $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
+          $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'orange-keyword-list')).FullName
+          $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
+          $report = cargo test --locked -p orange-streaming --bin orange-streaming -- --ignored --nocapture --test-threads=1 room_keyword_replies_require keyword_deletion_and_feed_loss
+          $report
+          if ($LASTEXITCODE -ne 0 -or !($report -match 'Keyword room .*"alias_trigger":true')) { throw 'Missing room trigger verification' }
+          if (!($report -match 'Keyword delivery .*"alias_matches":2')) { throw 'Missing studio trigger verification' }
       - name: Verify full-size public stills beside a clean recording
         run: |
           $env:ORANGE_TEST_MEDIA_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

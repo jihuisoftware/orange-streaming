@@ -10,7 +10,7 @@ fn routes(feeds: &[Feed]) -> String {
 
 impl Selection {
     fn edit(&mut self, ui: &mut egui::Ui, sources: &Sources, s: &Value, cards: &CardLibrary) {
-        ui.weak("仅在本场为新评论显示已核对的固定回复。整条评论须与卡片标题匹配，忽略首尾空白和英文字母大小写。不会朗读、调用模型或向平台发消息。");
+        ui.weak("仅在本场为新评论显示已核对的固定回复。整条评论须与卡片标题或其他触发词匹配，忽略首尾空白和英文字母大小写。不会朗读、调用模型或向平台发消息。");
         if s["destinations"].as_array().is_some_and(Vec::is_empty) {
             self.targets = BTreeSet::from([0]);
             ui.strong("模拟评论 · 仅录像排练");
@@ -46,6 +46,7 @@ impl Selection {
         }
         self.cards.retain(|key| cards.find(*key).is_some());
         self.reactions.retain(|key, _| self.cards.contains(key));
+        self.aliases.retain(|key, _| self.cards.contains(key));
         let presenter = Presenter::read(s);
         ui.weak("选择关键词 · 标题只用于匹配。仅显示固定回复标题和卡片正文，保留颜色、位置、方向和时长。");
         let mut seen = BTreeSet::new();
@@ -70,7 +71,11 @@ impl Selection {
                 } else {
                     self.cards.remove(key);
                     self.reactions.remove(key);
+                    self.aliases.remove(key);
                 }
+            }
+            if chosen {
+                phrases::editor(ui, key, card, self.aliases.entry(*key).or_default());
             }
             if chosen && (presenter.is_some() || self.reactions.contains_key(key)) {
                 ui.push_id(key, |ui| {
@@ -137,7 +142,7 @@ impl Panel {
             let current = self.selected.plan(sources, s, cards);
             if !free || current.as_ref() != Ok(&review.plan) {
                 self.review = None;
-                self.note = "来源、卡组或节目已变化，请重新核对。".into();
+                self.note = "来源、触发词、卡组或节目已变化，请重新核对。".into();
                 return;
             }
             let plan = &review.plan;
@@ -148,6 +153,9 @@ impl Panel {
                 plan.rules.len(),
                 rule.word
             ));
+            for (i, word) in rule.aliases.iter().enumerate() {
+                ui.label(format!("其他触发词 {} · {word}", i + 1));
+            }
             ui.label(format!("{} · {} 秒", rule.spec.title, rule.spec.seconds));
             ui.label(&rule.spec.text);
             if let Some(action) = rule.action {
@@ -211,7 +219,14 @@ impl Panel {
                 self.review = None;
             }
         } else {
+            if self
+                .phrases
+                .show(ui, cards, &mut self.selected, &mut self.note)
+            {
+                return;
+            }
             self.selected.edit(ui, sources, s, cards);
+            phrases::try_message(ui, &self.selected, cards, &mut self.trial);
             if ui
                 .add_enabled(free, egui::Button::new("核对关键词回应…"))
                 .clicked()
@@ -222,6 +237,7 @@ impl Panel {
                     .and_then(|plan| Review::new(ui.ctx(), plan))
                 {
                     Ok(r) => {
+                        self.trial.clear();
                         self.review = Some(r);
                         self.note.clear();
                     }
@@ -268,10 +284,10 @@ impl Panel {
                 && let Some(src) = sources.get_mut(&0)
             {
                 ui.horizontal_wrapped(|ui| {
-                    for rule in &plan.rules {
-                        if ui.button(format!("模拟关键词 · {}", rule.word)).clicked() {
+                    for word in plan.rules.iter().flat_map(Rule::words) {
+                        if ui.button(format!("模拟关键词 · {word}")).clicked() {
                             self.note = src
-                                .simulate(&rule.word)
+                                .simulate(word)
                                 .err()
                                 .unwrap_or("已加入模拟评论，每个模拟账号限回应一次。")
                                 .into();
@@ -282,7 +298,7 @@ impl Panel {
                 ui.label(
                     plan.rules
                         .iter()
-                        .map(|r| r.word.as_str())
+                        .flat_map(Rule::words)
                         .collect::<Vec<_>>()
                         .join("、"),
                 );
@@ -304,6 +320,7 @@ impl Panel {
                 .id_salt("keyword-controls")
                 .show(ui, |ui| self.controls(ui, sources, s, cards, free));
             if section.body_returned.is_none() {
+                self.trial.clear();
                 self.review = None;
             }
         } else {

@@ -75,6 +75,54 @@ fn tick(d: &mut Desk, s: &Value, busy: bool) -> Vec<Value> {
 }
 
 #[test]
+fn keyword_aliases_share_approval_moderation_and_the_single_viewer_allowance() {
+    let (mut desk, s, _tx) = setup();
+    let cards = cards();
+    let mut sel = select(&cards);
+    let a = cards.rows()[0].0;
+    let b = cards.rows()[1].0;
+    sel.aliases.insert(a, "桔子\nOrange".into());
+    sel.aliases.insert(b, "orange".into());
+    assert!(sel.plan(&desk.sources, &s, &cards).is_err());
+    sel.aliases.insert(b, "小豆".into());
+    let ctx = egui::Context::default();
+    let mut review = Review::new(&ctx, sel.plan(&desk.sources, &s, &cards).unwrap()).unwrap();
+    review.page(&ctx, 1).unwrap();
+    sel.aliases.insert(a, "桔子\n小橘".into());
+    assert!(
+        review
+            .confirm(sel.plan(&desk.sources, &s, &cards).unwrap(), &desk.sources)
+            .is_err()
+    );
+    accept(&mut desk, 1, message("old", "earlier", "小橘"));
+    approve(&mut desk, &s, &sel, &cards);
+    sel.aliases.clear();
+    desk.sources.get_mut(&1).unwrap().inbox.hold.all = true;
+    accept(&mut desk, 1, message("hold", "held", "小橘"));
+    assert!(tick(&mut desk, &s, false).is_empty());
+    desk.sources.get_mut(&1).unwrap().inbox.hold.all = false;
+    accept(&mut desk, 1, message("one", "same", " 桔子 "));
+    let sent = tick(&mut desk, &s, false);
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].to_string().contains("桔子"));
+    assert_eq!(
+        sent[0]["edit"]["spec"]["reply"]["text"],
+        cards.rows()[0].1.text
+    );
+    let active = desk.keywords.active.as_mut().unwrap();
+    active.lease = None;
+    active.last = None;
+    active.eligible_since_ms = 0;
+    accept(&mut desk, 1, message("two", "same", "小豆"));
+    assert!(tick(&mut desk, &s, false).is_empty());
+    accept(&mut desk, 1, message("three", "new", "小豆"));
+    let next = tick(&mut desk, &s, false);
+    assert_eq!(next.len(), 1);
+    assert_eq!(next[0]["edit"]["spec"]["ticker"]["direction"], "left");
+    assert!(!next[0].to_string().contains("小豆"));
+}
+
+#[test]
 fn keyword_review_freezes_every_reply_and_connection() {
     let (d, s, _tx) = setup();
     let cards = cards();

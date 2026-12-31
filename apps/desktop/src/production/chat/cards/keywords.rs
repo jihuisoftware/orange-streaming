@@ -6,6 +6,7 @@ use orange_program::gesture::{Action, Edit, Status};
 use std::collections::BTreeSet;
 
 mod panel;
+mod phrases;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 
@@ -58,6 +59,7 @@ impl Presenter {
 struct Rule {
     action: Option<Action>,
     word: String,
+    aliases: Vec<String>,
     spec: Spec,
     direction: Option<Direction>,
 }
@@ -82,12 +84,17 @@ impl Rule {
         Ok(Self {
             action: None,
             word: word.to_owned(),
+            aliases: Vec::new(),
             spec,
             direction,
         })
     }
+    fn words(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.word.as_str()).chain(self.aliases.iter().map(String::as_str))
+    }
     fn matches(&self, text: &str) -> bool {
-        self.word.eq_ignore_ascii_case(text.trim())
+        let text = text.trim();
+        self.words().any(|word| word.eq_ignore_ascii_case(text))
     }
     fn command(&self, s: &Value, stamp: &Stamp, pin: Pin, id: &str) -> Result<Value> {
         let origin = Some(pin.origin());
@@ -160,6 +167,7 @@ impl Default for Limits {
 #[derive(Default)]
 struct Selection {
     cards: BTreeSet<[u8; 32]>,
+    aliases: BTreeMap<[u8; 32], String>,
     reactions: BTreeMap<[u8; 32], Action>,
     targets: BTreeSet<usize>,
     limits: Limits,
@@ -202,14 +210,11 @@ impl Selection {
             .iter()
             .map(|&i| Feed::read(sources, s, i).ok_or(CHANGED))
             .collect::<Result<Vec<_>>>()?;
-        let mut rules = Vec::<Rule>::new();
+        let mut rules = Vec::new();
         let mut presenter = None;
-        for (key, spec) in cards.rows() {
-            if !self.cards.contains(key) {
-                continue;
-            }
-            let mut rule = Rule::from_card(spec, feeds[0].target == 0)?;
-            if let Some(&action) = self.reactions.get(key) {
+        let sheet = phrases::Sheet::from_selection(self);
+        for (key, mut rule) in sheet.resolve(cards, feeds[0].target == 0)? {
+            if let Some(&action) = self.reactions.get(&key) {
                 presenter = Some(
                     Presenter::read(s)
                         .filter(|p| p.supports(action))
@@ -220,13 +225,7 @@ impl Selection {
             if rule.direction.is_some() && s["card"]["ticker_version"] != 1 {
                 return Err("本场不支持滚动回应。");
             }
-            if rules.iter().any(|r| r.matches(&rule.word)) {
-                return Err("关键词重复，请为每个标题只选一张回应卡。");
-            }
             rules.push(rule);
-        }
-        if rules.len() != self.cards.len() {
-            return Err("已保存的卡组发生变化，请重选。");
         }
         Ok(Plan {
             presenter,
@@ -432,6 +431,8 @@ impl Armed {
 #[derive(Default)]
 pub(in crate::production::chat) struct Panel {
     selected: Selection,
+    phrases: phrases::Transfer,
+    trial: String,
     review: Option<Review>,
     active: Option<Armed>,
     note: String,
