@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Timed microphone recovery (0.2.190 development preview)
+
+[Source edd4ad0b](https://github.com/jihuisoftware/orange-streaming/commit/edd4ad0b5a1f241ab0dcc1083ed7f9d6c3421644) · [Operator guide](timed-microphone.md#recovering-from-an-audio-interruption) · [Measurements](evidence/windows-mic-recovery-0.2.190.json)
+
+The media worker ends a timed microphone release on signal loss even if the shared capture process remains connected. The desk invalidates the old confirmation. Per-input status and session clock summaries distinguish interruptions from reconnects. A normal unlock flush preserves the release. An ordinary untimed release can still resume automatically.
+
+With a generated source, the stalled reader lost samples and resumed on the same connection. The first resumed block and eight more contained only the background on all three buses. The old confirmation was rejected and a new one worked. A separate trial decoded 711 frames each on the two local receivers and in the recording. The first release ran for five seconds. A mix edit ended the second release after one second. Three packaged audio checks verified 96,000 samples each with zero programme gaps or drops.
+
+Windows passed 1,388 workspace tests with 473 ignored, 29 diagnostic tests and four additional worker cases. The first combined invocation hit the recording fixtures' process-wide monitor guard. Both affected cases passed in separate processes. Strict Clippy passed on Windows and both Apple targets. The unsigned preview is at `target/portable-0.2.190-mic-recovery`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52991922442) was pending. Real devices, Mac playback and external channels remain open.
+
+
 ## 2026-12-31 · Hidden audio and monitor verification (0.2.190 development preview)
 
 [Source b3382b28](https://github.com/jihuisoftware/orange-streaming/commit/b3382b28fafcf9cce8b421ac2d6c47cb43f373de) · [Operator guide](sound-desk.md#开播前核对声音去向) · [Measurements](evidence/windows-audio-review-0.2.190.json)

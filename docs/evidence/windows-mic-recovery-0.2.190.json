@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.190",
+  "revision": "edd4ad0b5a1f241ab0dcc1083ed7f9d6c3421644",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile with locked dependencies. Source isolated from local edits.",
+  "portable": "target/portable-0.2.190-mic-recovery",
+  "sha256": {
+    "orange-avatar-worker.exe": "d4ab21a7e8f11fe4d5e65358e29c8a276a5b3cc8a874d398e96614504f76fe37",
+    "orange-media-worker.exe": "bd9db2a0a4e470b808dbfdeb1f22acd57b4ff3ede89bec270229e829c9efbe94",
+    "orange-streaming.exe": "826afaa686411f53491592d17f0a90abab791073a51709d8c4156d6c0dc88687",
+    "orange-team-server.exe": "319931d0a2e87e686f0170884d44de6efe7915a0f1e02389ecfa15b131aec8c9",
+    "portable.json": "10941a5cf34b5c60d6b5eadb6f1ad08cf94e8048530ddea58344d37e69f565e3",
+    "studio.md": "0d3a2da51c71c8f7cc514be2e271f9f6c13fd71cb431a94f50f3f1028f8f5649"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1388,
+      "failed": 0,
+      "ignored": 473,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, media worker, capture, programme and sessions on aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "diagnostic_tests": 29,
+    "additional_worker_tests": [
+      "mixer::mutes::tests::timed_microphone_relocks_after_a_stalled_subscriber_without_a_device_reconnect",
+      "recording::tests::pressure::inputs::question_input_locks_are_audible_only_after_separate_releases",
+      "recording::tests::pressure::inputs::timer::timed_microphone_cuts_both_streams_then_only_the_recording",
+      "recording::tests::pressure::inputs::switch_live_inputs_without_crossing_buses"
+    ]
+  },
+  "interruption": {
+    "background_peaks": [
+      125,
+      125,
+      125
+    ],
+    "confirmed_again": true,
+    "cut_48k": 46080,
+    "new_breaks": 1,
+    "protected_blocks": 9,
+    "relocked": true,
+    "same_connection": true,
+    "stale_rejected": true
+  },
+  "timer": {
+    "frames": [
+      711,
+      711,
+      711
+    ],
+    "export_matches": true,
+    "devices_active": true,
+    "stale_mix_rejected": true,
+    "duplicate_release_rejected": true,
+    "events": 11,
+    "ms_on_stream": 5000,
+    "ms_on_recording": 1000,
+    "events_48k": [
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "muted",
+        "revision": 7,
+        "sample_48k": 885120
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 5
+          }
+        },
+        "revision": 8,
+        "sample_48k": 933120
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 9,
+        "sample_48k": 1173120
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": false,
+          "system": false
+        },
+        "outcome": {
+          "timed": {
+            "seconds": 15
+          }
+        },
+        "revision": 10,
+        "sample_48k": 1269120
+      },
+      {
+        "input": "microphone",
+        "locks": {
+          "microphone": true,
+          "system": false
+        },
+        "outcome": "relocked",
+        "revision": 11,
+        "sample_48k": 1317120
+      }
+    ],
+    "marks_48k": [
+      885120,
+      933120,
+      1173120,
+      1221120,
+      1269120,
+      1317120
+    ],
+    "stream_peaks": [
+      [
+        0,
+        10930,
+        0,
+        11151,
+        10337,
+        11693
+      ],
+      [
+        0,
+        10930,
+        0,
+        11151,
+        10337,
+        11693
+      ]
+    ],
+    "recording_peaks": [
+      11293,
+      11273,
+      10938,
+      0,
+      10883,
+      0
+    ]
+  },
+  "switching": {
+    "frames": [
+      461,
+      461,
+      461
+    ],
+    "export_matches": true,
+    "devices_active": true,
+    "stale_mix_rejected": true,
+    "duplicate_release_rejected": true,
+    "events": 6
+  },
+  "question": {
+    "frames": [
+      560,
+      560,
+      560
+    ],
+    "export_matches": true,
+    "devices_active": true,
+    "stale_mix_rejected": true,
+    "duplicate_release_rejected": true,
+    "events": 9,
+    "releases_blocked": true,
+    "held_after_finish": true
+  },
+  "continuity": [
+    {
+      "round": 1,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 66,
+      "min_queued_ms": 60,
+      "max_queued_ms": 93,
+      "max_delivery_gap_us": 16582,
+      "max_read_gap_us": 47238,
+      "max_late_us": 16677
+    },
+    {
+      "round": 2,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 96,
+      "min_queued_ms": 63,
+      "max_queued_ms": 96,
+      "max_delivery_gap_us": 16346,
+      "max_read_gap_us": 46946,
+      "max_late_us": 16814
+    },
+    {
+      "round": 3,
+      "verified_samples": 96000,
+      "gaps": 0,
+      "dropped": 0,
+      "space_waits": 0,
+      "space_timeouts": 0,
+      "max_space_wait_us": 0,
+      "timeout_dropped": 0,
+      "first_queued_ms": 96,
+      "min_queued_ms": 63,
+      "max_queued_ms": 96,
+      "max_delivery_gap_us": 16509,
+      "max_read_gap_us": 47753,
+      "max_late_us": 16696
+    }
+  ],
+  "native_workflow_at_check": {
+    "id": 52991922442,
+    "run_number": 249,
+    "head_sha": "edd4ad0b5a1f241ab0dcc1083ed7f9d6c3421644",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52991922442"
+  },
+  "method": [
+    "Run the workspace suite and the native diagnostic parser tests. Follow docs/timed-microphone.md for the packaged worker and FFmpeg 9.0.2. The stalled-reader case uses a running synthetic counter and stops reading until the subscriber loses samples. Every sample of the first nine protected blocks is checked against a constant background across all three buses.",
+    "Use a separate process for each recording pressure case. An initial combined command passed the stalled-reader and voice-question checks but hit the process-wide monitor initialization assertion in the second and third recording fixtures. Both remaining fixtures passed in separate processes. The two RTMP receivers and local MP4 use generated inputs. The first timed window expires naturally. A mixer change ends the second window early.",
+    "Run node tools/test-support/audio-check.mjs with the packaged desktop, an empty report directory and 3 rounds. Verify the programme counter, independent preview interruption, rejoin, device release and refusal to overwrite a report."
+  ],
+  "open": [
+    "Physical unplug and reconnection, permissions and acoustic monitoring",
+    "Native Mac execution and physical device routing",
+    "External platforms, long runs, independent physical nodes, signed upgrades and release acceptance"
+  ]
+}
