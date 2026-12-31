@@ -1,0 +1,414 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "system": "Windows x64, build 26300",
+  "version": "0.2.188",
+  "revision": "a6e7532283c6870c59c730675a379d20dee9ab66",
+  "build": "Separate unsigned portable preview. The original 0.2.188 beta and MSI are unchanged.",
+  "portable": "target/portable-0.2.188-polls",
+  "sha256": {
+    "orange-media-worker.exe": "70f58ba3ae452e85cbb3ac6a98690c07d96c38f8053e837dece3f9cf29f59661",
+    "orange-avatar-worker.exe": "9f9c379ff7c7168cd343debc64cd39168958febb7da5b69be991dc81d31c369a",
+    "orange-streaming.exe": "e8cade075bf61251c9af829627890977bfd9707f2c02a6f854e588420f7a48c1",
+    "orange-team-server.exe": "3d9c467c43ce34f41fa8acdc1ac576b960db2a894b6f9b3475037e5e422bb966",
+    "portable.json": "8457dfbd4a24aa5209e117c04845d4392bdd07263a4dca8c0ce080f874ecf5fd",
+    "studio.md": "fd549146c9154f1f22770b489e95a7dac688dd4b759d974cf9a213f8c5c43fbc"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1228,
+      "failed": 0,
+      "ignored": 418,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "additional_tests": [
+      "prepared_poll_collection_drives_two_reviewed_rounds",
+      "rehearse_a_poll_without_destinations_and_end_it_early",
+      "pet_street_runoff_and_repeat_keep_original_scene_links",
+      "dual_chat_moderated_poll_and_confirmed_results_reach_both_layouts",
+      "room_graphics_two_feeds_moderation_and_poll"
+    ]
+  },
+  "trial": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.02,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "collection": {
+    "destinations": 0,
+    "explicit_review": true,
+    "frames": 134,
+    "last_counts": [
+      0,
+      0,
+      1
+    ],
+    "programme": 1,
+    "recording_runs": 1,
+    "reopened_file": true,
+    "rounds": [
+      {
+        "choices": 4,
+        "preview": 2,
+        "vote": 2
+      },
+      {
+        "choices": 3,
+        "preview": 4,
+        "vote": 3
+      }
+    ],
+    "starts_48k": [
+      69120,
+      132480,
+      192000
+    ],
+    "version": "0.2.188"
+  },
+  "decoded": {
+    "frames": 134,
+    "samples": [
+      69120,
+      132480,
+      192000
+    ],
+    "regions": [
+      {
+        "at": 44,
+        "upper": 0,
+        "lower": 4987
+      },
+      {
+        "at": 77,
+        "upper": 0,
+        "lower": 4957
+      },
+      {
+        "at": 108,
+        "upper": 4882,
+        "lower": 0
+      }
+    ],
+    "unmarked": 0,
+    "reopened_order": [
+      1,
+      3,
+      2
+    ]
+  },
+  "negative_control": "rejected a false result time in the second question",
+  "rehearsal": {
+    "aggregate": {
+      "choices": 4,
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "inputs": 0
+    },
+    "applied_48k": 94080,
+    "destinations": 0,
+    "early_finish": true,
+    "one_recording": true,
+    "operator_buttons": 14,
+    "os": "windows",
+    "preview_after_vote": 2,
+    "programme_after_operator_take": 2,
+    "programme_after_vote": 1,
+    "real_chat": false,
+    "review_before_both_cards": true,
+    "starts_48k": [
+      69120,
+      109440
+    ],
+    "template": "PetStreet.orange-room",
+    "version": "0.2.188"
+  },
+  "runoff": {
+    "aggregate": {
+      "choices": 2,
+      "continuation": {
+        "kind": "repeat",
+        "originals": [
+          2,
+          4
+        ],
+        "round": 3
+      },
+      "counts": [
+        1,
+        2
+      ],
+      "inputs": 0
+    },
+    "one_recording": true,
+    "preview": 4,
+    "programme": 1,
+    "starts_48k": [
+      67200,
+      88320,
+      109440
+    ],
+    "unique_ids": true
+  },
+  "moderation": {
+    "delay_window_seconds": 5,
+    "final": [
+      1,
+      3,
+      2,
+      0
+    ],
+    "fps": 25,
+    "history": [
+      "#3 · 手动撤下 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 18760 ms",
+      "#3 · 显示 · 观众投票 · 2 路 · 票数 1 / 3 / 2 / 0 · 17160 ms",
+      "#1 · 计时结束 · 观众投票 · 2 路 · 4 项 · 11880 ms",
+      "#1 · 显示 · 观众投票 · 2 路 · 4 项 · 1880 ms"
+    ],
+    "initial": [
+      1,
+      4,
+      1,
+      1
+    ],
+    "lost": 0,
+    "moderated": [
+      1,
+      3,
+      1,
+      0
+    ],
+    "os": "windows",
+    "privacy_checked": true,
+    "recording": {
+      "frames": 477,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          285,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    },
+    "rehearsal_on_live_refused": true,
+    "result_approval_required": true,
+    "retries": 0,
+    "starts_48k": [
+      90240,
+      823680
+    ],
+    "tall": {
+      "frames": 477,
+      "origin_sample": 0,
+      "portrait": true,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          282,
+          59
+        ],
+        [
+          280,
+          60
+        ],
+        [
+          332,
+          101
+        ]
+      ]
+    },
+    "version": "0.2.188",
+    "wide": {
+      "frames": 477,
+      "origin_sample": 0,
+      "portrait": false,
+      "quiet_checks": 3,
+      "text_and_accent_pixels": [
+        [
+          285,
+          32
+        ],
+        [
+          287,
+          32
+        ],
+        [
+          327,
+          60
+        ]
+      ]
+    }
+  },
+  "room": {
+    "counts": [
+      1,
+      2,
+      0,
+      0
+    ],
+    "events": 6,
+    "first_hidden_sample": 241920,
+    "held_review": false,
+    "inputs": 2,
+    "outputs": [
+      {
+        "frames": 484,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            282,
+            33
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            337,
+            60
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 484,
+        "origin_48k": 0,
+        "portrait": false,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            272,
+            24
+          ],
+          [
+            269,
+            25
+          ],
+          [
+            282,
+            33
+          ],
+          [
+            287,
+            32
+          ],
+          [
+            337,
+            60
+          ],
+          [
+            337,
+            60
+          ]
+        ]
+      },
+      {
+        "frames": 484,
+        "origin_48k": 0,
+        "portrait": true,
+        "quiet_checks": 4,
+        "text_and_accent_pixels": [
+          [
+            245,
+            49
+          ],
+          [
+            245,
+            49
+          ],
+          [
+            283,
+            61
+          ],
+          [
+            280,
+            60
+          ],
+          [
+            334,
+            100
+          ],
+          [
+            334,
+            101
+          ]
+        ]
+      }
+    ],
+    "poll": {
+      "choices": 4,
+      "counts": [
+        1,
+        2,
+        0,
+        0
+      ],
+      "inputs": 2
+    },
+    "recording_first": true,
+    "redacted": true,
+    "reply": false,
+    "scene_version_unchanged": true,
+    "start_samples": [
+      61440,
+      286080,
+      710400
+    ]
+  },
+  "workflow_at_review": {
+    "id": 52880610866,
+    "run_number": 207,
+    "head_sha": "a6e7532283c6870c59c730675a379d20dee9ab66",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866"
+  },
+  "method": [
+    "The desktop test harness and matching packaged worker used a fresh profile for each final rehearsal. An earlier combined attempt reused a named room. Repeated those cases separately.",
+    "Prepared three entries via the studio controls. Moved the second question, wrote the file, opened it in a fresh editor and approved the append. Both prompts and the result required separate clicks. The test supplied a path directly to the file handler.",
+    "The independent verifier decoded the full recording with FFmpeg, compared both picture regions with an unmarked frame and checked the saved question order. An incorrect result time was rejected.",
+    "Separate regressions exercised two mock chat feeds, a runoff, a repeat, a local Windows room, recording and two loopback RTMP receivers. The portable application also ran --check-programme."
+  ],
+  "limits": [
+    "The rehearsals did not contact real chats or streaming platforms. The OS file picker and native Mac operator experience remain unverified.",
+    "Files are independent of the room package. The operator still approves each display and scene change."
+  ]
+}

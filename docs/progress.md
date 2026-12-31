@@ -2,6 +2,15 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Portable audience poll collections (0.2.188 development preview)
+
+[Source a6e7532](https://github.com/jihuisoftware/orange-streaming/commit/a6e7532283c6870c59c730675a379d20dee9ab66) · [Operator guide](poll-collections.md) · [Pet Street questions](../assets/templates/PetStreet.orange-polls) · [Verification](evidence/windows-poll-collections-0.2.188.json)
+
+- Prepare up to 24 polls before recording. Import and append a reviewed file, change the order and select a question during a show. The file holds the question text, choice labels, duration and optional scene references. A missing or changed scene requires a new link or explicit text-only loading. Chat selection, votes and device identities stay out of the file.
+- The Windows rehearsal reordered three questions, saved them, reopened the file in a new editor and ran two approved polls in one recording. The winners opened previews 2 and 4 while scene 1 remained on air. Only the second poll contributed to the displayed result. FFmpeg verified both lower prompts and the upper result in 134 frames. A negative control rejected an incorrect result timestamp.
+- Separate checks covered two simulated chats, moderation, a runoff, a repeat, an explicit scene change and both output orientations. The original profile collision was resolved by running each named-room test in its own disposable profile.
+- The unsigned preview is in `target/portable-0.2.188-polls`. The Windows suite passed 1,228 tests with 418 ignored by default. Strict Clippy passed for Windows and the desktop targeting both Mac architectures. [Native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866) were pending at review. Physical devices, the system file picker and real platforms remain open.
+
 ## 2026-12-31 · Apple silicon encoder input (0.2.188 development build)
 
 [Source be2a039](https://github.com/jihuisoftware/orange-streaming/commit/be2a0392bdab0d565a5c3726af7e459e758d2dd6) · [Reproduction](parallel-encoding.md#reproduce) · [Byte checks](evidence/apple-neon-0.2.188.json)
