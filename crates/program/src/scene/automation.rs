@@ -213,6 +213,7 @@ pub enum Phase {
     Cancelled,
     Covered,
     SourceChanged,
+    MixChanged,
     Missed,
     ClockChanged,
     Triggered,
@@ -227,6 +228,7 @@ impl Phase {
             Self::Cancelled => "已取消自动切场",
             Self::Covered => "已转入备用，自动切场已取消",
             Self::SourceChanged => "原媒体循环、失效或已更换，自动切场已取消",
+            Self::MixChanged => "混音或输入已变化，未执行自动切场",
             Self::Missed => "已错过指定时刻，自动切场已取消",
             Self::ClockChanged => "系统时间发生变化，自动切场已取消",
             Self::Triggered => "已触发，等待切场完成",
@@ -240,6 +242,8 @@ impl Phase {
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mix_slot: Option<crate::mix::memory::Slot>,
     pub origin_version: u64,
     pub target: u32,
     pub trigger: Trigger,
@@ -268,7 +272,8 @@ impl Event {
             })
             && self.transition.validate().is_ok()
             && self.sample_48k >= self.armed_48k
-            && (self.phase == Phase::Ended
+            && (self.phase != Phase::MixChanged || self.mix_slot.is_some())
+            && (matches!(self.phase, Phase::Ended | Phase::MixChanged)
                 || self.triggered_48k.is_some()
                     == matches!(
                         self.phase,
@@ -292,9 +297,14 @@ impl Event {
         }
     }
     pub fn action_label(self) -> String {
-        self.delay_change
+        let label = self
+            .delay_change
             .map(DelayChange::label)
-            .unwrap_or_else(|| self.phase.label().to_owned())
+            .unwrap_or_else(|| self.phase.label().to_owned());
+        match self.mix_slot {
+            Some(slot) => format!("{label} · 联动混音 {slot:?}"),
+            None => label,
+        }
     }
     pub fn description(self) -> String {
         format!(

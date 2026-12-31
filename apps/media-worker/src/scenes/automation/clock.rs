@@ -155,6 +155,7 @@ mod tests {
         let ms = trigger.target_ms().unwrap();
         let event = Event {
             revision: 1,
+            mix_slot: None,
             origin_version: 0,
             target: 2,
             trigger,

@@ -162,6 +162,10 @@ Prepare a holding scene and [schedule the first playlist entry](timed-playlist.m
 
 Use [指定时刻](clock-takes.md) for an announced start time. Verify the displayed date and UTC offset, then approve the prepared copy. The worker records the clock decision and the programme sample for both orientations.
 
+## Scheduled mixer recall
+
+A [one-shot scene schedule](automatic-mix.md) can reference a reviewed session mix. The worker checks for changes while waiting, including during a pause, and again after the incoming sources pass their final checks. A stale mix cancels the take. The session journal identifies the selected slot and the outcome.
+
 ## Scene and mix timing
 
 A [linked take](scene-mix-take.md) applies the reviewed session mix at the first frame of a preloaded scene. On a dissolve, the scene version changes after the transition. The mix starts at entry. Neither mix slots nor their selection travel with the scene file.

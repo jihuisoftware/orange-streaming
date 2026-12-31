@@ -22,6 +22,8 @@ After **素材已预载** appears, review the preview, choose an effect and clic
 
 ## Schedule one switch
 
+Use [a scheduled mix recall](automatic-mix.md) to change the routes when a single automatic take starts. The confirmation names the selected mix. The plain schedule button keeps the current mixer.
+
 Choose a trigger with the slot ready. Click **安排切场…**, review the target, effect and devices, then **确认自动切场**. Confirmation starts capture for the approved target so it can be checked before the switch. **The worker keeps the approved target and can take it after you close the window.** To prevent that, cancel the schedule and verify the result before leaving.
 
 | Trigger | Clock and operator controls |

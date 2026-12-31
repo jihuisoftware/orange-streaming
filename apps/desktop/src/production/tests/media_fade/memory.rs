@@ -27,8 +27,16 @@ fn verify(pcm: &[i16], origin: u64, marks: [u64; 3], recording: bool) -> Value {
     json!({"rms":rms,"samples":pcm.len()})
 }
 
-pub(super) fn trial(rate: Rate, linked: bool) -> Value {
-    let (dir, _, mut p) = prepare(&format!("mix-memory-{linked}-{}", rate.fps()));
+#[derive(Debug, PartialEq)]
+pub(super) enum Mode {
+    Standalone,
+    Manual,
+    Automatic,
+}
+
+pub(super) fn trial(rate: Rate, mode: Mode) -> Value {
+    let linked = mode != Mode::Standalone;
+    let (dir, _, mut p) = prepare(&format!("mix-memory-{mode:?}-{}", rate.fps()));
     let _cleanup = background::Cleanup;
     let mut desk = PlacementDesk::with_deck(&background::root(), source(&dir));
     ready(&mut desk);
@@ -101,7 +109,13 @@ pub(super) fn trial(rate: Rate, linked: bool) -> Value {
     let click = |p: &mut Panel, desk: &mut PlacementDesk, label: &str| {
         preload::click_in(&ctx, p, &mut desk.editor, label, &["studio-check"])
     };
-    if linked {
+    if mode == Mode::Automatic {
+        automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 2", "A");
+        background::detach(&mut p);
+        drop(p);
+        thread::sleep(Duration::from_millis(10400));
+        p = background::reopen(&mut desk.editor);
+    } else if linked {
         take_mix::switch(&mut p, &mut desk, &ctx, "Stage 2", "A");
     } else {
         for label in ["本场混音记忆", "调用 A…"] {
@@ -114,7 +128,16 @@ pub(super) fn trial(rate: Rate, linked: bool) -> Value {
     assert_eq!(second["mix"]["levels"], json!(initial));
     thread::sleep(Duration::from_millis(1650));
     if linked {
-        take_mix::switch(&mut p, &mut desk, &ctx, "Stage 1", "B");
+        if mode == Mode::Automatic {
+            automatic_mix::arm(&mut p, &mut desk, &ctx, "Stage 1", "B");
+            click(&mut p, &mut desk, "暂停切场倒计时");
+            wait(active(&p), |s| {
+                s["scene"]["automatic"]["event"]["delay_change"]["paused"] == true
+            });
+            click(&mut p, &mut desk, "立即切入已安排场景");
+        } else {
+            take_mix::switch(&mut p, &mut desk, &ctx, "Stage 1", "B");
+        }
         click(&mut p, &mut desk, "本场混音记忆");
     } else {
         for label in ["调用 B…", "确认调用 B"] {
@@ -191,6 +214,7 @@ pub(super) fn trial(rate: Rate, linked: bool) -> Value {
         assert!(e.valid());
         assert_eq!(e.revision, i as u64 + 1);
     }
+    let schedules = (mode == Mode::Automatic).then(|| automatic_mix::history(&log, marks));
     let video = linked.then(|| {
         // The software monitor is not AAC encoded. Verify the raw samples
         // on both sides of the cut before checking the encoded files.
@@ -208,13 +232,13 @@ pub(super) fn trial(rate: Rate, linked: bool) -> Value {
             take_mix::check_frames(&files[0], rate, 0, marks),
         ]
     });
-    json!({"video":video, "fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
+    json!({"schedules":schedules, "video":video, "fps":rate.fps(),"records":records,"marks":marks,"outputs":outputs,"reattached":true,"locks_preserved":true,"stale_edit_denied":true,"connections_kept":true})
 }
 
 #[test]
 #[ignore = "packaged worker, local RTMP receivers, FFmpeg and software monitor"]
 fn session_mix_memories_restore_three_buses_after_handoff() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        eprintln!("Mix memory evidence {}", trial(rate, false));
+        eprintln!("Mix memory evidence {}", trial(rate, Mode::Standalone));
     }
 }

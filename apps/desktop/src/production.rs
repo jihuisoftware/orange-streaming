@@ -1840,6 +1840,9 @@ impl Panel {
                 if let Some(cmd) = decision.command {
                     run.send(cmd);
                 } else if enabled
+                    && !status.stale()
+                    && !run.stopping()
+                    && clear
                     && !decision.occupied
                     && s["standby"]["active"] == false
                     && let preload::Take::Loaded(id) = take

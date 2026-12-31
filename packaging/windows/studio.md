@@ -428,6 +428,10 @@ During a local scene show, open **观众投票 → 从题单选题…** and choo
 
 ### 安排下一次自动切场
 
+To switch sound with the next automatic scene, save a different mix in **本场混音记忆**, preload the scene and select a trigger. Choose **安排并调用混音 A…** or B. Check the sends for streaming, recording and monitoring, then choose **确认自动切场并调用 A** for A. A normal **安排切场…** leaves the mixer alone.
+
+The worker keeps the approved schedule when you close the desk. The mix changes at the first transition frame, even on an early take. Changes to the mixer, either saved memory, the audio inputs or mute locks can cancel the whole schedule. Check the live status before leaving. Entering standby or cancelling the schedule skips both changes.
+
 选择「确认后计时」并确认切场后，可以暂停或继续切场倒计时、延长 10 秒或重置为原时长。暂停期间当前节目继续播出，待切设备保持接入。延长和重置不会解除暂停。关闭工作台后由后台保留暂停状态。立即切入仍可执行，切备用则取消安排。本场定时结束不受影响。
 
 要在整点或指定时间开始转场，预载后选“指定时刻”，选择今天或明天，输入如 20:00 或 20:00:05。快捷按钮填入固定的时间。核对日期、时间和 UTC 偏移后确认。只接受未来 24 小时内且没有时区歧义的时刻。已过时间不会自动顺延。

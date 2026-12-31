@@ -2,6 +2,8 @@
 
 Use a linked take in the independent studio or a local Windows scene room. A single confirmation takes the preloaded picture and recalls one of the two [mix memories](mix-memories.md). The stream, recording and monitor use their respective new routes from the start of the transition.
 
+For a later switch, [schedule a scene with its mix](automatic-mix.md). The worker can execute the reviewed take with the desk disconnected.
+
 ## Rehearse with a local recording
 
 1. Prepare two scenes with a repeating clip. Start a local scene recording. Open **本场混音记忆** and save the current mix to A.

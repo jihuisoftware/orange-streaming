@@ -26,8 +26,8 @@ use std::sync::{Arc, Mutex, Weak};
 
 /// Both canvases and the audio send always move together.
 pub struct Prepared {
+    pub(crate) mix_recall: Option<MixRecall>,
     // Set on the first accepted programme frame, never during preload.
-    mix_recall: Option<MixRecall>,
     motion_origin: Option<u64>,
     timer_revision: u64,
     resolution: Resolution,
@@ -783,6 +783,7 @@ impl Switcher {
         if next.mix_recall.is_some_and(|edit| !recall(edit)) {
             state.take_failed = true;
             state.mix_take_failed = true;
+            self.auto_result(&mut state, Phase::MixChanged, sample);
             return None;
         }
         state

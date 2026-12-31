@@ -84,6 +84,9 @@ pub(super) fn check_frames(file: &Path, rate: Rate, origin: u64, marks: [u64; 3]
 #[ignore = "packaged worker, local RTMP receivers, FFmpeg and software monitor"]
 fn linked_take_recalls_mix_at_first_picture_on_both_streams_and_recording() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        println!("Linked take evidence {}", memory::trial(rate, true));
+        println!(
+            "Linked take evidence {}",
+            memory::trial(rate, memory::Mode::Manual)
+        );
     }
 }

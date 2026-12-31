@@ -411,7 +411,7 @@ fn media(run: &worker::Run, live: &Value, transport: Transport) {
 #[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
 fn dual_outputs_follow_the_programme_clock_and_real_media_end() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        exercise(rate, false);
+        exercise(rate, false, false);
     }
 }
 
@@ -419,13 +419,28 @@ fn dual_outputs_follow_the_programme_clock_and_real_media_end() {
 #[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
 fn media_end_honours_both_trim_points_after_pause_and_background_reopen() {
     for rate in [Rate::Fps25, Rate::Fps30] {
-        exercise(rate, true)
+        exercise(rate, true, false)
     }
 }
-fn exercise(rate: Rate, trimmed: bool) {
+
+#[test]
+#[ignore = "requires FFmpeg, two local receivers and matching packaged workers"]
+fn automatic_mix_follows_a_trimmed_media_end_after_resume() {
+    for rate in [Rate::Fps25, Rate::Fps30] {
+        exercise(rate, true, true);
+    }
+}
+
+fn exercise(rate: Rate, trimmed: bool, linked: bool) {
     let fps = rate.fps();
     let step = rate.samples() as u64;
-    let prefix = if trimmed { "trim" } else { "auto" };
+    let prefix = if linked {
+        "auto-mix-end"
+    } else if trimmed {
+        "trim"
+    } else {
+        "auto"
+    };
     let (dir, _, mut panel) = prepare(&format!("{prefix}-{fps}"));
     let red = colour(&dir, 1, [215, 30, 15]);
     let mut blue = tone(&dir);
@@ -497,12 +512,47 @@ fn exercise(rate: Rate, trimmed: bool) {
     let click = |p: &mut Panel, editor: &mut Editor, label: &str| {
         preload::click_in(&ctx, p, editor, label, &["studio-check"])
     };
+    let version = held["mix"]["version"].as_u64().unwrap();
+    if linked {
+        // Save the full programme for the next scene. Keep the current
+        // playback quieter until its actual, trimmed end.
+        let mut low: orange_program::mix::Levels =
+            serde_json::from_value(held["mix"]["levels"].clone()).unwrap();
+        low.programme.percent = 35;
+        run(&panel)
+            .fixture_command(json!({"command":"mix_memory","edit":{
+            "action":"store","slot":"B","mix":version,"revision":0,
+            "gate":held["standby"]["revision"],"locks":0}}))
+            .unwrap();
+        run(&panel)
+            .fixture_command(json!({"command":"set_levels","expected":version,"levels":low}))
+            .unwrap();
+        wait(run(&panel), |s| {
+            s["mix"]["applied_version"] == version + 1 && s["mix"]["memory"]["ready"] == true
+        });
+    }
     click(&mut panel, &mut green, "预载预览素材");
     let cached = preload::ready(run(&panel));
     click(&mut panel, &mut green, "图层 #1 播完");
-    click(&mut panel, &mut green, "安排切场…");
+    click(
+        &mut panel,
+        &mut green,
+        if linked {
+            "安排并调用混音 B…"
+        } else {
+            "安排切场…"
+        },
+    );
     assert!(panel.automatic.reviewing());
-    click(&mut panel, &mut green, "确认自动切场");
+    click(
+        &mut panel,
+        &mut green,
+        if linked {
+            "确认自动切场并调用 B"
+        } else {
+            "确认自动切场"
+        },
+    );
     let pending = wait(run(&panel), |s| {
         s["scene"]["automatic"]["event"]["revision"] == 2
     });
@@ -514,6 +564,10 @@ fn exercise(rate: Rate, trimmed: bool) {
     let paused = run(&panel).state().snapshot;
     assert_eq!(paused["scene"]["media"][0]["position"], position);
     assert_eq!(paused["scene"]["automatic"]["event"]["phase"], "armed");
+    if linked {
+        assert_eq!(paused["mix"]["levels"]["programme"]["percent"], 35);
+        assert_eq!(paused["scene"]["automatic"]["event"]["mix_slot"], "B");
+    }
     media(run(&panel), &paused, Transport::Play);
     let resumed = wait(run(&panel), |s| {
         s["scene"]["media"][0]["position"]
@@ -536,6 +590,11 @@ fn exercise(rate: Rate, trimmed: bool) {
         done["scene"]["automatic"]["event"]["triggered_48k"],
         expected
     );
+    if linked {
+        assert_eq!(done["mix"]["applied_version"], version + 2);
+        assert_eq!(done["mix"]["applied_sample"], expected);
+        assert_eq!(done["mix"]["levels"], held["mix"]["levels"]);
+    }
     assert_eq!(done["scene"]["sample_48k"], expected);
     assert_eq!(done["recording"]["run"], first["recording"]["run"]);
     for i in 0..2 {
@@ -570,7 +629,16 @@ fn exercise(rate: Rate, trimmed: bool) {
         summary["file_samples"] = block["file_duration"].clone();
     }
     fs::write(dir.join("verified.json"), summary.to_string()).unwrap();
-    if trimmed {
+    if linked {
+        assert!(audit[..3].iter().all(|e| e.get("mix_slot").is_none()));
+        assert!(audit[3..].iter().all(|e| e["mix_slot"] == "B"));
+        println!(
+            "Media scheduled mix evidence {}",
+            json!({"fps":fps,"held_position":position,"duration_48k":duration,
+            "expected_48k":expected,"mix_applied_48k":done["mix"]["applied_sample"],
+            "cut_48k":done["scene"]["sample_48k"],"slot":"B","same_connections":true,"skips":0})
+        );
+    } else if trimmed {
         println!("Trim automation {summary}");
     } else {
         println!("Automatic output {summary}");

@@ -219,6 +219,8 @@ enum Command {
     },
     ArmScene {
         slot: String,
+        #[serde(default)]
+        mix_recall: Option<orange_program::mix::memory::Edit>,
         plan: orange_program::scene::automation::Request,
         scene: orange_program::scene::Scene,
         #[serde(default, deserialize_with = "config::read_bindings")]
@@ -1962,6 +1964,7 @@ async fn management_reply(
     }
     if let Command::ArmScene {
         slot,
+        mix_recall,
         plan,
         mut scene,
         captures,
@@ -1978,10 +1981,16 @@ async fn management_reply(
                 if permit.revision() != plan.gate {
                     return Err("standby changed");
                 }
+                if let Some(edit) = mix_recall {
+                    if room.config.mix.is_none() {
+                        return Err("linked mix unavailable");
+                    }
+                    room.mixer.check_take(edit, permit.revision())?;
+                }
                 switcher.reserve_auto(&slot, plan, &scene)?
             };
             let worker = room.clone();
-            let ready = tokio::task::spawn_blocking(move || {
+            let mut ready = tokio::task::spawn_blocking(move || {
                 worker.scenes.as_ref().unwrap().activate(assets)
             })
             .await
@@ -1989,6 +1998,10 @@ async fn management_reply(
             let permit = room.standby.permit()?;
             if permit.revision() != plan.gate || *stop.borrow() {
                 return Err("standby changed");
+            }
+            if let Some(edit) = mix_recall {
+                room.mixer.check_take(edit, permit.revision())?;
+                ready.mix_recall = Some(edit);
             }
             reservation.schedule(plan, ready)
         };

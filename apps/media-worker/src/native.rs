@@ -894,11 +894,10 @@ async fn broadcast_scene<const N: usize>(
         {
             let stopping = {
                 let permit = room.standby.permit().ok();
-                s.advance_auto(
-                    sample,
-                    permit.as_ref().map(|p| p.revision()),
-                    media_delay(levels),
-                )
+                let gate = permit.as_ref().map(|p| p.revision());
+                s.advance_checked(sample, gate, media_delay(levels), |edit| {
+                    gate.is_some_and(|g| room.mixer.check_take(edit, g).is_ok())
+                })
             };
             if stopping {
                 // Do not generate an extra video frame or read new inputs.

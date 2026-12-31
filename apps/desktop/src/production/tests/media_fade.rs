@@ -1,6 +1,7 @@
 //! Drive the real desk, then measure separate stream, recording and monitor
 //! levels. Only a generated tone and loopback endpoints are used.
 use super::*;
+mod automatic_mix;
 mod input_mute;
 mod memory;
 mod playlist;

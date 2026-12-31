@@ -39,15 +39,63 @@ pub(crate) fn status(ui: &mut egui::Ui, scene: &Value) {
     }
 }
 
+/// The reviewed state excludes the running audio cursor. A change in the
+/// slot, routes, locks or generation requires a fresh operator decision.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Recall {
+    pub edit: Edit,
+    current: Levels,
+    target: Levels,
+    locks: orange_program::mix::input_mute::Locks,
+}
+
+impl Recall {
+    pub(crate) fn choices(state: &Value, gate: u64) -> [Option<Self>; 2] {
+        let mix = &state["mix"];
+        let Some((memory, current, locks, version)) = read(mix) else {
+            return [None; 2];
+        };
+        if !state["scene"]["mix_take"].is_object()
+            || !memory.ready
+            || locks.pending
+            || mix["applied_version"] != version
+            || state["standby"]["fallback"] == true
+        {
+            return [None; 2];
+        }
+        [Slot::A, Slot::B].map(|slot| {
+            let target = memory
+                .stored(slot, current.mute_all)
+                .filter(|v| *v != current)?;
+            Some(Self {
+                edit: Edit {
+                    action: Action::Recall,
+                    slot,
+                    revision: memory.revision,
+                    mix: version,
+                    gate,
+                    locks: locks.revision(),
+                },
+                current,
+                target,
+                locks: locks.locks(),
+            })
+        })
+    }
+
+    pub(crate) fn compare(self, ui: &mut egui::Ui) {
+        ui.label("混音从转场第一帧起生效，转场中的前后两个场景都使用新路由。");
+        confirmation(ui, self.edit, self.current, self.target, self.locks);
+    }
+}
+
 #[derive(PartialEq)]
 struct Review {
     session: String,
     preload: String,
     scene_version: u64,
     transition: Transition,
-    edit: Edit,
-    current: Levels,
-    target: Levels,
+    recall: Recall,
 }
 
 #[derive(Default)]
@@ -123,40 +171,19 @@ impl Panel {
         transition: Transition,
         gate: u64,
     ) -> Option<Edit> {
-        let mix = &state["mix"];
         let previous = self.review.take();
-        let (memory, current, locks, version) = read(mix)?;
-        let scene = &state["scene"];
-        if !scene["mix_take"].is_object()
-            || !memory.ready
-            || locks.pending
-            || mix["applied_version"] != version
-        {
-            return None;
-        }
-        let review = |slot| {
-            let target = memory
-                .stored(slot, current.mute_all)
-                .filter(|v| *v != current)?;
+        let choices = Recall::choices(state, gate);
+        let review = |slot: Slot| {
             Some(Review {
                 session: state["session_id"].as_str()?.into(),
                 preload: preload.into(),
-                scene_version: scene["version"].as_u64()?,
+                scene_version: state["scene"]["version"].as_u64()?,
                 transition,
-                edit: Edit {
-                    action: Action::Recall,
-                    slot,
-                    revision: memory.revision,
-                    mix: version,
-                    gate,
-                    locks: locks.revision(),
-                },
-                current,
-                target,
+                recall: choices[slot.index()]?,
             })
         };
         if let Some(last) = previous {
-            let slot = last.edit.slot;
+            let slot = last.recall.edit.slot;
             if review(slot).as_ref() != Some(&last) {
                 ui.weak("场景或混音已变化，请重新核对。");
                 return None;
@@ -166,20 +193,15 @@ impl Panel {
                 transition.effect.description(),
                 transition.duration_ms
             ));
-            ui.label("混音从转场第一帧起生效，转场中的前后两个场景都使用新路由。");
-            confirmation(ui, last.edit, current, last.target, locks.locks());
+            last.recall.compare(ui);
             if ui.button(format!("确认切场并调用 {slot:?}")).clicked() {
-                return Some(last.edit);
+                return Some(last.recall.edit);
             }
             if !ui.button("取消联动").clicked() && !ui.input(|i| i.key_pressed(egui::Key::Escape))
             {
                 self.review = Some(last);
             }
-        } else if memory.slots.iter().flatten().any(|saved| {
-            let mut levels = *saved;
-            levels.mute_all = current.mute_all;
-            levels != current
-        }) {
+        } else if choices.iter().any(Option::is_some) {
             ui.horizontal_wrapped(|ui| {
                 for slot in [Slot::A, Slot::B] {
                     if let Some(next) = review(slot)

@@ -268,6 +268,8 @@ impl Desk {
                 if let Some(cmd) = decision.command {
                     control.send(cmd);
                 } else if can_prepare
+                    && !previewing
+                    && !recalling
                     && !decision.occupied
                     && state["standby"]["active"] == false
                     && let preload::Take::Loaded(id) = take

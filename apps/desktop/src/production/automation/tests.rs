@@ -5,6 +5,43 @@ impl Panel {
     }
 }
 #[test]
+fn automatic_mix_review_tracks_memory_and_locks_without_expiring_on_every_sample() {
+    use orange_program::mix::{Levels, input_mute, memory};
+    let mut panel = Panel::default();
+    let mut target = Levels::default();
+    target.routes.stream.programme = false;
+    let mut s = json!({"session_id":"live","source":"publishing","standby":{"active":false,"pending":false,"revision":7},
+        "scene":{"version":4,"pending":false,"media_pending":false,"mix_take":{},
+            "preload":{"id":"slot","expected":4,"gate":7,"remaining_ms":12000,"ready":true,"automatic_mix":true}},
+        "mix":{"switchable":true,"version":2,"applied_version":2,"levels": Levels::default(),
+          "input_mute":input_mute::Status {through_48k: 1920, ..Default::default()},
+          "memory":memory::Status{ready:true,revision:5,slots:[None,Some(target)]}}});
+    let transition = Transition::default();
+    let mut review = panel.plan(&s, "slot", transition).unwrap();
+    let choices = Recall::choices(&s, 7);
+    assert!(choices[0].is_none());
+    review.recall = Some(choices[1].unwrap());
+    panel.review = Some(review);
+    s["mix"]["input_mute"]["through_48k"] = 3840.into();
+    assert!(panel.still_reviewed(&s, "slot", transition));
+    for (path, value) in [
+        ("/scene/preload/automatic_mix", false.into()),
+        ("/mix/memory/revision", 6.into()),
+        ("/mix/input_mute/pending", true.into()),
+        ("/mix/memory/slots/1/routes/stream/programme", true.into()),
+        ("/mix/applied_version", 1.into()),
+        ("/session_id", "other".into()),
+    ] {
+        let mut changed = s.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        assert!(
+            !panel.still_reviewed(&changed, "slot", transition),
+            "{path}"
+        );
+    }
+}
+
+#[test]
 fn timed_review_needs_a_current_session_and_clock_capable_preload() {
     let mut panel = Panel {
         layer: Some(Source::Clock),

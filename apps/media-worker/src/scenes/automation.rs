@@ -6,6 +6,8 @@ use orange_program::scene::automation::{
 };
 use std::sync::Arc;
 pub(super) mod clock;
+#[cfg(test)]
+mod mix_tests;
 
 const CHANGED: &str = "automatic take changed";
 
@@ -249,6 +251,7 @@ impl Switcher {
         next.transition = request.transition;
         s.automation.last = Some(Event {
             revision,
+            mix_slot: next.mix_recall.map(|e| e.slot),
             origin_version: request.expected,
             target: next.scene.id,
             trigger: request.trigger,
@@ -271,6 +274,7 @@ impl Switcher {
             last_pose: None,
         });
         s.take_failed = false;
+        s.mix_take_failed = false;
         self.log_auto(s, Phase::Armed, clock);
         Ok(revision)
     }
@@ -395,7 +399,18 @@ impl Switcher {
 
     // The caller holds a standby permit through this decision. A manual
     // media command already admitted for this frame takes precedence.
+    #[cfg(test)]
     pub fn advance_auto(&self, sample: u64, gate: Option<u64>, delay_ms: u16) -> bool {
+        self.advance_checked(sample, gate, delay_ms, |_| false)
+    }
+
+    pub fn advance_checked(
+        &self,
+        sample: u64,
+        gate: Option<u64>,
+        delay_ms: u16,
+        mix_ready: impl FnOnce(super::MixRecall) -> bool,
+    ) -> bool {
         let mut lock = self.state.lock().unwrap();
         let state = &mut *lock;
         state.automation.clock = sample;
@@ -424,6 +439,14 @@ impl Switcher {
         let mut observed = None;
         let cancel = if Some(plan.gate) != gate {
             Some(Phase::Covered)
+        } else if plan
+            .prepared
+            .mix_recall
+            .is_some_and(|edit| !mix_ready(edit))
+        {
+            // A changed mix must cancel even a paused or indefinite wait.
+            // Never fall back to a picture-only take.
+            Some(Phase::MixChanged)
         } else if state.command.is_some() {
             return false;
         } else if let Some(deadline) = &plan.wall {

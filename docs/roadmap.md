@@ -462,6 +462,8 @@ The Apple silicon development build can prepare the same NV12 input with [NEON r
 
 ### 1. 独立节目源与场景工作台
 
+Test [scheduled mix recall](automatic-mix.md) with a detached controller, paused and early takes, and invalidation after a mixer edit. Verify the applied sample on both orientations, recording and monitor, including session history.
+
 For [scene changes with mix recall](scene-mix-take.md), check both output layouts and every audio bus at the same programme sample. Verify that an invalid recall keeps the outgoing visit and that master mute survives a dissolve.
 
 The development build supports [per-layout shadows and glows](layer-shadows.md) on visual layers. Verify masked sources, transparent presenter edges, motion, live fades and clean recording on both canvases before use.

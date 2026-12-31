@@ -71,6 +71,9 @@ impl State {
 
 impl Mixer {
     pub fn check_take(&self, edit: Edit, gate: u64) -> Result<(), &'static str> {
+        if edit.action != Action::Recall {
+            return Err(CHANGED);
+        }
         let s = self.state.lock().unwrap();
         s.check_memory(edit, gate)?;
         s.recall_target(edit)?;

@@ -1,5 +1,6 @@
 //! Automate a single approved take, not the mutable editor. All timing,
 //! cancellation and the final source check are owned by the media worker.
+use super::mix_memory::take::Recall;
 use super::preload::Control;
 use eframe::egui;
 use orange_program::scene::{
@@ -17,6 +18,7 @@ struct Review {
     session: String,
     slot: String,
     request: Request,
+    recall: Option<Recall>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Source {
@@ -87,7 +89,14 @@ pub(crate) fn summary(snapshot: &Value) -> Option<String> {
     } else {
         String::new()
     };
-    Some(format!("自动切场 → 场景 #{} · {when}{inputs}", e.target))
+    let mix = e
+        .mix_slot
+        .map(|slot| format!(" · 联动混音 {slot:?}"))
+        .unwrap_or_default();
+    Some(format!(
+        "自动切场 → 场景 #{} · {when}{inputs}{mix}",
+        e.target
+    ))
 }
 
 impl Panel {
@@ -127,6 +136,9 @@ impl Panel {
                 label,
                 e.transition.effect.description()
             ));
+            if e.mix_slot.is_some() {
+                ui.weak("更改混音、静音锁或音频输入会取消本次安排。");
+            }
             if let Trigger::After { seconds } = e.trigger
                 && state["delay_controls"] == true
                 && state["immediate"] == false
@@ -274,6 +286,7 @@ impl Panel {
         Some(Review {
             session: s["session_id"].as_str()?.to_owned(),
             slot: slot.to_owned(),
+            recall: None,
             request: Request {
                 expected: live["version"].as_u64()?,
                 gate: s["standby"]["revision"].as_u64()?,
@@ -282,6 +295,22 @@ impl Panel {
                 transition,
             },
         })
+    }
+
+    fn still_reviewed(&self, s: &Value, slot: &str, transition: Transition) -> bool {
+        let Some(review) = &self.review else {
+            return true;
+        };
+        let Some(mut now) = self.plan(s, slot, transition) else {
+            return false;
+        };
+        if let Some(recall) = review.recall {
+            if s["scene"]["preload"]["automatic_mix"] != true {
+                return false;
+            }
+            now.recall = Recall::choices(s, now.request.gate)[recall.edit.slot.index()];
+        }
+        &now == review
     }
 
     pub(crate) fn schedule(
@@ -293,9 +322,12 @@ impl Panel {
         slot: &str,
         transition: Transition,
     ) {
-        if self.review.is_some() && self.review != self.plan(s, slot, transition) {
+        if !self.still_reviewed(s, slot, transition) {
+            let linked = self.review.as_ref().is_some_and(|r| r.recall.is_some());
             self.review = None;
-            self.error = Some(if self.layer == Some(Source::Clock) {
+            self.error = Some(if linked {
+                "混音、输入或切场条件已变化，请重新核对。"
+            } else if self.layer == Some(Source::Clock) {
                 "时刻已过或场景已变化，请重新选择并核对。"
             } else {
                 "场景、媒体或转场已变化，请重新核对。"
@@ -359,12 +391,22 @@ impl Panel {
                 }
                 ui.weak("将同时切换横竖画面和素材声音，后续预览修改不影响本次安排。");
                 ui.weak("转入后台后仍会执行，进入备用会取消。");
-                ui.horizontal(|ui| {
-                    if ui.button("确认自动切场").clicked() {
-                        let cmd = json!({
+                let label = if let Some(recall) = review.recall {
+                    recall.compare(ui);
+                    ui.weak("等待期间更改混音、静音锁或音频输入会取消整个安排。");
+                    format!("确认自动切场并调用 {:?}", recall.edit.slot)
+                } else {
+                    "确认自动切场".to_owned()
+                };
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(label).clicked() {
+                        let mut cmd = json!({
                             "command":"arm_scene", "slot":slot, "plan":review.request,
                             "scene":scene, "captures":scene.bindings()
                         });
+                        if let Some(recall) = review.recall {
+                            cmd["mix_recall"] = json!(recall.edit);
+                        }
                         if run.preload(slot, cmd) {
                             if self.layer == Some(Source::Clock) {
                                 self.layer = None;
@@ -375,7 +417,9 @@ impl Panel {
                             self.error = Some("操作繁忙，请稍后重试。");
                         }
                     }
-                    if ui.button("返回预览").clicked() {
+                    if ui.button("返回预览").clicked()
+                        || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                    {
                         self.clear();
                     }
                 });
@@ -469,6 +513,21 @@ impl Panel {
                 {
                     self.error = None;
                     self.review = review;
+                } else if let Some(plan) = review
+                    && s["scene"]["preload"]["automatic_mix"] == true
+                {
+                    for recall in Recall::choices(s, plan.request.gate).into_iter().flatten() {
+                        if ui
+                            .button(format!("安排并调用混音 {:?}…", recall.edit.slot))
+                            .clicked()
+                        {
+                            self.error = None;
+                            self.review = Some(Review {
+                                recall: Some(recall),
+                                ..plan.clone()
+                            });
+                        }
+                    }
                 }
             });
         }

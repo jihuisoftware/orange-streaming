@@ -21,7 +21,7 @@ pub(super) struct Slot {
 impl Slot {
     pub(super) fn status(&self) -> Value {
         json!({"id":self.id.as_ref(),"expected":self.expected,"gate":self.gate,
-            "clock_take":true,"activating":self.activating,"ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
+            "clock_take":true,"automatic_mix":true,"activating":self.activating,"ready":self.ready.is_some(),"remaining_ms":self.deadline.saturating_duration_since(Instant::now()).as_millis()})
     }
     fn valid(&self, gate: u64) -> bool {
         gate == self.gate && Instant::now() < self.deadline
