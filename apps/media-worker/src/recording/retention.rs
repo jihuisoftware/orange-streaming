@@ -112,8 +112,7 @@ impl Recorder {
         if !edit.valid() {
             return Err("invalid recording part");
         }
-        let guard = self.job.lock().unwrap();
-        Self::check(guard.as_ref(), Some(edit.run))?;
+        let guard = self.command_job(Some(edit.run))?;
         let job = guard
             .as_ref()
             .filter(|j| {

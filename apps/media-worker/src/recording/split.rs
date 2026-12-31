@@ -135,8 +135,7 @@ impl Recorder {
         target: Option<std::path::PathBuf>,
         plan: Option<Plan>,
     ) -> Result<u64, &'static str> {
-        let guard = self.job.lock().unwrap();
-        Self::check(guard.as_ref(), Some(request.run))?;
+        let guard = self.command_job(Some(request.run))?;
         let job = guard
             .as_ref()
             .filter(|j| j.tx.is_some() && !j.paused && !j.thread.is_finished())

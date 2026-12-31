@@ -30,6 +30,8 @@ A deadline uses elapsed time from acceptance, irrespective of recorded duration 
 
 The desktop discards an old confirmation when the recording run, session or timer revision changes. The worker checks the same identities and rejects edits after the deadline. Diagnostics store `recording_timer` events with the run, revision, time since session start and action. An `elapsed` event records the stop request. Use the file completion flag to verify finalization.
 
+If a command reaches the worker after expiry, the deadline takes priority even when the timer task is still waiting to run. A late manual stop preserves the recorded reason. A resume request cannot reopen that run. An error from a private audio encoder that was still working on an earlier run cannot change the result of a closed file or stop its replacement.
+
 ## Reproduce with local signals
 
 Use a disposable profile and a matching packaged worker. These commands use loopback receivers and require FFmpeg and FFprobe.

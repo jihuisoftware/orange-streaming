@@ -91,3 +91,23 @@ fn recording_window_rejects_late_open_and_stops_even_after_a_clock_jump() {
     limit.limit = Instant::now();
     assert_eq!(limit.due(), Some(Close::Deadline));
 }
+
+#[test]
+fn expired_window_keeps_its_reason_when_an_operator_stop_arrives_before_wakeup() {
+    let dir = tempfile::tempdir().unwrap();
+    let recording = serde_json::from_value(
+        serde_json::json!({"directory":dir.path(),"canvas":"landscape","segment_seconds":60}),
+    )
+    .unwrap();
+    let recorder = Recorder::default();
+    let mut limit = Clocks::arm(window(), 1).unwrap().stop;
+    limit.limit = Instant::now();
+    recorder
+        .start_inner(recording, Some(0), None, Some(limit))
+        .unwrap();
+    recorder.stop_if(Some(1)).unwrap();
+    let status = recorder.control_status(true);
+    assert_eq!(status["window_closed"], "deadline");
+    assert_eq!(status["timer_elapsed"], true);
+    assert!(recorder.finish());
+}

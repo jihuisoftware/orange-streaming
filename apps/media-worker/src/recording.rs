@@ -372,6 +372,21 @@ impl Recorder {
         }
         Ok(())
     }
+    // A control command can acquire the same lock as the timer task just
+    // after expiry. Settle the deadline before inspecting or mutating this
+    // run, even if it is paused or has no incoming packets.
+    fn command_job(
+        &self,
+        expected: Option<u64>,
+    ) -> Result<std::sync::MutexGuard<'_, Option<Job>>, &'static str> {
+        let mut guard = self.job.lock().unwrap();
+        Self::check(guard.as_ref(), expected)?;
+        if let Some(job) = guard.as_mut() {
+            job.stop_if_due();
+        }
+        Ok(guard)
+    }
+
     pub fn start(&self, spec: Recording) -> Result<(), &'static str> {
         self.start_if(spec, None)
     }
@@ -549,8 +564,7 @@ impl Recorder {
         self.pause_if(paused, None)
     }
     pub fn pause_if(&self, paused: bool, expected: Option<u64>) -> Result<(), &'static str> {
-        let mut guard = self.job.lock().unwrap();
-        Self::check(guard.as_ref(), expected)?;
+        let mut guard = self.command_job(expected)?;
         let job = guard
             .as_mut()
             .filter(|j| {
@@ -582,12 +596,20 @@ impl Recorder {
             job.tail.silence_pending();
         }
     }
+    pub fn armed_run(&self) -> Option<u64> {
+        let guard = self.job.lock().unwrap();
+        let job = guard.as_ref()?;
+        if job.tx.is_none()
+            || job.thread.is_finished()
+            || job.shared.progress.lock().unwrap().failure.is_some()
+        {
+            return None;
+        }
+        job.shared.run.as_ref().map(|r| r.0)
+    }
+    #[cfg(test)]
     pub fn armed(&self) -> bool {
-        self.job.lock().unwrap().as_ref().is_some_and(|j| {
-            j.tx.is_some()
-                && !j.thread.is_finished()
-                && j.shared.progress.lock().unwrap().failure.is_none()
-        })
+        self.armed_run().is_some()
     }
     pub fn video_failed(&self) {
         let mut guard = self.job.lock().unwrap();
@@ -595,14 +617,20 @@ impl Recorder {
         if let Some(job) = guard.as_mut()
             && job.spec.clean
             && job.tx.is_some()
+            && !job.stop_if_due()
         {
             job.shared.fail(Fault::Video.into());
             job.replay.disable();
             job.tx = None;
         }
     }
-    pub fn audio_failed(&self) {
-        if let Some(job) = self.job.lock().unwrap().as_mut() {
+    // Private AAC work runs outside the recorder lock. Its result belongs
+    // only to the run that requested it, even across a rapid stop/restart.
+    pub fn audio_failed(&self, run: u64) {
+        if let Ok(mut guard) = self.command_job(Some(run))
+            && let Some(job) = guard.as_mut()
+            && job.tx.is_some()
+        {
             job.shared.fail(Fault::Audio.into());
             job.replay.disable();
             job.tx = None;
@@ -717,9 +745,10 @@ impl Recorder {
         if schedule.armed() {
             return Err("recording start changed");
         }
-        let mut job = self.job.lock().unwrap();
-        Self::check(job.as_ref(), expected)?;
-        if let Some(job) = job.as_mut() {
+        let mut job = self.command_job(expected)?;
+        if let Some(job) = job.as_mut()
+            && job.tx.is_some()
+        {
             job.close_window(orange_program::end_timer::start::Close::Operator);
             job.stop_recording();
         }

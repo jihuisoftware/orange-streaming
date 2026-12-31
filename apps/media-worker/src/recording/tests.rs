@@ -196,7 +196,7 @@ fn private_audio_never_reaches_network_and_encoder_failure_never_substitutes_str
     let private = Message::Audio(21, Bytes::from_static(b"\xaf\x01recording-only"));
     feed.audio(std::slice::from_ref(&public), Some(&[private]))
         .unwrap();
-    recorder.audio_failed();
+    recorder.audio_failed(1);
     assert_eq!(recorder.status()["state"], "failed");
     feed.audio(&[public], Some(&[])).unwrap();
     for _ in 0..2 {
@@ -501,6 +501,8 @@ fn stale_confirmation_cannot_stop_a_new_recording_in_the_same_room() {
         std::thread::sleep(Duration::from_millis(10));
     }
     r.start_if(spec(dir.path()), Some(1)).unwrap();
+    r.audio_failed(1);
+    assert_eq!(r.armed_run(), Some(2));
     assert_eq!(r.stop_if(Some(1)), Err("recording changed"));
     assert_eq!(r.pause_if(true, Some(1)), Err("recording changed"));
     assert_eq!(
@@ -512,11 +514,7 @@ fn stale_confirmation_cannot_stop_a_new_recording_in_the_same_room() {
     r.finish();
 }
 
-#[test]
-fn first_packet_after_expiry_closes_the_writer_before_accepting_more_media() {
-    let dir = tempfile::tempdir().unwrap();
-    let recorder = Recorder::default();
-    recorder.start(spec(dir.path())).unwrap();
+fn expire_before_wakeup(recorder: &Recorder) {
     let old = Instant::now() - Duration::from_secs(2);
     recorder
         .job
@@ -533,6 +531,46 @@ fn first_packet_after_expiry_closes_the_writer_before_accepting_more_media() {
             old,
         )
         .unwrap();
+}
+
+#[test]
+fn deadline_wins_over_a_delayed_manual_stop_or_resume_before_the_timer_task_wakes() {
+    for manual_stop in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let recorder = Recorder::default();
+        recorder.start(spec(dir.path())).unwrap();
+        recorder.pause(true).unwrap();
+        expire_before_wakeup(&recorder);
+        if manual_stop {
+            recorder.stop_if(Some(1)).unwrap();
+        } else {
+            assert!(recorder.pause_if(false, Some(1)).is_err());
+        }
+        assert_eq!(recorder.control_status(true)["timer_elapsed"], true);
+        assert!(!recorder.armed());
+        assert!(recorder.finish());
+    }
+}
+
+#[test]
+fn late_private_audio_failure_cannot_change_a_closed_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    recorder.start(spec(dir.path())).unwrap();
+    recorder.stop_if(Some(1)).unwrap();
+    recorder.audio_failed(1);
+    assert!(recorder.status()["fault"].is_null());
+    assert!(recorder.finish());
+}
+
+#[test]
+fn late_cancellation_settles_only_the_requested_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    recorder.start(spec(dir.path())).unwrap();
+    expire_before_wakeup(&recorder);
+    assert_eq!(recorder.stop_if(Some(0)), Err("recording changed"));
+    assert!(recorder.armed());
     assert!(
         recorder
             .set_timer(orange_program::end_timer::RecordingEdit {
@@ -544,6 +582,17 @@ fn first_packet_after_expiry_closes_the_writer_before_accepting_more_media() {
             })
             .is_err()
     );
+    assert_eq!(recorder.control_status(true)["timer_elapsed"], true);
+    assert!(!recorder.armed());
+    assert!(recorder.finish());
+}
+
+#[test]
+fn first_packet_after_expiry_closes_the_writer_before_accepting_more_media() {
+    let dir = tempfile::tempdir().unwrap();
+    let recorder = Recorder::default();
+    recorder.start(spec(dir.path())).unwrap();
+    expire_before_wakeup(&recorder);
     recorder.send(
         Some(Canvas::Portrait),
         &Headers::default(),

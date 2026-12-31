@@ -268,8 +268,7 @@ impl Recorder {
             .history
             .as_ref()
             .ok_or("recording history unavailable")?;
-        let mut guard = self.job.lock().unwrap();
-        Self::check(guard.as_ref(), Some(request.run))?;
+        let mut guard = self.command_job(Some(request.run))?;
         let job = guard
             .as_mut()
             .filter(|j| j.tx.is_some() && !j.thread.is_finished())

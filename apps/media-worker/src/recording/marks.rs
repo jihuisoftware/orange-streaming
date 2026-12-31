@@ -64,8 +64,7 @@ impl Recorder {
             .history
             .as_ref()
             .ok_or("recording history unavailable")?;
-        let current = self.job.lock().unwrap();
-        Self::check(current.as_ref(), Some(mark.run))?;
+        let current = self.command_job(Some(mark.run))?;
         let job = current
             .as_ref()
             .filter(|j| j.tx.is_some() && !j.paused && !j.thread.is_finished())

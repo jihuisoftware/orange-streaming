@@ -109,18 +109,17 @@ impl<const N: usize> AudioOutputs<N> {
         recorder: &crate::recording::Recorder,
     ) -> Result<AudioPackets> {
         let stream = Self::complete_branch(&mut self.main, end)?;
-        let recording = if !recorder.armed() {
-            Some(Vec::new())
-        } else if let Some(branch) = self.private.as_mut() {
-            Some(Self::complete_branch(branch, end).unwrap_or_else(|_| {
-                recorder.audio_failed();
-                Vec::new()
-            }))
-        } else if self.local_only || self.recently_split == 0 {
-            None
-        } else {
+        let recording = match (recorder.armed_run(), self.private.as_mut()) {
+            (None, _) => Some(Vec::new()),
+            (Some(run), Some(branch)) => {
+                Some(Self::complete_branch(branch, end).unwrap_or_else(|_| {
+                    recorder.audio_failed(run);
+                    Vec::new()
+                }))
+            }
+            (Some(_), None) if self.local_only || self.recently_split == 0 => None,
             // Never substitute public audio for a missing recording mix.
-            Some(Vec::new())
+            _ => Some(Vec::new()),
         };
         Ok(AudioPackets { stream, recording })
     }
@@ -145,26 +144,28 @@ impl<const N: usize> AudioOutputs<N> {
         } else {
             self.recently_split = self.recently_split.saturating_sub(1);
         }
-        let recording = if !recorder.armed() {
-            self.private = None;
-            Some(Vec::new())
-        } else if self.private.is_none() && self.recently_split == 0 {
-            None
-        } else {
-            let encoded = (|| -> Result<Vec<Message>> {
-                if self.private.is_none() {
-                    self.private = Some(self.split(sample)?);
-                }
-                self.private.as_mut().unwrap().frame(&mixed.recording.pcm)
-            })();
-            Some(match encoded {
-                Ok(packets) => packets,
-                Err(_) => {
-                    self.private = None;
-                    recorder.audio_failed();
-                    Vec::new()
-                }
-            })
+        let recording = match recorder.armed_run() {
+            None => {
+                self.private = None;
+                Some(Vec::new())
+            }
+            Some(_) if self.private.is_none() && self.recently_split == 0 => None,
+            Some(run) => {
+                let encoded = (|| -> Result<Vec<Message>> {
+                    if self.private.is_none() {
+                        self.private = Some(self.split(sample)?);
+                    }
+                    self.private.as_mut().unwrap().frame(&mixed.recording.pcm)
+                })();
+                Some(match encoded {
+                    Ok(packets) => packets,
+                    Err(_) => {
+                        self.private = None;
+                        recorder.audio_failed(run);
+                        Vec::new()
+                    }
+                })
+            }
         };
         self.history.push_back(mixed.recording.pcm);
         Ok(AudioPackets { stream, recording })

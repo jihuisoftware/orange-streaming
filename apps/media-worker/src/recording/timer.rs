@@ -61,8 +61,7 @@ impl Job {
 
 impl Recorder {
     pub fn set_timer(&self, edit: RecordingEdit) -> Result<u64, &'static str> {
-        let mut guard = self.job.lock().unwrap();
-        Self::check(guard.as_ref(), Some(edit.run))?;
+        let mut guard = self.command_job(Some(edit.run))?;
         let job = guard
             .as_mut()
             .filter(|j| j.active_for_timer() && j.cutoff.is_none())
