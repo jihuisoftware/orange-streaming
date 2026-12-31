@@ -2,6 +2,19 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Operator context and response latency (0.2.193 development preview)
+
+[Source 671028d0](https://github.com/jihuisoftware/orange-streaming/commit/671028d0e77b7d1b4e6851af5f22062fa1543d58) · [Operator guide](answer-history.md) · [Measurements](evidence/windows-answer-history-0.2.193.json)
+
+The studio and Windows rooms can reference one to six prior exchanges for local text and voice questions. Six remains the default. Changing the setting preserves stored history, resets timing windows and invalidates stale requests. The model and catalogue see the same subset. Independent questions stay isolated.
+
+On the same 30 distinct short text prompts with the local model, P50 fell from 5,705 to 2,975 ms and P95 from 6,003 to 3,351 ms at two turns. The median for turns 8–16 fell from 5,911 to 2,976 ms. Twelve answers in the shorter series still exceeded three seconds. The six-turn run came first. These measurements do not establish the warmed voice target.
+
+The product follow-up, viewer isolation, memory clearing and nine local voice scenarios passed. The workspace passed 1,451 tests with 484 skipped. All 45 Node tests and strict lint on Windows and both Apple targets passed.
+
+The [earlier hosted workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741) passed all six jobs at 28126a8b, including MSI rollback and reopening both Mac edits on Windows. [Recorded steps](evidence/native-runtime-0.2.192.json) · [New preview workflow](https://github.com/jihuisoftware/orange-streaming/actions/runs/53040939026)
+
+
 ## 2027-01-01 · Presenter answer timing (0.2.193 development preview)
 
 [Source 5a4984b2](https://github.com/jihuisoftware/orange-streaming/commit/5a4984b23382dbe17e3e58d1566540a57c8ae306) · [Operator guide](question-timing.md) · [Trial measurements](evidence/windows-question-timing-0.2.193.json) · [Independent checks](../tools/test-support/question-timing.mjs)
