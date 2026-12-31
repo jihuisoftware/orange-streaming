@@ -432,7 +432,7 @@ fn write_packets(
                 let mut p = shared.progress.lock().unwrap();
                 p.writing = false;
                 if p.recovering() {
-                    return Err(p.recovery.as_ref().unwrap().cause.into());
+                    return Err(p.recovery.as_ref().unwrap().report.cause.into());
                 }
             }
             if let Some(old) = draining.take() {
@@ -488,6 +488,11 @@ fn write_packets(
                     || p.config.audio != h.audio
             });
             if manual || automatic {
+                // An AAC packet belonging to a later part must never validate
+                // the first, video-only backup. Keep it available for recovery.
+                if part.is_some() && shared.progress.lock().unwrap().recovering() {
+                    return Err("备用录像到达下一分段时仍未收到匹配的音频，请检查音频源".into());
+                }
                 if let Some(old) = draining.take() {
                     old.finish_previous(spec, shared, retained)?;
                 }
@@ -616,23 +621,31 @@ fn write_packets(
                 p.retention.open(current.number, current.path.clone());
             }
             let recovering = p.recovering();
+            if recovering && p.failure.is_none() {
+                let interval = p
+                    .last_written_dts
+                    .map(|last| ts.wrapping_sub(last))
+                    .filter(|delta| *delta <= i32::MAX as u32);
+                p.recovery.as_mut().unwrap().report.video_interval_ms = interval;
+            }
             p.new_part(sequence, manual || recovering);
             p.parts = sequence;
             p.latest_video_ms = None;
             p.latest_video_at = None;
             p.writing = !recovering;
         }
-        let resumed = kind == 8 && !trailing_audio && p.recovering() && p.failure.is_none();
+        let mut resumed = None;
         if kind == 8 && !trailing_audio {
             p.has_audio = true;
-            if resumed {
-                p.recovery.as_mut().unwrap().resumed_part = Some(sequence);
+            if p.recovering() && p.failure.is_none() {
+                resumed = Some(p.recovery.as_mut().unwrap().finish(Ok(sequence)));
                 p.split.phase = Phase::Complete;
                 p.move_plan = None;
                 p.writing = true;
             }
         }
         if kind == 9 {
+            p.last_written_dts = Some(ts);
             // Late AAC can still belong to the preceding file. Only the
             // active video's presentation clock can advance a bookmark.
             let time = if let Some(mux) = &current.mux {
@@ -651,13 +664,14 @@ fn write_packets(
         p.bytes += buf.len() as u64;
         p.duration_ms += u64::from(current.duration - previous);
         drop(p);
-        if resumed {
+        if let Some(receipt) = resumed {
+            shared.report_recovery(receipt);
             shared.event("recording_backup_resumed");
         }
         if superseded {
             shared.event("recording_split_superseded");
         }
-        if first || resumed || previous / 1000 != current.duration / 1000 {
+        if first || resumed.is_some() || previous / 1000 != current.duration / 1000 {
             shared.report(false);
         }
         // Commit the first matching AAC packet before closing the prior
@@ -672,7 +686,7 @@ fn write_packets(
     }
     let p = shared.progress.lock().unwrap();
     if p.recovering() {
-        return Err(p.recovery.as_ref().unwrap().cause.into());
+        return Err(p.recovery.as_ref().unwrap().report.cause.into());
     }
     Ok(())
 }

@@ -33,6 +33,9 @@ impl Lane {
         self.encoder.status()
     }
     pub(super) fn begin(&mut self, at: u64) {
+        if self.feed.take_backup_keyframe() {
+            self.encoder.request_keyframe();
+        }
         self.encoder.begin(at, &mut self.pixels)
     }
     pub(super) fn publish(

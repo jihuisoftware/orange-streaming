@@ -287,10 +287,21 @@ fn studio_recovers_a_recording_in_the_background_after_storage_fault() {
     assert!(saved.indexed && saved.frames >= 25 && saved.audio_packets > 35);
     let mut bytes = Vec::new();
     orange_sessions::export(&background::root(), 1, session, &mut bytes).unwrap();
-    assert!(!String::from_utf8(bytes).unwrap().contains("private-spare"));
+    let output = String::from_utf8(bytes).unwrap();
+    assert!(!output.contains("private-spare"));
+    let reports: Vec<_> = output
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .filter_map(|row| row.get("recording_recovery").cloned())
+        .collect();
+    assert_eq!(
+        reports,
+        [state["recording"]["relocation"]["recovery"].clone()]
+    );
+    assert_eq!(reports[0]["requested_idr"], true);
     println!(
         "Studio storage backup {}",
-        json!({"cancelled_then_armed":true,"detached":true,"one_run":true,"fault":"sync","resumed_part":3,"backup_frames":saved.frames,"audio_packets":saved.audio_packets,"redacted":true})
+        json!({"cancelled_then_armed":true,"detached":true,"one_run":true,"fault":"sync","resumed_part":3,"timing":reports[0],"backup_frames":saved.frames,"audio_packets":saved.audio_packets,"redacted":true})
     );
 }
 

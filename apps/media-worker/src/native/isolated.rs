@@ -68,6 +68,9 @@ impl Lane {
             header,
         ))
     }
+    pub(super) fn request_keyframe(&mut self) {
+        self.codec.request_keyframe();
+    }
     pub(super) fn request_join(&mut self) {
         self.codec.request_join();
     }

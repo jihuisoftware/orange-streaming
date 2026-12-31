@@ -350,7 +350,9 @@ fn storage_fault_uses_only_a_newly_admitted_keyframe_and_rechecks_target_space()
             writer.join().unwrap()
         });
         let p = shared.progress.lock().unwrap();
-        assert_eq!(p.recovery.as_ref().unwrap().cause, Fault::Reserve);
+        let measurement = p.recovery.as_ref().unwrap().report;
+        assert_eq!(measurement.cause, Fault::Reserve);
+        assert_eq!(measurement.discarded_video, 1);
         let files = std::fs::read_dir(b.path())
             .unwrap()
             .collect::<std::io::Result<Vec<_>>>()

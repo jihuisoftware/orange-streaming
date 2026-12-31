@@ -168,7 +168,8 @@ impl Variant {
             });
         // Coalesce joins for this canvas without restarting the encoder,
         // interrupting a healthy publisher or advancing the programme clock.
-        let key = tick >= self.next_refresh && self.feed.take_refresh();
+        let backup = self.feed.take_backup_keyframe();
+        let key = (tick >= self.next_refresh && self.feed.take_refresh()) || backup;
         if key {
             self.next_refresh = tick + u64::from(video.rate.fps()).div_ceil(2);
         }
@@ -184,7 +185,9 @@ impl Variant {
             #[cfg(windows)]
             Encoder::Hardware(lane) => lane.begin(&self.rgba, sample, key),
             Encoder::Concurrent(lane) => {
-                if key {
+                if backup {
+                    lane.request_keyframe();
+                } else if key {
                     lane.request_join();
                 }
             }

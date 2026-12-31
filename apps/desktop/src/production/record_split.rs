@@ -25,6 +25,27 @@ pub(crate) fn show(
         };
         ui.colored_label(ui.visuals().warn_fg_color, message)
             .on_hover_text(cause.label());
+        if let Ok(report) = serde_json::from_value::<orange_program::recording::split::RecoveryReport>(
+            recovery.clone(),
+        ) {
+            if report.valid() {
+                ui.weak(report.description()).on_hover_text(
+                    "用时从发现故障算起。视频包间隔包括正常帧间距，不能代表实际缺失时长。",
+                );
+            } else {
+                let step = if report.keyframe_ms.is_some() {
+                    "等待匹配音频"
+                } else if report.requested_idr {
+                    "已请求关键帧"
+                } else {
+                    "等待关键帧"
+                };
+                ui.label(format!(
+                    "{step} · 已等待 {} ms · 跳过 {} 个视频包",
+                    report.elapsed_ms, report.discarded_video
+                ));
+            }
+        }
     }
     if rec["state"] != "recording" {
         return None;

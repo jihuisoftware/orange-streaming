@@ -36,6 +36,24 @@ This is a one-time fallback. The live worker keeps the approval across normal se
 - Rolling cleanup leaves all remaining files on the affected volume alone. The same limit applies afresh to files in the backup directory. Check the original files and free space afterwards. A damaged part can sometimes be saved as a [recovered copy](recovery.md).
 - The desk keeps a warning with the resumed part number. Hover for the original storage error. Session history records approval, the original fault and whether recording resumed. An incomplete original part still needs inspection even after a successful recovery.
 
+## Check a storage interruption
+
+A generated programme asks the encoder serving the recorder for one new keyframe. If recording has a separate clean view, only that encoder receives the request. The other orientation and unrelated outputs keep their existing schedule. An encoder can defer a request. An external RTMP input always waits for the upstream publisher's own keyframe. No video is invented to fill the gap.
+
+The studio and Windows room controls show whether the recorder is waiting for a keyframe or matching audio. If the backup reaches another segment or codec boundary without receiving usable audio, recording stops. The incomplete file stays available for inspection. Audio belonging to a later segment cannot mark the first one recovered.
+
+Open **场次历史** and find **备用录像**. The exported `recording_recovery` entry contains the same measurements, with no destination paths.
+
+| Measurement | Interpretation |
+| --- | --- |
+| `requested_idr` | The recorder asked the local encoder to supply a keyframe. This field cannot prove the encoder honoured the request. |
+| `keyframe_ms` | Elapsed time from detecting the storage fault to accepting a new keyframe with both headers. An attempt can fail before that point. |
+| `elapsed_ms` | Time from detection to writing matching audio on the backup or to failure. This includes any wait for the previous writer to close surviving files. |
+| `discarded_video` | Video packets the recorder skipped while clearing its old queue or waiting for a new keyframe. The packet that caused the original error is excluded. |
+| `video_interval_ms` | Difference between the last video decode timestamp processed on the original drive and the first one written on the backup. This includes a normal frame interval. Backward timestamps without a plausible wrap are omitted. |
+
+A successful recovery has a `resumed_part`. A failed attempt has a `failure` code. The original storage fault is recorded separately in `cause`. Check the affected files before estimating how much video was lost. A failure during finalization may affect an earlier part too.
+
 ## Failure handling
 
 The [recorder](../apps/media-worker/src/recording/split.rs) checks session, run, part, split revision and rolling policy. Another split or a stale confirmation cannot redirect a replacement recording. For an immediate manual move, an earlier scheduled boundary in the queue may win. Check the resulting directory before retrying.
@@ -57,7 +75,7 @@ $env:ORANGE_TEST_MEDIA_WORKER = $env:ORANGE_TEST_PROGRAM_WORKER
 $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
 $env:LOCALAPPDATA = $env:ORANGE_OUTPUT_TEST_HOME
 cargo test --workspace --locked -- storage_fault
-cargo test --locked -p orange-media-worker --test interop -- storage_fault_moves_one_run_to_a_preapproved_folder --ignored --test-threads=1 --nocapture
+cargo test --locked -p orange-media-worker --test interop -- storage_fault_moves_one_run_to_a_preapproved_folder external_backup_waits_for_the_real_idr_and_accounts_for_skipped_pictures --ignored --test-threads=1 --nocapture
 cargo test --locked -p orange-media-worker --test interop -- directory_change_preserves_stream_packets_and_bookmarks external_directory_change_waits_for_the_next_upstream_keyframe timed_external_move_uses_an_upstream_keyframe timed_move_preserves_stream_packets_and_bookmarks instant_replay_tracks_a_directory_change_without_resetting_the_buffer --ignored --test-threads=1 --nocapture
 cargo test --locked -p orange-streaming --bin orange-streaming -- studio_recovers_a_recording_in_the_background_after_storage_fault studio_changes_directory_during_recording_only windows_room_changes_directory_while_both_outputs_continue windows_room_plans_one_timed_recording_move studio_arms_and_cancels_low_space_then_moves_while_detached --ignored --test-threads=1 --nocapture
 ```

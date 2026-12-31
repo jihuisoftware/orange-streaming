@@ -63,6 +63,10 @@ fn storage_fault_moves_one_run_to_a_preapproved_folder() {
     assert_eq!(r["run"], 1);
     assert_eq!(r["relocation"]["recovery"]["cause"], "sync");
     assert_eq!(r["relocation"]["recovery"]["from_part"], 3);
+    let report: orange_program::recording::split::RecoveryReport =
+        serde_json::from_value(r["relocation"]["recovery"].clone()).unwrap();
+    assert!(report.valid() && report.requested_idr);
+    assert!(report.video_interval_ms.is_some_and(|ms| ms >= 40));
     assert_eq!(r["split"]["phase"], "complete");
     assert!(r["relocation"]["plan"].is_null());
     assert_ne!(r["monitor_epoch"], start["recording"]["monitor_epoch"]);
@@ -144,15 +148,25 @@ fn storage_fault_moves_one_run_to_a_preapproved_folder() {
     }
     let mut report = Vec::new();
     orange_sessions::export(&root, 1, ID, &mut report).unwrap();
-    assert!(
-        !String::from_utf8(report)
-            .unwrap()
-            .contains("private-storage-spare")
+    let text = String::from_utf8(report).unwrap();
+    assert!(!text.contains("private-storage-spare"));
+    let reports = text
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap())
+        .filter_map(|row| row.get("recording_recovery").cloned())
+        .collect::<Vec<_>>();
+    assert_eq!(reports, [r["relocation"]["recovery"].clone()]);
+    assert_eq!(
+        log.events
+            .iter()
+            .filter(|e| e.2 == "recording_recovery")
+            .count(),
+        1
     );
     println!(
         "Storage backup evidence {}",
         json!({"version":env!("CARGO_PKG_VERSION"),
         "os":std::env::consts::OS,"arch":std::env::consts::ARCH,"run":1,"parts":4,"sealed":sealed,"backup_frames":new_frames,"recovered_copy":true,
-        "trigger":"sync","timer_kept":true,"retries":0,"redacted":true,"wide":movie(wide.path()),"tall":movie(tall.path())})
+        "trigger":"sync","timing":reports[0],"timer_kept":true,"retries":0,"redacted":true,"wide":movie(wide.path()),"tall":movie(tall.path())})
     );
 }

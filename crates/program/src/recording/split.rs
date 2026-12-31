@@ -1,5 +1,7 @@
 //! A manual boundary belongs to one recording run and the part visible to
 //! the operator. The session is checked by the worker command envelope.
+mod recovery;
+pub use recovery::RecoveryReport;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, Eq, PartialEq)]

@@ -57,7 +57,17 @@ fn storage_fault_waits_for_new_headers_isolates_old_audio_and_consumes_one_plan(
     assert_eq!(r.relocate(plan.clone()), Ok(1));
     assert!(r.relocate(plan).is_err());
     assert_eq!(r.status()["relocation"]["plan"]["due"], false);
+    assert!(!feed.take_backup_keyframe());
     trigger(&r, &feed);
+    let other = Feed::new(r.clone(), Some(Canvas::Landscape));
+    let external = Feed::new(r.clone(), None);
+    let mut publish_only = feed.clone();
+    publish_only.publish_only();
+    assert!(!other.take_backup_keyframe());
+    assert!(!external.take_backup_keyframe());
+    assert!(!publish_only.take_backup_keyframe());
+    assert!(feed.take_backup_keyframe());
+    assert!(!feed.take_backup_keyframe());
     feed.send(packet(false, 400)).unwrap();
     feed.send(audio(420)).unwrap();
     r.send(
@@ -75,6 +85,12 @@ fn storage_fault_waits_for_new_headers_isolates_old_audio_and_consumes_one_plan(
     let done = wait(&r, |s| s["state"] == "recording");
     assert_eq!(done["split"]["phase"], "complete");
     assert_eq!(done["relocation"]["recovery"]["resumed_part"], 2);
+    let report: orange_program::recording::split::RecoveryReport =
+        serde_json::from_value(done["relocation"]["recovery"].clone()).unwrap();
+    assert!(report.valid() && report.requested_idr);
+    assert_eq!(report.discarded_video, 2);
+    assert_eq!(report.video_interval_ms, Some(800));
+    assert!(!feed.take_backup_keyframe());
     assert_eq!(done["run"], original["run"]);
     assert_ne!(done["monitor_epoch"], original["monitor_epoch"]);
     let file = Path::new(done["path"].as_str().unwrap());
@@ -83,6 +99,10 @@ fn storage_fault_waits_for_new_headers_isolates_old_audio_and_consumes_one_plan(
     feed.send(packet(false, 840)).unwrap();
     let failed = wait(&r, |s| s["state"] == "failed");
     assert_eq!(failed["fault"], "disk_full");
+    assert_eq!(
+        failed["relocation"]["recovery"],
+        done["relocation"]["recovery"]
+    );
     assert!(!r.finish());
     assert_eq!(std::fs::read_dir(b.path()).unwrap().count(), 1);
     assert_eq!(
@@ -139,6 +159,10 @@ fn storage_fault_rejects_stale_paths_and_stops_if_no_fresh_media_arrives() {
                 }
             }
             let failed = wait(&r, |s| s["state"] == "failed");
+            let report: orange_program::recording::split::RecoveryReport =
+                serde_json::from_value(failed["relocation"]["recovery"].clone()).unwrap();
+            assert!(report.valid() && report.resumed_part.is_none());
+            assert_eq!(serde_json::json!(report.failure), failed["fault"]);
             assert_eq!(
                 failed["fault"],
                 if matches!(case, "alias" | "changed") {
@@ -204,4 +228,27 @@ fn storage_fault_preserves_the_old_volume_and_restarts_retention_on_the_new_one(
     assert!(r.finish());
     assert_eq!(std::fs::read_dir(a.path()).unwrap().count(), 2);
     assert_eq!(std::fs::read_dir(b.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn storage_fault_cannot_confirm_video_only_files_by_rolling_into_another_part() {
+    let original = tempfile::tempdir().unwrap();
+    let spare = tempfile::tempdir().unwrap();
+    let (rec, feed) = ready(original.path(), None);
+    rec.relocate(backup(spare.path())).unwrap();
+    trigger(&rec, &feed);
+    feed.send(packet(true, 600)).unwrap();
+    wait(&rec, |s| s["parts"] == 2);
+    // This audio precedes the first backup key and cannot qualify the part.
+    feed.send(audio(590)).unwrap();
+    feed.send(packet(true, 2600)).unwrap();
+    feed.send(audio(2610)).unwrap();
+    let end = wait(&rec, |s| {
+        s["state"] == "failed" || s["state"] == "recording"
+    });
+    assert_eq!(end["state"], "failed");
+    assert!(end["relocation"]["recovery"]["resumed_part"].is_null());
+    assert_eq!(end["parts"], 2);
+    assert!(!rec.finish());
+    assert_eq!(std::fs::read_dir(spare.path()).unwrap().count(), 1);
 }

@@ -505,6 +505,16 @@ impl Entry {
                 return None;
             }
             Some(("silence_watch".into(), serde_json::to_string(&event).ok()?))
+        } else if let Some(value) = v.get("recording_recovery_event") {
+            let event: orange_program::recording::split::RecoveryReport =
+                serde_json::from_value(value.clone()).ok()?;
+            if !event.valid() {
+                return None;
+            }
+            Some((
+                "recording_recovery".into(),
+                serde_json::to_string(&event).ok()?,
+            ))
         } else if let Some(value) = v.get("mix_memory_event") {
             let event: orange_program::mix::memory::Receipt =
                 serde_json::from_value(value.clone()).ok()?;
@@ -1722,6 +1732,16 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
                 row["silence_watch"] = serde_json::to_value(event)?;
             } else {
                 row["detail"] = "无声提醒记录不可读".into();
+            }
+        } else if kind == "recording_recovery" {
+            if let Ok(event) =
+                serde_json::from_str::<orange_program::recording::split::RecoveryReport>(&detail)
+                && event.valid()
+            {
+                row["detail"] = event.description().into();
+                row["recording_recovery"] = serde_json::to_value(event)?;
+            } else {
+                row["detail"] = "录像续录记录不可读".into();
             }
         } else if kind == "mix_memory" {
             if let Ok(event) = serde_json::from_str::<orange_program::mix::memory::Receipt>(&detail)

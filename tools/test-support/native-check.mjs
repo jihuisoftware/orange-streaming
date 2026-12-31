@@ -236,6 +236,13 @@ export class NativeDiagnostics {
                 b.parts !== 4 || b.sealed !== 3 || !count(b.backup_frames) || b.backup_frames <= 50 ||
                 b.recovered_copy !== true || b.timer_kept !== true || b.redacted !== true ||
                 b.retries !== 0 || !validMovie(b.wide) || !validMovie(b.tall)) return "missing or invalid recording backup";
+            const t = b.timing;
+            if (t?.run !== b.run || t.cause !== b.trigger || t.from_part !== 3 || t.resumed_part !== 4 ||
+                t.failure !== null || t.requested_idr !== true || !count(t.keyframe_ms) ||
+                !count(t.elapsed_ms) || t.elapsed_ms < t.keyframe_ms || !count(t.discarded_video) ||
+                !count(t.video_interval_ms) || t.video_interval_ms !== (t.discarded_video + 1) * 40) {
+                return "inconsistent recording backup timing";
+            }
         }
         return null;
     }
@@ -269,7 +276,8 @@ export class NativeDiagnostics {
             return prefix + `${r.fault}, ${r.complete_parts}/${r.parts} parts sealed, ${pairs} AV pairs, worst P95 ${peak.toFixed(2)} ms, zero retries`;
         });
         if (this.#job === "windows-storage") {
-            notices.push(prefix + `Automatic storage recovery, ${this.#backups[0].backup_frames} backup frames, one run, timer preserved`);
+            const t = this.#backups[0].timing;
+            notices.push(prefix + `Automatic storage recovery, ${this.#backups[0].backup_frames} backup frames, one run, timer preserved, keyframe ${t.keyframe_ms} ms, audio confirmed by ${t.elapsed_ms} ms, discarded video packets ${t.discarded_video}`);
         }
         if (this.#cycle) notices.push(prefix + this.#cycle);
         return notices;

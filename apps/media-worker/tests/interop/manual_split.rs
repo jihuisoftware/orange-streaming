@@ -82,23 +82,8 @@ fn delayed(mut request: Value, target: &Path) -> Value {
     request
 }
 
-fn external(relocate: bool, timed: bool) {
-    let dir = tempfile::tempdir().unwrap();
-    let new_dir = dir.path().join("external-next");
-    std::fs::create_dir(&new_dir).unwrap();
-    let input = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
-    let (mut worker, addr) = start_executable(
-        &exe(),
-        dir.path(),
-        json!([]),
-        json!({"session":session(),"listen":input.to_string(),
-            "recording":{"directory":dir.path(),"canvas":null,"segment_seconds":60,"container":"flv"}}),
-    );
-    let url = format!("rtmp://{input}/live/unused");
-    let mut sender = Process(
+fn three_second_gop(url: &str, duration: &str) -> Process {
+    Process(
         tool("ffmpeg")
             .args([
                 "-nostdin",
@@ -115,7 +100,7 @@ fn external(relocate: bool, timed: bool) {
                 "-i",
                 "sine=frequency=997:sample_rate=48000",
                 "-t",
-                "4.4",
+                duration,
                 "-c:v",
                 "libx264",
                 "-preset",
@@ -130,12 +115,141 @@ fn external(relocate: bool, timed: bool) {
                 "aac",
                 "-f",
                 "flv",
-                &url,
+                url,
             ])
             .stdout(Stdio::null())
             .spawn()
             .unwrap(),
+    )
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "disposable Windows MP4, external RTMP publisher and FFmpeg receiver"]
+fn external_backup_waits_for_the_real_idr_and_accounts_for_skipped_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let target = root.join("private-external-backup");
+    std::fs::create_dir(&target).unwrap();
+    let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
+    let [input, output] = ports
+        .each_ref()
+        .map(|s| s.local_addr().unwrap().to_string());
+    drop(ports);
+    let endpoint = format!("rtmp://{output}/live");
+    let mut sink = receiver(&format!("{endpoint}/demo"), root, "network");
+    let (mut worker, addr) = start_executable(
+        &exe(),
+        root,
+        json!([{"id":"wide","server":endpoint,"stream_key":"demo"}]),
+        json!({"session":session(),"listen":input,
+        "recording":{"directory":root,"canvas":null,"segment_seconds":2,"container":"mp4"}}),
     );
+    let mut sender = three_second_gop(&format!("rtmp://{input}/live/unused"), "10.4");
+    // A relay starts its outgoing handshake only after ingest arrives.
+    // Wait for both the sink and a full source GOP before injecting the fault.
+    let initial = ready(&addr, 2, 420);
+    let origin = initial["destinations"][0]["source_origin_ms"]
+        .as_u64()
+        .unwrap();
+    let first_frame = match origin {
+        0..=40 => 0,
+        3000..=3040 => 75,
+        _ => panic!("unexpected first keyframe at {origin} ms"),
+    };
+    let mut edit = move_request(2, 0, &target);
+    edit["edit"]["plan"] =
+        json!({"trigger":{"kind":"storage_fault"},"canonical":target.canonicalize().unwrap()});
+    assert_eq!(command(&addr, edit)["split_revision"], 1);
+    let lock = recording_lock::lock_patch(root, &initial, 2);
+    let gap = wait(&addr, |s| {
+        let r = &s["recording"];
+        assert_ne!(r["state"], "failed", "{r}");
+        r["relocation"]["recovery"]["discarded_video"]
+            .as_u64()
+            .unwrap_or(0)
+            >= 15
+    });
+    drop(lock);
+    assert_eq!(gap["recording"]["state"], "waiting_keyframe");
+    assert_eq!(
+        gap["recording"]["relocation"]["recovery"]["requested_idr"],
+        false
+    );
+    assert!(std::fs::read_dir(&target).unwrap().next().is_none());
+    let live = ready(&addr, 4, 450);
+    let timing: orange_program::recording::split::RecoveryReport =
+        serde_json::from_value(live["recording"]["relocation"]["recovery"].clone()).unwrap();
+    assert!(timing.valid() && !timing.requested_idr);
+    assert_eq!(timing.resumed_part, Some(4));
+    assert!(timing.discarded_video >= 50);
+    assert_eq!(
+        timing.video_interval_ms.map(u64::from),
+        Some((timing.discarded_video + 1) * 40)
+    );
+    assert_eq!(
+        live["destinations"][0]["connection"],
+        initial["destinations"][0]["connection"]
+    );
+    wait_exit(&mut sender);
+    wait(&addr, |s| s["source"] == "idle");
+    command(&addr, json!({"command":"shutdown"}));
+    wait_exit(&mut worker);
+    wait_exit(&mut sink);
+    let profile = root.join(crate::WORKER_PROFILE);
+    let log = orange_sessions::record(&profile, 1, ID).unwrap();
+    assert_eq!(log.lost, 0);
+    assert_eq!(log.recordings.len(), 4);
+    assert_eq!(log.recording_runs.len(), 1);
+    assert!(log.recordings[3].complete && !log.recordings[1].complete);
+    assert_eq!(log.outputs[0].connections.total, 1);
+    assert_eq!(log.outputs[0].retries, 0);
+    let recorded = Path::new(&log.recordings[3].path);
+    let backup = hashes(recorded, "v");
+    let network = hashes(&root.join("network.flv"), "v");
+    assert_eq!(network.len(), 260 - first_frame);
+    let received = packets(&root.join("network.flv"), "v");
+    assert!(
+        received
+            .windows(2)
+            .all(|p| (seconds(&p[1]) - seconds(&p[0]) - 0.04).abs() < 0.001)
+    );
+    assert_eq!(backup.len(), 35);
+    assert_eq!(backup, network[225 - first_frame..]);
+    assert_eq!(verify(recorded, "320,180"), 35);
+    let mut export = Vec::new();
+    orange_sessions::export(&profile, 1, ID, &mut export).unwrap();
+    let text = String::from_utf8(export).unwrap();
+    assert!(!text.contains("private-external-backup"));
+    let reports = text
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .filter_map(|row| row.get("recording_recovery").cloned())
+        .collect::<Vec<_>>();
+    assert_eq!(reports, [json!(timing)]);
+    println!(
+        "External storage timing {}",
+        json!({"timing":timing,"network_frames":network.len(),"first_input_frame":first_frame,"matched_video_packets":backup.len(),"retries":0,"redacted":true})
+    );
+}
+
+fn external(relocate: bool, timed: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let new_dir = dir.path().join("external-next");
+    std::fs::create_dir(&new_dir).unwrap();
+    let input = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let (mut worker, addr) = start_executable(
+        &exe(),
+        dir.path(),
+        json!([]),
+        json!({"session":session(),"listen":input.to_string(),
+            "recording":{"directory":dir.path(),"canvas":null,"segment_seconds":60,"container":"flv"}}),
+    );
+    let url = format!("rtmp://{input}/live/unused");
+    let mut sender = three_second_gop(&url, "4.4");
     let before = wait(&addr, |s| {
         s["recording"]["split"]["ready"] == true
             && s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 400

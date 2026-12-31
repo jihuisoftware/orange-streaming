@@ -780,6 +780,17 @@ impl History {
                         } else {
                             ui.weak("无声提醒记录不可读");
                         }
+                    } else if kind == "recording_recovery" {
+                        if let Ok(event) = serde_json::from_str::<
+                            orange_program::recording::split::RecoveryReport,
+                        >(detail)
+                            && event.valid()
+                        {
+                            ui.label(event.description())
+                                .on_hover_text(event.cause.label());
+                        } else {
+                            ui.weak("录像续录记录不可读");
+                        }
                     } else if kind == "mix_memory" {
                         if let Ok(event) =
                             serde_json::from_str::<orange_program::mix::memory::Receipt>(detail)
@@ -967,6 +978,7 @@ fn label(value: &str) -> &str {
         "picture_watch" => "画面提醒",
         "mix_loudness" => "混音响度",
         "silence_watch" => "无声提醒",
+        "recording_recovery" => "备用录像",
         "mix_memory" => "混音记忆",
         "output_mask" => "节目局部遮挡",
         "capture_hold" => "采集定格",

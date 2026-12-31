@@ -170,6 +170,13 @@ impl Feed {
         }
     }
 
+    pub fn take_backup_keyframe(&self) -> bool {
+        self.record
+            && self
+                .canvas
+                .is_some_and(|canvas| self.recorder.take_backup_keyframe(canvas))
+    }
+
     pub fn take_refresh(&self) -> bool {
         self.want_key.swap(false, Ordering::AcqRel)
     }

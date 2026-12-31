@@ -280,10 +280,6 @@ fn failed_duration_patch_preserves_the_next_segment() {
 #[path = "storage_volume/automatic.rs"]
 mod automatic;
 
-#[cfg(windows)]
-#[path = "../../../../tools/test-support/lock-recording.rs"]
-mod recording_lock;
-
 #[cfg(target_os = "macos")]
 mod disk_image {
     use super::*;

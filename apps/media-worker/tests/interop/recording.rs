@@ -7,6 +7,9 @@ mod avc_ingest;
 mod bookmarks;
 #[path = "mp4.rs"]
 mod mp4;
+#[cfg(windows)]
+#[path = "../../../../tools/test-support/lock-recording.rs"]
+mod recording_lock;
 #[cfg(any(windows, target_os = "macos"))]
 #[path = "retry.rs"]
 mod retry;

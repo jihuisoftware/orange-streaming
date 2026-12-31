@@ -120,7 +120,9 @@ const reserve = {
 const sync = { ...reserve, fault: "sync", parts: 4, free_under_pressure_mib: 2050 };
 const image = { ...reserve, os: "macos", arch: "aarch64", fault: "disk_full",
     free_before_mib: 92, reserve_mib: 32, free_under_pressure_mib: 0 };
-const backup = {version, os:"windows", arch:"x86_64", run:1, trigger:"sync", parts:4, sealed:3,
+const timing = {run:1, cause:"sync", from_part:3, resumed_part:4, failure:null,
+    requested_idr:true, keyframe_ms:40, elapsed_ms:80, discarded_video:0, video_interval_ms:40};
+const backup = {version, os:"windows", arch:"x86_64", run:1, trigger:"sync", parts:4, sealed:3, timing,
     backup_frames:60, recovered_copy:true, timer_kept:true, redacted:true, retries:0, wide:movie, tall:movie};
 function proof(host, results, full = false, backups = [backup]) {
     const d = new NativeDiagnostics(host, host === "storage" ? "aarch64" : "x86_64");
@@ -151,6 +153,17 @@ test("a successful manual restart cannot replace same-run storage recovery", () 
     for (const bad of [{run:2}, {sealed:4}, {timer_kept:false}, {redacted:false}, {backup_frames:50},
         {trigger:"reserve"}, {recovered_copy:false}, {arch:"aarch64"}, {tall:null}, {wide:{...movie,pairs:1}}]) {
         assert.ok(check([{...backup, ...bad}]).length);
+    }
+});
+
+test("storage timing must match the actual run, source cadence and audio confirmation", () => {
+    for (const bad of [{run:2}, {failure:"write"}, {requested_idr:false}, {from_part:4},
+        {resumed_part:null}, {cause:"disk_full"}, {keyframe_ms:81}, {keyframe_ms:"secret"},
+        {elapsed_ms:-1}, {video_interval_ms:80}, {discarded_video:1}]) {
+        const row = {...backup, timing:{...timing, ...bad}};
+        const errors = proof("windows-storage", [reserve, sync], false, [row]);
+        assert.equal(errors.length,1);
+        assert.doesNotMatch(errors[0],/secret/);
     }
 });
 

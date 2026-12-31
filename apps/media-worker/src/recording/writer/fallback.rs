@@ -43,11 +43,11 @@ impl Backup {
             target: p.move_target.clone()?,
             approved: plan.canonical.clone(),
         };
-        p.recovery = Some(Recovery {
-            cause: cause.code,
-            from_part: p.parts,
-            resumed_part: None,
-        });
+        p.recovery = Some(Recovery::new(
+            shared.run.as_ref().map_or(0, |v| v.0),
+            cause.code,
+            p.parts,
+        ));
         p.writing = false;
         p.has_audio = false;
         p.latest_video_ms = None;
@@ -68,6 +68,10 @@ impl Backup {
                     && data.starts_with(&[0x17, 1])
                     && h.audio.is_some()
                     && h.video.is_some() => {}
+            Item::Media(Message::Video(..), ..) => {
+                shared.progress.lock().unwrap().discard_video();
+                return Ok(false);
+            }
             Item::Media(..) => return Ok(false),
             _ => return Err(self.cause),
         }

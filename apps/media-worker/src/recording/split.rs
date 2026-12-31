@@ -1,7 +1,10 @@
 //! Tag a future keyframe at admission. A slow disk must not allow a
 //! keyframe that was already in the queue to satisfy a new request.
 use super::{Job, Progress, Recorder};
-use orange_program::recording::split::{Phase, Plan, Relocate, Request, Status, Trigger};
+use orange_program::recording::split::{
+    Phase, Plan, RecoveryReport, Relocate, Request, Status, Trigger,
+};
+use std::time::Instant;
 
 pub(super) struct Armed {
     pub(super) plan: Plan,
@@ -51,18 +54,85 @@ impl Armed {
     }
 }
 
-#[derive(serde::Serialize)]
 pub(super) struct Recovery {
-    pub(super) cause: super::Fault,
-    pub(super) from_part: u32,
-    pub(super) resumed_part: Option<u32>,
+    started: Instant,
+    pub(super) report: RecoveryReport,
+}
+
+impl Recovery {
+    pub(super) fn new(run: u64, cause: super::Fault, from_part: u32) -> Self {
+        Self {
+            started: Instant::now(),
+            report: RecoveryReport {
+                run,
+                cause,
+                from_part,
+                resumed_part: None,
+                requested_idr: false,
+                keyframe_ms: None,
+                elapsed_ms: 0,
+                discarded_video: 0,
+                video_interval_ms: None,
+                failure: None,
+            },
+        }
+    }
+    fn elapsed(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+    pub(super) fn snapshot(&self) -> RecoveryReport {
+        let mut report = self.report;
+        if report.failure.is_none() && report.resumed_part.is_none() {
+            report.elapsed_ms = self.elapsed();
+        }
+        report
+    }
+    pub(super) fn finish(&mut self, result: Result<u32, super::Fault>) -> RecoveryReport {
+        self.report.elapsed_ms = self.elapsed();
+        match result {
+            Ok(part) => self.report.resumed_part = Some(part),
+            Err(code) => self.report.failure = Some(code),
+        }
+        self.report
+    }
+}
+
+impl Recorder {
+    // Only the feed that writes this recording may request its recovery IDR.
+    // Source relays have no local video encoder and continue to pass through.
+    pub(crate) fn take_backup_keyframe(&self, canvas: orange_program::canvas::Canvas) -> bool {
+        let mut guard = self.job.lock().unwrap();
+        let Some(job) = guard
+            .as_mut()
+            .filter(|j| j.spec.canvas == Some(canvas) && !j.paused && j.tx.is_some())
+        else {
+            return false;
+        };
+        if job.stop_if_due() {
+            return false;
+        }
+        let mut p = job.shared.progress.lock().unwrap();
+        if p.split.phase != Phase::Waiting || p.failure.is_some() || !p.recovering() {
+            return false;
+        }
+        let r = &mut p.recovery.as_mut().unwrap().report;
+        !std::mem::replace(&mut r.requested_idr, true)
+    }
 }
 
 impl Progress {
     pub(super) fn recovering(&self) -> bool {
         self.recovery
             .as_ref()
-            .is_some_and(|r| r.resumed_part.is_none())
+            .is_some_and(|r| r.report.resumed_part.is_none())
+    }
+
+    pub(super) fn discard_video(&mut self) {
+        if self.failure.is_none()
+            && let Some(r) = &mut self.recovery
+        {
+            r.report.discarded_video = r.report.discarded_video.saturating_add(1);
+        }
     }
 
     pub(super) fn planned_move(&self) -> Option<serde_json::Value> {
@@ -97,6 +167,10 @@ impl Progress {
                 .as_ref()
                 .is_none_or(|armed| (self.has_audio || self.recovering()) && armed.due(self))
         {
+            if self.recovering() {
+                let r = self.recovery.as_mut().unwrap();
+                r.report.keyframe_ms = Some(r.elapsed());
+            }
             self.split.phase = Phase::Queued;
             return Some(self.parts);
         }

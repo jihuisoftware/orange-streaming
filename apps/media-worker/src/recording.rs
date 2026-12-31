@@ -102,6 +102,7 @@ struct Progress {
     pending_pauses: usize,
     pending_boundaries: usize,
     latest_video_ms: Option<u64>,
+    last_written_dts: Option<u32>,
     latest_video_at: Option<Instant>,
     in_flight: Option<Instant>,
     max_write_ms: u64,
@@ -178,6 +179,11 @@ impl Shared {
             reporter.observe(&json!({"recording_event":state}));
         }
     }
+    fn report_recovery(&self, receipt: orange_program::recording::split::RecoveryReport) {
+        if let Some(history) = &self.history {
+            history.observe(&json!({"recording_recovery_event":receipt}));
+        }
+    }
     fn fail(&self, reason: Issue) {
         let mut p = self.progress.lock().unwrap();
         if p.failure.is_none() {
@@ -186,9 +192,14 @@ impl Shared {
                 p.split.phase = orange_program::recording::split::Phase::Failed;
             }
             p.writing = false;
-            let backup_failed = p.recovering();
+            let failed = p
+                .recovery
+                .as_mut()
+                .filter(|r| r.report.resumed_part.is_none())
+                .map(|r| r.finish(Err(reason.code)));
             drop(p);
-            if backup_failed {
+            if let Some(receipt) = failed {
+                self.report_recovery(receipt);
                 self.event("recording_backup_failed");
             }
             self.event("recording_failed");
@@ -328,7 +339,7 @@ impl Job {
         json!({"state":state,"protection":protection, "canvas":self.spec.canvas, "clean":self.spec.clean, "parts":p.parts,
              "monitor_epoch":(state=="recording").then_some(self.monitor_epoch),
              "split":p.split_status(state=="recording"),
-             "relocation":{"version":1,"plans":true,"storage_fault":true,"recovery":p.recovery,"plan":p.planned_move(),"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
+             "relocation":{"version":1,"plans":true,"storage_fault":true,"recovery":p.recovery.as_ref().map(split::Recovery::snapshot),"plan":p.planned_move(),"requested":p.move_target.is_some(),"segment_seconds":self.spec.segment_seconds,"fault":p.move_fault},
              "segment_video_ms":if state=="recording"{p.mark_position()}else{None},
              "run":self.shared.run.as_ref().map(|r|r.0),"reserve_mib":self.spec.reserve_mib,
              "remaining_seconds":remaining,"can_restart":finished,"write_busy_ms":busy_ms,"max_write_ms":p.max_write_ms.max(busy_ms),
@@ -526,6 +537,9 @@ impl Recorder {
                 } else {
                     None
                 };
+                if waiting && tag.is_none() && matches!(msg, Message::Video(..)) {
+                    progress.discard_video();
+                }
                 (tag, waiting)
             };
             if recovery {
