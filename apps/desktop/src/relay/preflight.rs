@@ -7,6 +7,7 @@ pub(super) struct Task {
     pub standby: orange_program::standby::Slate,
     pub local_backup: Option<orange_program::scene::Scene>,
     pub video: orange_program::video::Profile,
+    pub opening_inputs: crate::production::opening::Opening,
     pub check_only: bool,
     pub end_after_secs: Option<u32>,
     pub result: mpsc::Sender<Report>,
@@ -30,6 +31,7 @@ impl Panel {
         self.last = None;
         Task {
             check_only,
+            opening_inputs: Default::default(),
             end_after_secs,
             result,
             video,
@@ -148,7 +150,7 @@ mod tests {
             token: "local-only-preflight-testing-123456789".into(),
             ingest_key: "local".into(),
         };
-        let test = |check_only| {
+        let test = |check_only, source| {
             let (tx, rx) = mpsc::channel();
             let target = Target {
                 server: format!("rtmp://{}/live", sink.local_addr().unwrap()),
@@ -171,13 +173,17 @@ mod tests {
                 canvas: Some(Canvas::Landscape),
                 segment_seconds: 60,
             };
+            let mut opening_inputs = crate::production::opening::Opening::default();
+            opening_inputs.picture.cameras = true;
+            opening_inputs.audio.system = true;
             let result = manager.start(
                 vec![("one".into(), target)],
-                StartSource::Pattern(TestPattern::default()),
+                source,
                 Some(launch),
                 Some(recording),
                 Some(Mix::default()),
                 Some(Task {
+                    opening_inputs,
                     end_after_secs: None,
                     video: Default::default(),
                     standby: Default::default(),
@@ -188,12 +194,21 @@ mod tests {
             );
             (result, rx.recv_timeout(Duration::from_secs(1)).unwrap())
         };
-        let (result, ready) = test(true);
+        let mut scene = Scene::new(1, "Opening".into());
+        scene.add(orange_program::scene::Input::Pattern).unwrap();
+        let (result, guarded) = test(true, StartSource::Scene(scene, None));
+        assert!(result.unwrap().is_none() && guarded.ready(), "{guarded:?}");
+        assert!(guarded.checks.iter().any(|c| c.label == "开场输入保护"
+            && c.detail.contains("摄像头")
+            && c.detail.contains("系统声")));
+        let pattern = || StartSource::Pattern(TestPattern::default());
+        let (result, ready) = test(true, pattern());
+        assert!(!ready.checks.iter().any(|c| c.label == "开场输入保护"));
         assert!(result.unwrap().is_none() && ready.ready());
         assert!(std::fs::read_dir(&directory).unwrap().next().is_none());
         // The directory changes after a green check, before the actual click.
         std::fs::rename(&directory, root.path().join("unavailable")).unwrap();
-        let (result, failed) = test(false);
+        let (result, failed) = test(false, pattern());
         assert!(result.is_err() && !failed.ready());
         assert!(failed.failure().unwrap().contains("目录"));
         assert!(matches!(sink.accept(),Err(e) if e.kind()==io::ErrorKind::WouldBlock));

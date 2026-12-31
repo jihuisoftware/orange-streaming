@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 pub(super) fn review(cfg: &Config, report: &mut Report, has_audio: impl Fn(u32) -> Option<bool>) {
     let defaults = Mix::default();
     let mix = cfg.mix.as_ref().unwrap_or(&defaults);
-    let levels = mix.levels;
+    let levels = cfg.opening_inputs.audio.apply(mix.levels);
     let scene = cfg.scene.as_ref();
     let tone = cfg.test_pattern.is_some_and(|p| p.tone) || scene.is_some_and(|s| s.tone);
     // The renderer starts only if at least one active canvas shows the avatar.
@@ -187,6 +187,21 @@ mod tests {
         review(config, &mut report, |_| Some(true));
         assert!(!serde_json::to_string(&report).unwrap().contains("private-"));
         report
+    }
+
+    #[test]
+    fn opening_inputs_filter_every_bus_without_editing_the_saved_levels() {
+        let mut cfg = config();
+        let levels = cfg.mix.as_ref().unwrap().levels;
+        cfg.opening_inputs.audio.microphone = true;
+        let plan = inspect(&cfg).audio.unwrap();
+        assert_eq!(plan.stream.unwrap().sources(), "系统声音、测试音");
+        cfg.opening_inputs.audio.system = true;
+        let plan = inspect(&cfg).audio.unwrap();
+        for bus in [plan.stream.unwrap(), plan.recording.unwrap(), plan.monitor] {
+            assert_eq!(bus.sources(), "测试音");
+        }
+        assert_eq!(cfg.mix.unwrap().levels, levels);
     }
 
     #[test]

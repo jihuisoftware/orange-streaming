@@ -30,6 +30,41 @@ pub struct Mask {
     pub screens: bool,
     pub cameras: bool,
 }
+/// Initial state for local output. Never stored in a scene or profile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Opening {
+    pub picture: Mask,
+    pub audio: crate::mix::input_mute::Locks,
+}
+
+impl Opening {
+    pub fn active(self) -> bool {
+        self != Self::default()
+    }
+    pub fn mute(self) -> Option<crate::mix::input_mute::Input> {
+        use crate::mix::input_mute::Input::*;
+        match (self.audio.microphone, self.audio.system) {
+            (true, true) => Some(Both),
+            (true, false) => Some(Microphone),
+            (false, true) => Some(System),
+            _ => None,
+        }
+    }
+    pub fn summary(self) -> String {
+        let mut labels = Vec::new();
+        for group in [Group::Screens, Group::Cameras] {
+            if self.picture.blocked(group) {
+                labels.push(group.label());
+            }
+        }
+        if let Some(input) = self.mute() {
+            labels.push(input.label());
+        }
+        labels.join("、")
+    }
+}
+
 impl Mask {
     pub fn blocked(self, group: Group) -> bool {
         match group {

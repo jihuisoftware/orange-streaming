@@ -7,6 +7,8 @@ use url::Url;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     #[serde(default)]
+    pub opening_inputs: orange_program::scene::capture::curtain::Opening,
+    #[serde(default)]
     pub team_switch: Option<TeamSwitch>,
     #[serde(default)]
     pub local_backup: Option<orange_program::scene::Scene>,
@@ -172,6 +174,17 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), &'static str> {
+        if self.opening_inputs.active()
+            && (self.scene.is_none()
+                || self.team_switch.is_some()
+                || self.session.is_none()
+                || self.control_listen.is_none()
+                || self.control_token.is_none()
+                || self.preview_only()
+                || self.opening_inputs.mute().is_some() && self.mix.is_none())
+        {
+            return Err("开场输入保护需要本机场景、中控和相应调音台");
+        }
         self.video.validate()?;
         if self.recording.as_ref().is_some_and(|r| r.clean)
             && (self.scene.is_none()
@@ -477,6 +490,38 @@ mod tests {
             assert_eq!(dest.loopback(), local, "{host}");
         }
     }
+    #[test]
+    fn opening_inputs_require_a_controlled_local_scene_and_explicit_choices() {
+        use orange_program::scene::{Input, Scene};
+        use serde_json::json;
+        let mut scene = Scene::new(1, "scene".into());
+        scene.add(Input::Pattern).unwrap();
+        let mut doc = json!({"listen":"127.0.0.1:0","app":"live","stream_key":"fixture",
+            "scene":scene, "control_token":"1".repeat(32), "control_listen":"127.0.0.1:0",
+            "session":{"id":"a".repeat(32),"title":"fixture","actor_key":"scene","revision":1,"room_id":1},
+            "destinations":[{"id":"wide","server":"rtmp://127.0.0.1/live","stream_key":"fixture"}],
+            "opening_inputs":{"picture":{"screens":true,"cameras":false},"audio":{"system":true,"microphone":false}},
+            "mix":{}});
+        let valid = |v: &serde_json::Value| {
+            serde_json::from_value::<Config>(v.clone())
+                .unwrap()
+                .validate()
+        };
+        assert_eq!(valid(&doc), Ok(()));
+        for field in ["control_token", "control_listen", "session", "scene", "mix"] {
+            let mut bad = doc.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert!(valid(&bad).is_err(), "{field}");
+        }
+        doc["opening_inputs"]["audio"]["system"] = false.into();
+        doc.as_object_mut().unwrap().remove("mix");
+        assert_eq!(valid(&doc), Ok(()));
+        doc["team_switch"] = json!({"start_covered":true});
+        assert!(valid(&doc).is_err());
+        doc["opening_inputs"]["picture"]["camera"] = true.into();
+        assert!(serde_json::from_value::<Config>(doc).is_err());
+    }
+
     #[test]
     fn local_backup_requires_silent_copy_and_desktop_controls() {
         use orange_program::scene::{Input, Scene};

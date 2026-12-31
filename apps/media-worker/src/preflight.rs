@@ -190,6 +190,7 @@ pub fn inspect(raw: &str) -> Report {
             }
             "定时结束需要有效的本机场次、输出和倒计时时长"
             | "本机备用场景无效，请重新选择不含采集和角色的场景"
+            | "开场输入保护需要本机场景、中控和相应调音台"
             | "角色版本与场景不符"
             | "来源中断保护需要本机中控"
             | "备用画面提示语应为 1–24 个可见字符" => reason,
@@ -202,6 +203,16 @@ pub fn inspect(raw: &str) -> Report {
         };
         r.add("配置", Failed, message);
         return r;
+    }
+    if cfg.opening_inputs.active() {
+        r.add(
+            "开场输入保护",
+            Warning,
+            format!(
+                "从开场起保护{}。采集仍运行，媒体和主持声音仍可播出。",
+                cfg.opening_inputs.summary()
+            ),
+        );
     }
     if let Some(seconds) = cfg.end_after_secs {
         r.add(

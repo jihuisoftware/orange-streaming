@@ -517,6 +517,10 @@ impl Switcher {
     }
     pub fn new(config: &crate::config::Config) -> Self {
         Self {
+            state: Mutex::new(State {
+                curtain: curtain::Bank::opening(config.opening_inputs.picture),
+                ..Default::default()
+            }),
             protected_start: config.team_switch.as_ref().is_some_and(|s| s.start_covered)
                 && config.scene.as_ref().is_some_and(Scene::guards_capture),
             #[cfg(not(any(windows, unix)))]

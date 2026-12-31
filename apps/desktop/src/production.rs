@@ -20,6 +20,7 @@ pub(crate) mod media_desk;
 pub(crate) mod media_fade;
 pub(crate) mod mix_memory;
 pub(crate) mod monitor;
+pub(crate) mod opening;
 pub(crate) mod playlist;
 pub(crate) mod preload;
 pub(crate) mod prompter;
@@ -154,6 +155,7 @@ pub(crate) struct Panel {
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
     placement: scene_levels::placement::Panel,
+    opening_inputs: opening::Opening,
     curtain: curtain::Panel,
     input_mute: input_mute::Panel,
     mix_memory: mix_memory::Panel,
@@ -324,6 +326,7 @@ impl Panel {
             media_desk: Default::default(),
             layer_mix: Default::default(),
             placement: Default::default(),
+            opening_inputs: Default::default(),
             curtain: Default::default(),
             input_mute: Default::default(),
             mix_memory: Default::default(),
@@ -361,6 +364,7 @@ impl Panel {
         self.prompter = Default::default();
         self.timer = Default::default();
         self.record_timer = Default::default();
+        self.opening_inputs = Default::default();
         self.room_id = id;
         self.playlist = playlist::Panel::for_room(path);
         self.card_deck = card_deck::Panel::for_room(path);
@@ -504,6 +508,7 @@ impl Panel {
         if let Some(backup) = &self.backup.selected {
             config["local_backup"] = json!(backup);
         }
+        opening::apply(&mut config, self.opening_inputs);
         Ok(config)
     }
     fn check(&mut self, editor: &Editor, ctx: &egui::Context) -> Result<(), &'static str> {
@@ -1128,6 +1133,7 @@ impl Panel {
     }
 
     fn preflight_settings(&mut self, ui: &mut egui::Ui, editor: &Editor) {
+        opening::show(ui, &mut self.opening_inputs, !self.external);
         self.timer.setup(ui);
         ui.add_space(5.);
         ui.separator();

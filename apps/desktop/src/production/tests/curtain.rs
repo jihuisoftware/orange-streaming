@@ -1,5 +1,71 @@
 use super::*;
 
+#[test]
+fn opening_inputs_change_requires_review_and_never_follows_external_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut editor = editor(tmp.path());
+    let mut panel = Panel::new(&mut editor).unwrap();
+    panel.recording = Some(default_recording(tmp.path().into()));
+    let config = |p: &Panel| p.config(&editor, &nonce().unwrap()).unwrap();
+    let initial = config(&panel);
+    assert!(initial.get("opening_inputs").is_none());
+    let scene = initial["scene"].clone();
+    panel.review = Some(reviewed(initial));
+    panel.opening_inputs.picture.screens = true;
+    assert!(panel.confirm(&editor, &egui::Context::default()).is_err());
+    assert!(panel.active.is_none());
+    let guarded = config(&panel);
+    assert_eq!(
+        guarded["opening_inputs"]["picture"],
+        json!({"screens":true,"cameras":false})
+    );
+    assert_eq!(guarded["scene"], scene);
+    panel.review = Some(reviewed(guarded));
+    panel.opening_inputs.audio.system = true;
+    assert!(panel.confirm(&editor, &egui::Context::default()).is_err());
+    panel.external = true;
+    assert!(config(&panel).get("opening_inputs").is_none());
+    panel.external = false;
+    assert_eq!(config(&panel)["opening_inputs"]["audio"]["system"], true);
+    panel.bind_room(2, tmp.path());
+    assert!(!panel.opening_inputs.active());
+}
+
+#[test]
+#[ignore = "disposable studio profile and packaged worker"]
+fn opening_inputs_start_at_zero_and_survive_reattachment() {
+    let (dir, mut editor, mut panel) = prepare("opening-desk");
+    let _cleanup = background::Cleanup;
+    panel.open = true;
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.);
+    for label in ["开场输入保护", "保护全部输入"] {
+        preload::click_in(&ctx, &mut panel, &mut editor, label, &[]);
+    }
+    let selection = panel.opening_inputs;
+    begin(&mut panel, &editor);
+    assert_eq!(panel.opening_inputs, selection);
+    let first = settled(&panel, true, true);
+    assert_eq!(first["scene"]["capture_cover"]["sample_48k"], 0);
+    let mute = &first["mix"]["input_mute"]["last"];
+    assert_eq!(mute["sample_48k"], 0);
+    assert_eq!(mute["locks"], json!({"microphone":true,"system":true}));
+    background::detach(&mut panel);
+    drop(panel);
+    let mut next = background::reopen(&mut editor);
+    let after = settled(&next, true, true);
+    assert_eq!(first["session_id"], after["session_id"]);
+    assert_eq!(after["recording"]["run"], first["recording"]["run"]);
+    assert_eq!(after["mix"]["input_mute"]["last"], *mute);
+    stop(&mut next);
+    assert_eq!(movies(&dir).len(), 1);
+    println!(
+        "Opening desk evidence {}",
+        json!({"sample_48k":0, "selection":selection,
+        "mute":mute, "same_recording":true, "same_session":true})
+    );
+}
+
 fn settled(panel: &Panel, screens: bool, cameras: bool) -> Value {
     wait(panel.active.as_ref().unwrap(), |s| {
         let cover = &s["scene"]["capture_cover"];

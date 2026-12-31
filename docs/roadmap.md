@@ -479,6 +479,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+For [opening input protection](opening-inputs.md), check the first frame of each layout and clean recording, the first mixed block on all three buses, independent release and reattachment. Keep physical device and platform checks separate.
+
 The development build supports [session-wide visual capture controls](capture-curtain.md). Check both sides of transitions, delayed source copies, clean recordings, stale release requests and controller reattachment.
 
 - 每个来源区分预览、送入节目、送入录制和本地监听。预览同一摄像头不会再打开一份设备。来源停顿或恢复时，按[场景故障用例](scenes.md)检查输出连续性。

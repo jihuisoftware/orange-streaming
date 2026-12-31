@@ -63,10 +63,18 @@ fn inspect(path: &Path, rate: Rate, origin: u64, start: u64, end: u64) -> Value 
             );
         }
     }
-    assert!(counts.iter().all(|n| *n >= 10));
-    assert_eq!(counts[1] as u64 * rate.samples() as u64, end - start);
+    if start == 0 {
+        assert_eq!(counts[0], 0);
+    } else {
+        assert!(counts[0] >= 10);
+    }
+    assert!(counts[1..].iter().all(|n| *n >= 10));
+    assert_eq!(
+        counts[1] as u64 * rate.samples() as u64,
+        end - start.max(origin)
+    );
     let pcm = decode(path, &["-vn", "-ar", "48000", "-ac", "1", "-f", "s16le"]);
-    let begin = (start - origin + 4800) as usize;
+    let begin = (start.saturating_sub(origin) + 4800) as usize;
     let through = (end - origin - 4800) as usize;
     let min_peak = pcm.as_chunks::<2>().0[begin..through]
         .as_chunks::<1920>()
@@ -88,6 +96,16 @@ fn inspect(path: &Path, rate: Rate, origin: u64, start: u64, end: u64) -> Value 
 #[test]
 #[ignore = "dedicated Windows capture window, local RTMP receivers and packaged worker"]
 fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
+    exercise(false);
+}
+
+#[test]
+#[ignore = "dedicated Windows capture window, local RTMP receivers and packaged worker"]
+fn opening_inputs_cover_first_encoded_frames_on_all_outputs() {
+    exercise(true);
+}
+
+fn exercise(start_covered: bool) {
     for rate in [Rate::Fps25, Rate::Fps30] {
         let window = TestWindow::open();
         let tmp = tempfile::tempdir().unwrap();
@@ -140,6 +158,11 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
         cfg["scene"] = json!(scene);
         cfg["captures"] = json!(scene.bindings());
         cfg["mix"] = json!({});
+        if start_covered {
+            cfg["control_listen"] = "127.0.0.1:0".into();
+            cfg["opening_inputs"] = json!({"picture":{"screens":true,"cameras":true},
+                "audio":{"microphone":true,"system":true}});
+        }
         cfg["recording"]["container"] = "mp4".into();
         cfg["recording"]["clean"] = true.into();
         let ports = [0, 1].map(|_| TcpListener::bind("127.0.0.1:0").unwrap());
@@ -154,7 +177,7 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
         let (mut process, addr) = start_executable(&worker(), root, destinations, cfg);
         let live = wait(&addr, |s| {
             s["recording"]["duration_ms"].as_u64().unwrap_or(0) > 1400
-                && s["scene"]["capture_delays"]["3"]["warming"] == false
+                && (start_covered || s["scene"]["capture_delays"]["3"]["warming"] == false)
                 && s["destinations"]
                     .as_array()
                     .is_some_and(|ds| ds.len() == 2 && ds.iter().all(|d| d["state"] == "sending"))
@@ -168,7 +191,9 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
             )["error"],
             "stale session"
         );
-        assert_eq!(edit(&addr, block)["capture_cover_requested"], true);
+        if !start_covered {
+            assert_eq!(edit(&addr, block)["capture_cover_requested"], true);
+        }
         let is_closed = |s: &Value| {
             s["scene"]["capture_cover"]["mask"]["screens"] == true
                 && s["scene"]["capture_cover"]["pending"] == false
@@ -178,6 +203,12 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
             .as_u64()
             .unwrap();
         assert_eq!(closed["scene"]["capture_delays"], json!({}));
+        if start_covered {
+            assert_eq!(start, 0);
+            let mute = &closed["mix"]["input_mute"]["last"];
+            assert_eq!(mute["sample_48k"], 0);
+            assert_eq!(mute["locks"], json!({"microphone":true,"system":true}));
+        }
         let stale = restore(&closed);
         window.change(7);
         std::thread::sleep(Duration::from_millis(400));
@@ -220,6 +251,14 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
             s["recording"]["duration_ms"].as_u64().unwrap_or(0) * 48 > end + 48000
         });
         assert_eq!(done["standby"]["active"], false);
+        assert_eq!(
+            done["scene"]["capture_cover"]["mask"]["cameras"],
+            start_covered
+        );
+        assert_eq!(
+            done["mix"]["input_mute"]["last"],
+            closed["mix"]["input_mute"]["last"]
+        );
         for i in 0..2 {
             let dest = &done["destinations"][i];
             assert_eq!(dest["connection"], live["destinations"][i]["connection"]);
@@ -261,7 +300,7 @@ fn capture_curtain_survives_a_dissolve_and_flushes_only_capture_delays() {
         assert_eq!(events[1]["sample_48k"], end);
         println!(
             "Capture curtain evidence {}",
-            json!({"fps":rate.fps(),"delay_ms":600,"dissolve_ms":600,"events":events,
+            json!({"opening":start_covered,"mute":closed["mix"]["input_mute"]["last"],"fps":rate.fps(),"delay_ms":600,"dissolve_ms":600,"events":events,
             "outputs":results,"same_connections":true,"stale_rejected":true,"skips":0,"retries":0})
         );
     }

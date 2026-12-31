@@ -5,6 +5,39 @@ fn status(m: &Mixer) -> Status {
 }
 
 #[test]
+fn opening_inputs_keep_only_unlocked_pcm_from_sample_zero() {
+    use orange_program::{mix::InputBlock, scene::capture::curtain::Opening};
+    for (microphone, system, expected) in [
+        (false, false, 450),
+        (true, false, 350),
+        (false, true, 150),
+        (true, true, 50),
+    ] {
+        let mut opening = Opening::default();
+        opening.audio.microphone = microphone;
+        opening.audio.system = system;
+        let mixer = Mixer::new(None);
+        if let Some(input) = opening.mute() {
+            mixer.input_mute(Edit::Mute { input }, None).unwrap();
+        }
+        let mut sources = mixer.open(None);
+        let block = |value| InputBlock {
+            pcm: [value; 1920],
+            queued: 1920,
+            consumed: 1920,
+            ..Default::default()
+        };
+        let (effective, _) = sources.lock_inputs::<1920>(0, 0, Levels::default());
+        let out = sources
+            .router
+            .mix(effective, &[[50; 1920]; 3], None, &block(100), &block(300));
+        for bus in [out.stream, out.recording, out.monitor] {
+            assert_eq!(bus.pcm, [expected; 1920]);
+        }
+    }
+}
+
+#[test]
 fn question_input_locks_both_before_recording_and_ignores_late_cleanup() {
     let mixer = Mixer::new(None);
     let mut sources = mixer.open(None);

@@ -527,6 +527,9 @@ impl Manager {
             if let Some(host) = scene_host {
                 config["scene_host"] = json!(host);
             }
+            if let Some(request) = &check {
+                crate::production::opening::apply(&mut config, request.opening_inputs);
+            }
             config["captures"] = json!(scene.bindings());
             config["scene"] = json!(scene);
         }
@@ -755,6 +758,7 @@ pub struct Relay {
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
     curtain: crate::production::curtain::Panel,
+    opening_inputs: crate::production::opening::Opening,
     scene_timers: crate::production::scene_timers::Panel,
     capture_scope: orange_capture::Scope,
     video: video::Panel,
@@ -887,6 +891,7 @@ impl Relay {
             slides: Default::default(),
             scene_text: Default::default(),
             curtain: Default::default(),
+            opening_inputs: Default::default(),
             scene_timers: Default::default(),
             video: Default::default(),
             starting: false,
@@ -2239,6 +2244,17 @@ impl Relay {
             if source == Source::Scene && draft.is_none() {
                 ui.weak("请先确认场景已保存，采集来源、素材和预览都已就绪。");
             }
+            let previous = self.opening_inputs;
+            ui.add_enabled_ui(!self.busy, |ui| {
+                crate::production::opening::show(
+                    ui,
+                    &mut self.opening_inputs,
+                    source == Source::Scene,
+                );
+            });
+            if self.opening_inputs != previous {
+                self.preflight = Default::default();
+            }
             self.timer.setup(ui);
             self.preflight.show(ui, &mut self.planner);
             let check_only = ui
@@ -2369,13 +2385,16 @@ impl Relay {
                             Source::Actor => StartSource::Actor(host.expect("actor configuration")),
                         };
                         let mix = generated.then(|| Box::new(self.mixer.selection()));
-                        let check = self.preflight.task(
+                        let mut check = self.preflight.task(
                             check_only,
                             self.timer.seconds(),
                             self.video.profile.clone(),
                             self.standby.slate.clone(),
                             self.standby.backup.selected.clone(),
                         );
+                        if source == Source::Scene {
+                            check.opening_inputs = self.opening_inputs;
+                        }
                         self.submit(Action::Start(
                             targets,
                             start_source,

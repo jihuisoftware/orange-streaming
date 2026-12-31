@@ -1056,11 +1056,17 @@ Use **柔和阴影** to add depth or **暖色光晕** to add a centered glow. Se
 
 ## 保护关键采集来源
 
+### Protect inputs before going live
+
+In local scene mode, open **开场输入保护** before the preflight check. Select windows and displays, cameras, the microphone or system audio. **保护全部输入** selects all four. Check the summary and audio routes. The worker covers the selected groups from the first frame and mutes the chosen inputs on the stream, recording and monitor from the first block. Acquisition, editor preview, clips, test tones and presenter audio can continue.
+
+Use the live picture and audio controls to review and release each group separately. A live release leaves the setup choices unchanged. Recheck the selections before every start, especially after closing the window or changing rooms. External relay, presenter-only and test signal modes bypass these options.
+
 ### Cover a group of live inputs
 
 In a local scene show, open **采集画面遮挡**. Choose **遮挡窗口和显示器** or **遮挡摄像头**. Wait for the status to settle and check both programme layouts. The neutral placeholder applies across cuts, transitions and recording. It remains in effect when the desk reattaches. Devices, local preview, audio and other layers continue. Use emergency standby if the whole programme must be hidden and muted.
 
-Review the current sources before choosing **恢复窗口和显示器…** or **恢复摄像头…**. Confirm the chosen group within ten seconds. **保持遮挡** cancels. Delayed pictures start fresh after release. Restoring the group permits its use in later scenes. A new session starts uncovered.
+Review the current sources before choosing **恢复窗口和显示器…** or **恢复摄像头…**. Confirm the chosen group within ten seconds. **保持遮挡** cancels. Delayed pictures start fresh after release. Restoring the group permits its use in later scenes. New sessions use the current opening settings.
 
 1. 在「场景制作」中选中摄像头、窗口或显示器图层，勾选「来源中断时整场切备用并静音」。默认关闭，普通来源丢失时保留其他图层与声音。可以只保护主画面。开播后修改预览，需切到直播才能生效。
 2. 受保护的图层只要在一个输出画幅启用并且不透明度大于零，失去画面就会让全部画幅进入备用。即使该图层被另一图层挡住，保护仍然有效。窗口隐藏、最小化或改变大小造成的短时缺帧也可能触发。开播与切场前仍需准备好来源。

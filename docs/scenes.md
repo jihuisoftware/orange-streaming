@@ -538,6 +538,8 @@ The [capture binding list](capture-bindings.md) uses the selected preview as the
 
 ## 0.2.13 指定采集来源中断保护
 
+Use [opening input protection](opening-inputs.md) to select capture groups and audio inputs before starting a local session. These choices stay outside the portable scene.
+
 The [capture cover](capture-curtain.md) hides camera layers independently of windows and displays. It clears delay queues before rendering while the health of protected inputs still drives standby.
 
 场景内的摄像头、窗口、显示器图层可单独勾选「来源中断时整场切备用并静音」。默认值为关闭，沿用只替换缺失图层的行为。只有开启保护才在场景清单写入 `standby_on_loss`，原有场景无需迁移。该字段可随场景包移交，原生句柄、设备标识和进程信息仍不随包传输。已开启的场景包需要 0.2.13 或更新版本。

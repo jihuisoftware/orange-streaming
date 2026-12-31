@@ -33,6 +33,18 @@ fn now_ms() -> u64 {
 }
 
 impl Bank {
+    pub(super) fn opening(mask: Mask) -> Self {
+        let pending = mask != Mask::default();
+        Self {
+            status: Status {
+                mask,
+                pending,
+                revision: u64::from(pending),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
     pub(super) fn status(&self) -> Status {
         Status {
             now_ms: now_ms(),

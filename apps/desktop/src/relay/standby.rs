@@ -464,6 +464,7 @@ mod tests {
                 Some(recording),
                 Some(Mix::default()),
                 Some(preflight::Task {
+                    opening_inputs: Default::default(),
                     end_after_secs: Some(60),
                     video: Default::default(),
                     standby: Default::default(),

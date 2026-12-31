@@ -168,6 +168,8 @@ node tools/test-support/staged-output.mjs $env:ORANGE_OUTPUT_TEST_HOME
 
 ## 同时发送多个画幅
 
+To start with picture covers or audio locks, select [开场输入保护](opening-inputs.md) before **检查本场设置**. Review the selected inputs again when starting a new session.
+
 To [cover windows and displays or cameras](capture-curtain.md) across both orientations without muting audio, open **采集画面遮挡**. Confirm the applied status in the programme monitor before changing documents.
 
 每次点击「添加推流目标」新增一个目的地，最多 16 个。可分开填写服务器和推流码，也可用遮罩输入框[拆分完整 RTMP 或 RTMPS 地址](../packaging/windows/platforms.md#目的地配置)。各路可独立选择横屏或竖屏。窗口内的推流码不保存到草稿，也不随场景导出。未主动保存时，关闭窗口或切换房间后需要重新填写。

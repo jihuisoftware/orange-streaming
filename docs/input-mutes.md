@@ -6,6 +6,8 @@ The independent studio (0.2.156) and Windows room broadcasts (0.2.157) also appl
 
 For a short live contribution, use a [timed microphone release](timed-microphone.md). It restores the lock in the media worker even if the desk disconnects.
 
+For protection from the first audio block, set [opening inputs](opening-inputs.md) before the local scene check. The review shows which sources can reach each bus with the locks applied.
+
 ## Use the controls
 
 1. Start a local scene production. In the independent studio, press **F3** with the window focused, even with the output panel closed. This requests a mute for both inputs. Repeating the key never unlocks them. You can also use the buttons in the studio or the Windows room mixer. The individual buttons let you mute just the microphone or just the system feed.

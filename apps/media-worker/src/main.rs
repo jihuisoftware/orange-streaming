@@ -2245,6 +2245,11 @@ async fn worker() -> io::Result<()> {
     if supervised && config.end_after_secs.is_some() {
         return Err(io::Error::other("local end timer requires desktop control"));
     }
+    if supervised && config.opening_inputs.active() {
+        return Err(io::Error::other(
+            "opening input protection requires desktop control",
+        ));
+    }
     if supervised && config.local_backup.is_some() {
         return Err(io::Error::other("local standby requires desktop control"));
     }
@@ -2444,6 +2449,12 @@ async fn worker() -> io::Result<()> {
         publication,
         publisher: Semaphore::new(1),
     });
+    // Install the mute before any mixer, control or output task can run.
+    if let Some(input) = room.config.opening_inputs.mute() {
+        room.mixer
+            .input_mute(orange_program::mix::input_mute::Edit::Mute { input }, None)
+            .map_err(io::Error::other)?;
+    }
     rehearsal::bind(&room);
     let background = if independent()
         && !supervised
