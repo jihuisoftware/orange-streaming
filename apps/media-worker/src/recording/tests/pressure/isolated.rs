@@ -63,6 +63,89 @@ fn healthy_gaps(name: &str) -> [u64; 2] {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "two independent portrait receivers and a delayed landscape MP4"]
+async fn file_picture_recovered_without_interrupting_receivers_25() {
+    delayed_file(25).await;
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "two independent portrait receivers and a delayed landscape MP4"]
+async fn file_picture_recovered_without_interrupting_receivers_30() {
+    delayed_file(30).await;
+}
+
+async fn delayed_file(fps: u32) {
+    use crate::native::isolated::FILE_FAULT;
+    use orange_program::video::Rate;
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let db = root.join("history");
+    let Fixture {
+        mut room,
+        rec,
+        mut journal,
+        id,
+        mut sinks,
+    } = setup(root, &db, None);
+    let mut record = spec(root);
+    record.container = Container::Mp4;
+    record.segment_seconds = 60;
+    record.canvas = Some(Canvas::Landscape);
+    let config = &mut Arc::get_mut(&mut room).unwrap().config;
+    config.video.resolution = orange_program::video::Resolution::P540;
+    config.destinations[0].canvas = Some(Canvas::Portrait);
+    config.video.rate = if fps == 25 { Rate::Fps25 } else { Rate::Fps30 };
+    config.recording = Some(record.clone());
+    config.validate().unwrap();
+    rec.start(record).unwrap();
+    let (stop, rx) = watch::channel(false);
+    let producer = tokio::spawn(crate::native::run(room.clone(), rx));
+    until(&rec, |s| {
+        s["duration_ms"].as_u64().unwrap_or_default() > 1800
+    })
+    .await;
+    FILE_FAULT.store(3, Ordering::SeqCst);
+    until(&rec, |s| {
+        s["duration_ms"].as_u64().unwrap_or_default() > 4300
+    })
+    .await;
+    let file = health("recording", "landscape", 0, false).await;
+    assert_eq!(file["file_waits"], 1, "{file}");
+    assert_eq!(file["file_completed"], 1);
+    assert_eq!(file["skipped"], 0);
+    assert_eq!(file["timing"]["late"], 0);
+    assert!(file["timing"]["peak"]["encode_us"].as_u64().unwrap() >= 70_000);
+    let public = health("programme", "portrait", 0, false).await;
+    assert_eq!(public["file_waits"], 0);
+    assert_eq!(public["skipped"], 0);
+    let gaps = ["wide", "tall"].map(healthy_gaps);
+    finish(stop, producer, &rec, &mut journal, &mut sinks).await;
+    let report = orange_sessions::record(&db, 1, &id).unwrap();
+    assert_eq!(report.lost, 0);
+    assert_eq!(report.recordings.len(), 1);
+    assert!(report.recordings[0].complete);
+    assert_eq!(report.outputs.len(), 2);
+    for output in &report.outputs {
+        assert_eq!(output.retries, 0);
+        assert!(output.minutes.iter().all(|m| m.skipped_frames == 0));
+    }
+    let files = [
+        PathBuf::from(&report.recordings[0].path),
+        root.join("wide.flv"),
+        root.join("tall.flv"),
+    ];
+    let pictures = files.each_ref().map(|path| check_cadence(path, 0, fps).0);
+    let audio = files.each_ref().map(|path| check_healthy_audio(path));
+    assert!(pictures.into_iter().all(|n| n >= fps as usize * 3));
+    assert!(audio.into_iter().all(|n| n > 140));
+    eprintln!(
+        "File wait evidence {}",
+        json!({"fps":fps,"delay_ms":70,"file":file,
+        "receiver_gaps_ms":gaps,"pictures":pictures,"audio":audio,"sealed":1,
+        "public_skips":0,"retries":0,"lost":report.lost})
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "isolated primary encoder at 30 fps, shared recorder and two local receivers"]
 async fn primary_codec_loss_resumes_shared_recording_without_interrupting_portrait() {
     use crate::native::isolated::WIDE_FAULT;

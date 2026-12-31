@@ -9,6 +9,7 @@ use orange_program::video::Profile;
 use serde_json::{Value, json};
 use std::time::Instant;
 
+mod deferred;
 #[cfg(test)]
 mod tests;
 
@@ -34,7 +35,13 @@ pub(crate) static TALL_FAULT: std::sync::atomic::AtomicU8 = std::sync::atomic::A
 #[cfg(all(test, windows))]
 pub(crate) static WIDE_FAULT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
+#[cfg(all(test, windows))]
+pub(crate) static FILE_FAULT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 pub(super) struct Lane {
+    pending: Option<deferred::Pending>,
+    permit: Option<(crate::recording::Permit, Instant)>,
+    file_waits: u64,
+    file_completed: u64,
     pub(super) codec: parallel::Lane,
     canvas: Canvas,
     role: Role,
@@ -55,6 +62,10 @@ impl Lane {
         let header = codec.header.clone();
         Ok((
             Self {
+                pending: None,
+                permit: None,
+                file_waits: 0,
+                file_completed: 0,
                 codec,
                 canvas,
                 role,
@@ -74,18 +85,25 @@ impl Lane {
     pub(super) fn request_join(&mut self) {
         self.codec.request_join();
     }
-    pub(super) fn begin(&mut self, at: u64, pixels: &mut Vec<u8>) {
+    pub(super) fn begin(
+        &mut self,
+        at: u64,
+        pixels: &mut Vec<u8>,
+        feed: &Feed,
+        cover_changed: bool,
+    ) {
+        if !self.prepare_file(feed, cover_changed) {
+            return;
+        }
         #[cfg(all(test, windows))]
         if self.gap.is_none() {
             let fault = match self.role {
-                Role::Clean => Some(&CLEAN_FAULT),
-                Role::Programme if self.canvas == Canvas::Portrait => Some(&TALL_FAULT),
-                Role::Programme => Some(&WIDE_FAULT),
-                _ => None,
+                Role::Clean => &CLEAN_FAULT,
+                Role::Programme if self.canvas == Canvas::Portrait => &TALL_FAULT,
+                Role::Programme => &WIDE_FAULT,
+                Role::Recording => &FILE_FAULT,
             };
-            if let Some(fault) = fault {
-                self.codec.fault = fault.swap(0, std::sync::atomic::Ordering::SeqCst);
-            }
+            self.codec.fault = fault.swap(0, std::sync::atomic::Ordering::SeqCst);
         }
         if self.gap.is_some() {
             self.codec.request_keyframe();
@@ -98,12 +116,16 @@ impl Lane {
     pub(super) fn status(&self) -> Value {
         json!({"canvas":self.canvas,"role":self.role.name(),"cause":self.cause,"gaps":self.count,"skipped":self.missed,
             "timing":self.codec.timing,
+            "file_waits":self.file_waits,"file_completed":self.file_completed,"file_pending":self.pending.is_some(),
             "recovering":self.recovering(),"closed":self.blocked==Some(Miss::Closed),
             "duration_ms":self.gap.map_or(self.last_ms,|t|t.elapsed().as_millis() as u64)})
     }
     fn miss(&mut self, why: Miss, feed: &Feed) {
+        feed.encoder_gap(self.gap.is_none());
+        self.note_miss(why);
+    }
+    fn note_miss(&mut self, why: Miss) {
         let first = self.gap.is_none();
-        feed.encoder_gap(first);
         self.missed += 1;
         self.blocked = Some(why);
         if first {
@@ -126,12 +148,18 @@ impl Lane {
         at: u64,
         pixels: &mut Vec<u8>,
         pcm: &[i16],
+        sound: &super::AudioPackets,
     ) -> Result<bool> {
+        if self.pending.is_some() {
+            self.flush_file(until, feed, at);
+            self.begin(at, pixels, feed, false);
+        }
         let packets = match self
             .blocked
             .map_or_else(|| self.codec.finish(at, pixels, until), Err)
         {
             Ok(packets) => packets,
+            Err(Miss::Late) if self.stage_file(at, sound, pcm) => return Ok(false),
             Err(why) => {
                 self.miss(why, feed);
                 return Ok(false);

@@ -469,6 +469,17 @@ fn audio_review_matches_decoded_stream_and_recording() {
     observation::report(&live);
     let lanes = live["programme"]["encoder_health"].as_array().unwrap();
     let timing = |canvas: &str| &lanes.iter().find(|v| v["canvas"] == canvas).unwrap()["timing"];
+    let local = lanes.iter().find(|l| l["canvas"] == "landscape").unwrap();
+    assert_eq!(local["role"], "recording");
+    assert!(
+        lanes.iter().all(|l| l["skipped"] == 0),
+        "encoder skipped a live picture"
+    );
+    let pending = local["file_pending"].as_bool().unwrap();
+    assert_eq!(
+        local["file_waits"].as_u64().unwrap(),
+        local["file_completed"].as_u64().unwrap() + u64::from(pending)
+    );
     let portrait = timing("portrait");
     let landscape = timing("landscape");
     let opening = &portrait["opening"];
@@ -562,6 +573,8 @@ fn audio_review_matches_decoded_stream_and_recording() {
         "os":std::env::consts::OS,"audio":plan,"hidden_video_warning":true,
         "clean_overlay_warning":true,"monitor":monitor,
         "local_frames":local_frames,"remote_frames":remote_frames,"flash_changes":flashes,
+        "file_waits":local["file_waits"],"file_completed":local["file_completed"],
+        "file_pending":pending,"encoder_skips":0,
         "portrait_opening":opening,"portrait_reused":reused,"landscape_live":true,"portrait_hidden":true,
         "preflight_connections":0,"recorded_peak":recorded,"streamed_peak":streamed})
     );

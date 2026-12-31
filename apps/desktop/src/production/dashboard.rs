@@ -103,6 +103,22 @@ fn encoder_label(item: &Value) -> Option<String> {
     Some(format!("{} {route}", canvas.label()))
 }
 
+fn file_waits(item: &Value) -> Option<String> {
+    if !matches!(item["role"].as_str(), Some("clean" | "recording")) {
+        return None;
+    }
+    let waits = item["file_waits"].as_u64().filter(|&n| n > 0)?;
+    let completed = item["file_completed"].as_u64().filter(|&n| n <= waits)?;
+    let pending = if item["file_pending"] == true {
+        " · 等待上一帧"
+    } else {
+        ""
+    };
+    Some(format!(
+        "延迟编码 {waits} 帧 · 按原时间写回 {completed} 帧{pending}"
+    ))
+}
+
 pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
     work::show(ui, programme);
     let Some(items) = programme["encoder_health"].as_array() else {
@@ -112,6 +128,11 @@ pub(crate) fn encoders(ui: &mut egui::Ui, programme: &Value) {
         let Some(label) = encoder_label(item) else {
             continue;
         };
+        if let Some(detail) = file_waits(item) {
+            ui.weak(format!("{label} · {detail}")).on_hover_text(
+                "录像使用下一帧的剩余时间等待编码，超过时限会分段。请核对实际文件。",
+            );
+        }
         let Some(gaps) = item["gaps"].as_u64().filter(|n| *n > 0) else {
             continue;
         };
@@ -462,6 +483,17 @@ pub(crate) fn storage(ui: &mut egui::Ui, r: &Value, state: &str) {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn deferred_counts_are_specific_to_private_recordings() {
+        let mut item =
+            json!({"role":"recording","file_waits":2,"file_completed":1,"file_pending":true});
+        assert!(file_waits(&item).unwrap().contains("等待上一帧"));
+        item["role"] = "programme".into();
+        assert!(file_waits(&item).is_none());
+        item["role"] = "clean".into();
+        item["file_completed"] = 3.into();
+        assert!(file_waits(&item).is_none());
+    }
     #[test]
     fn recovery_warning_identifies_the_correct_picture_on_a_shared_canvas() {
         let mut s = json!({"programme":{"encoder_health":[

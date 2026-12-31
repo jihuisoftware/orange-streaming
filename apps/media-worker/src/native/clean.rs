@@ -32,11 +32,15 @@ impl Lane {
     pub(super) fn status(&self) -> serde_json::Value {
         self.encoder.status()
     }
-    pub(super) fn begin(&mut self, at: u64) {
+    pub(super) fn flush_file(&mut self, until: std::time::Instant, end: u64) {
+        self.encoder.flush_file(until, &self.feed, end);
+    }
+    pub(super) fn begin(&mut self, at: u64, cover_changed: bool) {
         if self.feed.take_backup_keyframe() {
             self.encoder.request_keyframe();
         }
-        self.encoder.begin(at, &mut self.pixels)
+        self.encoder
+            .begin(at, &mut self.pixels, &self.feed, cover_changed)
     }
     pub(super) fn publish(
         &mut self,
@@ -47,7 +51,7 @@ impl Lane {
     ) -> Result<()> {
         if self
             .encoder
-            .finish(until, &self.feed, at, &mut self.pixels, recording)?
+            .finish(until, &self.feed, at, &mut self.pixels, recording, sound)?
         {
             self.audio(sound)?;
         }

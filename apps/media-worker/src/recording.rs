@@ -1,5 +1,7 @@
 //! The encoder never waits for file I/O. A slow recorder is closed rather
 //! than dropping individual dependent frames or blocking the RTMP senders.
+mod deferred;
+pub(crate) use deferred::Permit;
 mod marks;
 mod replay;
 mod retention;
@@ -514,11 +516,6 @@ impl Recorder {
         msg: &Message,
         pcm: Option<(u64, &[i16])>,
     ) {
-        let key = match msg {
-            Message::Video(_, data) if data.get(1) == Some(&1) => data[0] == 0x17,
-            Message::Audio(_, data) if data.get(1) == Some(&1) => false,
-            _ => return,
-        };
         let mut guard = self.job.lock().unwrap();
         if let Some(job) = guard.as_mut()
             && job.tx.is_some()
@@ -528,56 +525,64 @@ impl Recorder {
             if job.stop_if_due() {
                 return;
             }
-            let (split, recovery) = {
-                let mut progress = job.shared.progress.lock().unwrap();
-                let waiting = progress.recovering()
-                    && progress.split.phase == orange_program::recording::split::Phase::Waiting;
-                let tag = if key && headers.audio.is_some() && headers.video.is_some() {
-                    progress.claim_split()
-                } else {
-                    None
-                };
-                if waiting && tag.is_none() && matches!(msg, Message::Video(..)) {
-                    progress.discard_video();
-                }
-                (tag, waiting)
-            };
-            if recovery {
-                // No pre-fault tail or pending replay may cross a disk gap.
-                job.replay.disable();
-                job.tail = Default::default();
-                if split.is_none() {
-                    return;
-                }
-                job.monitor_epoch = job.monitor_epoch.saturating_add(1);
-            }
-            // The stop/pause lock also admits the matching recording mix.
-            // A cut cannot include a later frame even while RTMP continues.
-            match (msg, pcm) {
-                (Message::Video(ts, _), Some((at, data))) => {
-                    if (ts.wrapping_sub((at / 48) as u32) as i32).unsigned_abs() <= 1 {
-                        job.tail.picture(at, data);
-                    } else {
-                        job.tail = Default::default();
-                    }
-                }
-                (Message::Audio(ts, _), _) => job.tail.audio(*ts),
-                _ => {}
-            }
-            let snapshot = key.then(|| {
-                Box::new(Headers {
-                    metadata: None,
-                    video: headers.video.clone(),
-                    audio: headers.audio.clone(),
-                })
-            });
-
-            job.enqueue(Item::Media(msg.clone(), snapshot, split));
-            if job.tx.is_some() {
-                job.replay.push_frame(headers, msg, key, &job.tail);
+            Self::push(job, headers, msg, pcm);
+        }
+    }
+    fn push(job: &mut Job, headers: &Headers, msg: &Message, pcm: Option<(u64, &[i16])>) {
+        let key = match msg {
+            Message::Video(_, data) if data.get(1) == Some(&1) => data[0] == 0x17,
+            Message::Audio(_, data) if data.get(1) == Some(&1) => false,
+            _ => return,
+        };
+        let (split, recovery) = {
+            let mut progress = job.shared.progress.lock().unwrap();
+            let waiting = progress.recovering()
+                && progress.split.phase == orange_program::recording::split::Phase::Waiting;
+            let tag = if key && headers.audio.is_some() && headers.video.is_some() {
+                progress.claim_split()
             } else {
-                job.replay.disable();
+                None
+            };
+            if waiting && tag.is_none() && matches!(msg, Message::Video(..)) {
+                progress.discard_video();
             }
+            (tag, waiting)
+        };
+        if recovery {
+            // No pre-fault tail or pending replay may cross a disk gap.
+            job.replay.disable();
+            job.tail = Default::default();
+            if split.is_none() {
+                return;
+            }
+            job.monitor_epoch = job.monitor_epoch.saturating_add(1);
+        }
+        // The stop/pause lock also admits the matching recording mix.
+        // A cut cannot include a later frame even while RTMP continues.
+        match (msg, pcm) {
+            (Message::Video(ts, _), Some((at, data))) => {
+                if (ts.wrapping_sub((at / 48) as u32) as i32).unsigned_abs() <= 1 {
+                    job.tail.picture(at, data);
+                } else {
+                    job.tail = Default::default();
+                }
+            }
+            (Message::Audio(ts, _), _) => job.tail.audio(*ts),
+            _ => {}
+        }
+        let snapshot = key.then(|| {
+            Box::new(Headers {
+                metadata: None,
+                video: headers.video.clone(),
+                audio: headers.audio.clone(),
+            })
+        });
+
+        job.enqueue(Item::Media(msg.clone(), snapshot, split));
+        if job.tx.is_some() {
+            job.replay.push_frame(headers, msg, key, &job.tail);
+        } else {
+            job.replay.disable();
         }
     }
     pub fn encoder_gap(&self, canvas: Option<Canvas>) {

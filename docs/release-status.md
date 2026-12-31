@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.192 development preview
 
+A [brief delay on a private recording](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) can finish within the following tick without splitting the file. Network sends keep the shared 55 ms budget. Check the recording counters and saved files. Native Mac verification remains open.
+
 The [microphone protection check](timed-microphone.md#read-the-nine-protected-blocks) now uses the scene mixer's I/O and timer configuration and records each of the nine protected reads. Both Mac architectures need native retesting after earlier interruptions.
 
 [Live handoffs](node-transfers.md#capacity-during-a-handoff) now protect the last target slot while the old publisher stops. This preview needs [team schema 28](team-upgrades.md). The earlier 0.2.192 preview used schema 27. Check the binary before deploying.

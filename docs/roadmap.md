@@ -374,7 +374,7 @@ The Windows development preview adds [black and still picture alerts](picture-wa
 
 [Parallel encoding and frame timing](parallel-encoding.md) overlap work for different pictures while keeping one programme clock. Both the live desk and the native trial report can show the three stages of the slowest frame.
 
-[Multi-output encoder recovery](recording-encoder-recovery.md) bounds the wait for independent pictures. A stalled clean encoder can recover into a new recording part while healthy publishers continue.
+[Multi-output encoder recovery](recording-encoder-recovery.md) bounds the wait for independent pictures. A stalled clean encoder can recover into a new recording part while healthy publishers continue. For a [brief local recording delay](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording), verify one sealed file with the original video and AAC timestamps at both rates and two uninterrupted receivers. Retain the 55 ms shared wait, one request per encoder, the current-keyframe recovery rule and isolation across pause, replacement, cover and timed stop.
 
 [Local-time scene changes](clock-takes.md) let a running studio or room session start a reviewed transition at a fixed local time. The worker retains the absolute deadline after the desk detaches and cancels a missed cue.
 

@@ -9,6 +9,9 @@ function route(r, host, arch) {
         !positive(r.local_frames, 2000) || r.local_frames <= 80 ||
         !positive(r.remote_frames, 2000) || r.remote_frames <= 80 ||
         !positive(r.flash_changes, r.local_frames) || r.flash_changes < 4) return false;
+    const validCount = n => Number.isSafeInteger(n) && n >= 0 && n <= 2000;
+    if (!validCount(r.file_waits) || !validCount(r.file_completed) || r.encoder_skips !== 0 ||
+        typeof r.file_pending !== "boolean" || r.file_completed + Number(r.file_pending) !== r.file_waits) return false;
     const monitor = r.monitor;
     if (monitor?.rate !== 48000 || monitor.blocks !== 75 || monitor.samples !== 144000 ||
         !positive(monitor.peak, 32768) || monitor.peak <= 500 ||
@@ -89,7 +92,7 @@ export class RouteReports {
 
     summary() {
         const r = this.#route;
-        const base = `Silent recording ${r.local_frames} pictures, ${r.flash_changes} flash changes, hidden video on ${r.remote_frames} portrait pictures, audio peak ${r.streamed_peak}, monitor peak ${r.monitor.peak}`;
+        const base = `Silent recording ${r.local_frames} pictures, ${r.flash_changes} flash changes, hidden video on ${r.remote_frames} portrait pictures, audio peak ${r.streamed_peak}, monitor peak ${r.monitor.peak}, file pictures recovered ${r.file_completed}/${r.file_waits} at snapshot`;
         return r.portrait_opening
             ? base + `, prepared portrait in ${r.portrait_opening.elapsed_us} us, reused ${r.portrait_reused} pictures` : base;
     }

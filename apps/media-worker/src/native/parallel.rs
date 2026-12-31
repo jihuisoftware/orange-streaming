@@ -131,6 +131,7 @@ fn encode(codec: &mut impl Codec, request: &Request) -> Result<Vec<Message>> {
     match request.fault {
         1 => thread::sleep(Duration::from_millis(630)),
         2 => return Err("simulated local codec failure".into()),
+        3 => thread::sleep(Duration::from_millis(70)),
         _ => {}
     }
     #[cfg(any(target_os = "macos", test))]
@@ -416,6 +417,20 @@ impl Lane {
         self.next = at + self.step;
         self.state = State::Waiting(at, len);
         Ok(())
+    }
+    // Only a private file may collect the preceding tick, and only
+    // before another begin(). Its returned pixels must never overwrite
+    // the next picture that has already been composed.
+    pub(super) fn finish_previous(
+        &mut self,
+        at: u64,
+        until: Instant,
+    ) -> std::result::Result<Vec<Message>, Miss> {
+        if self.state != State::Late || at.checked_add(self.step) != Some(self.next) {
+            return Err(Miss::Order);
+        }
+        self.state = State::Waiting(at, 0);
+        self.finish(at, &mut Vec::new(), until)
     }
     pub(super) fn finish(
         &mut self,

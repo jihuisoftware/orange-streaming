@@ -209,12 +209,13 @@ fn capture_still(still: Option<crate::listen::still::Shot>, variants: &[Variant]
     }
 }
 
+const VIDEO_WAIT: Duration = Duration::from_millis(55);
 struct Delivery {
     any: bool,
     all: bool,
 }
 fn finish_audio<const N: usize>(
-    variants: &[Variant],
+    variants: &mut [Variant],
     audio: &mut AudioOutputs<N>,
     recorder: &crate::recording::Recorder,
     end: u64,
@@ -222,6 +223,16 @@ fn finish_audio<const N: usize>(
     // A remote publisher must stop immediately on loss of its grant.
     if end == 0 || crate::supervisor::has_lease() {
         return Ok(());
+    }
+    // Complete a possible last file picture before draining its AAC tail.
+    let until = std::time::Instant::now() + VIDEO_WAIT;
+    for variant in variants.iter_mut() {
+        if let Encoder::Concurrent(lane) = &mut variant.encoder {
+            lane.flush_file(until, &variant.feed, end);
+        }
+        if let Some(private) = &mut variant.private {
+            private.flush_file(until, end);
+        }
     }
     let packets = audio.finish(end, recorder)?;
     for variant in variants {
@@ -250,56 +261,63 @@ fn publish(
 ) -> Result<Delivery> {
     // A single deadline for all video work on this tick, including the
     // private recording. Outstanding requests are only polled on later ticks.
-    let until = std::time::Instant::now() + Duration::from_millis(55);
+    let until = std::time::Instant::now() + VIDEO_WAIT;
     let mut sent = 0;
     let mut disabled = 0;
     let multiple = variants.len() > 1;
     // The picture and monitor checks have released this tick's buffers.
     for v in variants.iter_mut().filter(|v| !v.failed) {
         if let Some(private) = &mut v.private {
-            private.begin(at);
+            private.begin(at, v.refresh);
         }
         if let Encoder::Concurrent(lane) = &mut v.encoder {
-            lane.begin(at, &mut v.rgba);
+            lane.begin(at, &mut v.rgba, &v.feed, v.refresh);
         }
     }
-    for v in &mut *variants {
-        if v.failed {
-            disabled += 1;
-            continue;
-        }
-
-        let result = (|| -> Result<bool> {
-            match &mut v.encoder {
-                Encoder::Direct(enc) => {
-                    for packet in enc.frame(&v.rgba)? {
-                        v.feed.native_picture(packet, at, recording)?;
-                    }
-                }
-                Encoder::Concurrent(lane) => {
-                    if !lane.finish(until, &v.feed, at, &mut v.rgba, recording)? {
-                        return Ok(false);
-                    }
-                }
-                #[cfg(windows)]
-                Encoder::Hardware(lane) => {
-                    if !lane.finish(until, &v.feed, at, recording)? {
-                        return Ok(false);
-                    }
-                }
-            }
-            v.feed.audio(&sound.stream, sound.recording.as_deref())?;
-            Ok(true)
-        })();
-        match result {
-            Ok(true) => sent += 1,
-            Ok(false) => (),
-            Err(_) if v.clean_only && multiple => {
-                v.feed.recording_video_failed();
-                v.failed = true;
+    // Return network packets before giving a recording-only picture
+    // any remaining time. Both passes use the exact same deadline.
+    for file in [false, true] {
+        for v in variants
+            .iter_mut()
+            .filter(|v| matches!(&v.encoder,Encoder::Concurrent(lane) if lane.file_only()) == file)
+        {
+            if v.failed {
                 disabled += 1;
+                continue;
             }
-            Err(e) => return Err(e),
+
+            let result = (|| -> Result<bool> {
+                match &mut v.encoder {
+                    Encoder::Direct(enc) => {
+                        for packet in enc.frame(&v.rgba)? {
+                            v.feed.native_picture(packet, at, recording)?;
+                        }
+                    }
+                    Encoder::Concurrent(lane) => {
+                        if !lane.finish(until, &v.feed, at, &mut v.rgba, recording, sound)? {
+                            return Ok(false);
+                        }
+                    }
+                    #[cfg(windows)]
+                    Encoder::Hardware(lane) => {
+                        if !lane.finish(until, &v.feed, at, recording)? {
+                            return Ok(false);
+                        }
+                    }
+                }
+                v.feed.audio(&sound.stream, sound.recording.as_deref())?;
+                Ok(true)
+            })();
+            match result {
+                Ok(true) => sent += 1,
+                Ok(false) => (),
+                Err(_) if v.clean_only && multiple => {
+                    v.feed.recording_video_failed();
+                    v.failed = true;
+                    disabled += 1;
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
     // Deliver public output first. Private transport errors stay confined
@@ -784,7 +802,7 @@ async fn produce<const N: usize>(
             deadline = Instant::now();
         }
     }
-    finish_audio(&variants, &mut audio, &room.recorder, tick * N as u64)
+    finish_audio(&mut variants, &mut audio, &room.recorder, tick * N as u64)
 }
 
 // A preview never opens an encoder, allocates a network feed or journals a show.
@@ -959,7 +977,7 @@ async fn broadcast_scene<const N: usize>(
             if stopping {
                 // Do not generate an extra video frame or read new inputs.
                 // Drain only pending AAC for the programme already produced.
-                let result = finish_audio(&variants, &mut audio, &room.recorder, sample);
+                let result = finish_audio(&mut variants, &mut audio, &room.recorder, sample);
                 s.playlist_stop.publish(result.is_ok());
                 let _ = stop.wait_for(|value| *value).await;
                 return result;
@@ -1255,5 +1273,5 @@ async fn broadcast_scene<const N: usize>(
         }
         tick += 1;
     }
-    finish_audio(&variants, &mut audio, &room.recorder, tick * N as u64)
+    finish_audio(&mut variants, &mut audio, &room.recorder, tick * N as u64)
 }

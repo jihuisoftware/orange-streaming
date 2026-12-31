@@ -2,6 +2,26 @@ use super::*;
 use bytes::Bytes;
 use std::rc::Rc;
 
+// Hold a synthetic packet until the test explicitly releases it. This
+// exercises the same channels and timeout path without depending on load.
+impl Lane {
+    pub(in crate::native) fn file_test_codec() -> (Self, Receiver<bool>, SyncSender<()>) {
+        let (entered, started) = mpsc::sync_channel(1);
+        let (release, resume) = mpsc::sync_channel(1);
+        let mut gates = Some((entered, resume));
+        let lane = Lane::start(1920, move || {
+            let (entered, resume) = gates.take().ok_or("one codec")?;
+            Ok(Local {
+                entered,
+                resume,
+                calls: Rc::new(std::cell::Cell::new(40)),
+            })
+        })
+        .unwrap();
+        (lane, started, release)
+    }
+}
+
 // A non-Send codec verifies that only owned pixels and packets cross threads.
 struct Local {
     calls: Rc<std::cell::Cell<u32>>,
@@ -123,6 +143,53 @@ fn codec_startup_error_is_returned_to_the_programme() {
     assert!(
         matches!(Lane::start::<Local>(1920,||Err("device unavailable".into())),Err(e) if e.to_string()=="device unavailable")
     );
+}
+
+#[test]
+fn file_completion_is_for_the_original_request_only_and_preserves_the_next_pixels() {
+    for step in [1600, 1920] {
+        let (entered, started) = mpsc::sync_channel(1);
+        let (release, resume) = mpsc::sync_channel(1);
+        let mut input = Some((entered, resume));
+        let mut lane = Lane::start(step, move || {
+            let (entered, resume) = input.take().ok_or("one codec")?;
+            Ok(Local {
+                entered,
+                resume,
+                calls: Rc::default(),
+            })
+        })
+        .unwrap();
+        let mut pixels = vec![22, 0, 0, 255];
+        lane.begin(0, &mut pixels).unwrap();
+        started.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert!(matches!(
+            lane.finish(0, &mut pixels, Instant::now()),
+            Err(Miss::Late)
+        ));
+        pixels.copy_from_slice(&[42, 0, 0, 255]);
+        assert!(matches!(
+            lane.finish_previous(step, Instant::now()),
+            Err(Miss::Order)
+        ));
+        release.send(()).unwrap();
+        let packets = lane
+            .finish_previous(0, Instant::now() + Duration::from_secs(1))
+            .unwrap();
+        assert!(matches!(&packets[0],Message::Video(0,data) if data[0]==22));
+        assert!(matches!(
+            lane.finish_previous(0, Instant::now()),
+            Err(Miss::Order)
+        ));
+        lane.begin(step, &mut pixels).unwrap();
+        assert!(!started.recv_timeout(Duration::from_secs(1)).unwrap());
+        release.send(()).unwrap();
+        let packets = lane
+            .finish(step, &mut pixels, Instant::now() + Duration::from_secs(1))
+            .unwrap();
+        assert!(matches!(&packets[0],Message::Video(1,data) if data[0]==42));
+        assert_eq!(lane.timing.replies, 2);
+    }
 }
 
 #[test]

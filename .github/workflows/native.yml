@@ -258,6 +258,17 @@ jobs:
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'
           node tools/test-support/native-check.mjs windows-routes cargo test --locked -p orange-media-worker --test interop -- --ignored --exact --nocapture --test-threads=1 preflight::audio_review_matches_decoded_stream_and_recording preflight::estimates_network_and_storage_before_publishing
+      - name: Keep private recordings continuous through a short encoder delay
+        run: |
+          foreach ($fps in 25, 30) {
+            $case = "recording::tests::pressure::isolated::file_picture_recovered_without_interrupting_receivers_$fps"
+            $log = cargo test --locked --workspace --bin orange-media-worker -- --exact --ignored --nocapture $case 2>&1
+            if ($LASTEXITCODE -ne 0 -or !($log -match 'File wait evidence ')) {
+              $log | Select-String 'panicked at|assertion|^test result:'
+              throw "No verified private recording at $fps fps"
+            }
+            $log | Select-String 'File wait evidence '
+          }
       - name: Measure all three speech EQ bands on live audio, monitor and recording
         run: |
           $env:ORANGE_TEST_PROGRAM_WORKER = Join-Path $env:ORANGE_PORTABLE 'orange-media-worker.exe'

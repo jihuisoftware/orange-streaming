@@ -40,7 +40,7 @@ The stages are wall-clock intervals on the programme thread. A slow frame does n
 
 Each concurrent encoder opens and releases its own native objects. At most one frame per encoder is outstanding. For each native request the worker transfers ownership of the RGBA buffer and gets it back together with the encoded packets. A verified local match keeps the buffer on the programme thread. Only the programme thread can send them. A new tick cannot overtake the current one. Keyframe requests travel with the intended frame. A shared-canvas clean recording has its own pixels, encoder headers and local feed. Public output is delivered before collecting that private result. A failed private branch is disconnected without falling back to the public pixels.
 
-Concurrent encoders share a 55 ms wait budget for each tick. See [recovery when an encoder stalls](recording-encoder-recovery.md) for late frame handling, keyframe requirements and recording boundaries. External RTMP passthrough does not use this path.
+Concurrent encoders share a 55 ms wait budget for each tick. When a concurrent picture belongs exclusively to an active local recording, [one uncompleted frame](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) can use the remaining time on the next tick after network delivery. See [recovery when an encoder stalls](recording-encoder-recovery.md) for late frame handling, keyframe requirements and recording boundaries. External RTMP passthrough does not use this path.
 
 ## Native frame preparation
 

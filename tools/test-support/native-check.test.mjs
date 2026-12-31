@@ -248,6 +248,7 @@ function routes(mac, change = () => {}) {
         preflight_connections:0, hidden_video_warning:true, clean_overlay_warning:true, landscape_live:true, portrait_hidden:true,
         monitor:{rate:48000, blocks:75, samples:144000, audible_blocks:9, peak:4096},
         local_frames:103, remote_frames:102, flash_changes:8, streamed_peak:4160, recorded_peak:0,
+        file_waits:1, file_completed:1, file_pending:false, encoder_skips:0,
         portrait_reused:mac ? 90 : 0,
         portrait_opening:mac ? {ready:true, renders:1, frames:25, elapsed_us:204010} : null};
     const capacity = {version, destinations:16, loopback:1, minutes:240, network_kbps:38940,
@@ -263,12 +264,15 @@ test("route checks require both decoded views, separate mixes and the full offli
         const d = routes(mac);
         assert.deepEqual(d.annotations(0),[]);
         assert.match(d.notices()[0], /103 pictures.*102 portrait pictures, audio peak 4160/);
+        assert.match(d.notices()[0], /file pictures recovered 1\/1/);
+        assert.deepEqual(routes(mac,a=>{a.file_pending=true; a.file_completed=0;}).annotations(0),[]);
         if (mac) assert.match(d.notices()[0], /prepared portrait in 204010 us, reused 90 pictures/);
         for (const change of [
             a => delete a.monitor, a => a.monitor.rate=44100, a => a.monitor.blocks=74,
             a => a.monitor.samples=144001, a => a.monitor.audible_blocks=1, a => a.monitor.audible_blocks=76,
             a => a.monitor.peak=500, a => a.monitor.peak=32769, a => a.clean_overlay_warning=false,
             a => a.recorded_peak=1, a => a.streamed_peak=500, a => a.flash_changes=3,
+            a => a.file_waits=-1, a => a.file_completed=0, a => a.file_pending="false", a => a.encoder_skips=1,
             a => a.landscape_live=false, a => a.portrait_hidden=false,
             a => a.audio.recording.media.push(1), a => a.audio.stream.microphone=true,
             a => a.version="old", a => a.local_frames=80, a => a.remote_frames="81",

@@ -169,6 +169,33 @@ impl Feed {
         (headers.clone(), receiver)
     }
 
+    pub fn file_permit(&self) -> Option<crate::recording::Permit> {
+        if !self.record || self.canvas.is_none() || self.tx.receiver_count() != 0 {
+            return None;
+        }
+        self.recorder.permit_picture(self.canvas)
+    }
+
+    /// This picture has no network delivery path. Do not rebroadcast it,
+    /// update the public decoder headers or advance subscriber sequence numbers.
+    pub fn finish_file_picture(
+        &self,
+        permit: &crate::recording::Permit,
+        picture: &Message,
+        pcm: (u64, &[i16]),
+        audio: &[Message],
+    ) -> bool {
+        let headers = self.headers.lock().unwrap();
+        self.record
+            && self.tx.receiver_count() == 0
+            && self
+                .recorder
+                .finish_picture(permit, &headers, picture, pcm, audio)
+    }
+    pub fn abandon_file_picture(&self, permit: &crate::recording::Permit) {
+        self.recorder.abandon_picture(permit);
+    }
+
     pub fn encoder_gap(&self, first: bool) {
         self.video_number.fetch_add(1, Ordering::Relaxed);
         if first && self.record {
