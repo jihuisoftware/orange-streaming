@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Schedule scene and mix together (0.2.188 development preview)
+
+[Source 5e879dd8](https://github.com/jihuisoftware/orange-streaming/commit/5e879dd8d5822bd1dd94687f1addb6ebdf8f2a1d) · [Operator guide](automatic-mix.md) · [Measurements and hashes](evidence/windows-automatic-mix-0.2.188.json)
+
+- In the studio and Windows scene rooms a one-shot schedule can recall mix A or B. The worker checks for changes while waiting and at entry. A stale recall cancels the whole operation. History reports the intended slot, trigger and outcome.
+- At 25 and 30 fps the first linked take occurred exactly 480,000 samples after arming with the studio disconnected. A second scheduled mix applied on an early take during a paused countdown. Frame colours on both RTMP receivers and MP4 matched the mixer boundaries. The raw monitor had the expected tone or silence on both sides of each cut.
+- After pausing and resuming a trimmed clip, video and mix both changed at the expected samples of 489,600 and 484,800 in the two trials. The Windows room cancelled a stale schedule, preserved master mute on a new one and sealed the same recording.
+- Verified 11 files and the embedded sample in `target/portable-0.2.188-auto-mix/orange-streaming.exe`. A separate 720p25 check recorded 10,069 ms at 25.03 fps. Windows workspace tests passed 1,251 with 429 ignored. Five selected integration tests passed separately. Formatting and strict Windows Clippy passed. Both Mac targets passed strict Clippy for the desktop, worker, programme and session crates.
+- Earlier native playlist receiver checks remain open. The [Intel Mac run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52880610866/job/163719438856) reported two skipped frames at 25 fps and a peak encode time of 137,762 µs. The [Apple silicon run](https://github.com/jihuisoftware/orange-streaming/actions/runs/52889770941/job/163745736315) reported two skipped frames at 30 fps and a peak of 90,781 µs. Both reported zero lagged packets. This revision still needs native Mac checks, real equipment and account trials, endurance, installation and upgrade validation.
+
 ## 2026-12-31 · Recall a mix on scene entry (0.2.188 development preview)
 
 [Source b1ca6ae9](https://github.com/jihuisoftware/orange-streaming/commit/b1ca6ae91ee6553cd16fea1dd266292750c62de9) · [Operator guide](scene-mix-take.md) · [Measurements and hashes](evidence/windows-scene-mix-take-0.2.188.json)
