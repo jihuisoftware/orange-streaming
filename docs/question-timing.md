@@ -29,4 +29,6 @@ $env:ORANGE_OUTPUT_TEST_HOME = (New-Item -ItemType Directory -Path (Join-Path $e
 cargo test --workspace --locked --bin orange-streaming -- --ignored --exact --nocapture production::tests::host::typed::operator_questions_measure_only_delivered_text_answers
 ```
 
+To check the timing sums and ranks independently, run `node tools/test-support/question-timing.mjs PATH` on one presenter's `timings.json` or the speech trial's `timing.json`. The report gives each stage's P50 and P95. To explain a slow answer, use the `at_onset_p95` values from the same observed turn. Adding individual stage percentiles mixes different questions. The final reviewed answer is reported separately. The file contains one trial, so its percentiles do not describe a whole platform.
+
 The [integration trial](../apps/desktop/src/production/tests/host/typed.rs) submits through the desktop's authenticated control channel. It verifies each stage total, review exclusion, independent rank calculations, duplicate submissions, clearing memory and non-silent recorded audio near each reported sample. It does not measure time to playback on a viewer's device.

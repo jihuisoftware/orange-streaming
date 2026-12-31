@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { summarize } from "./question-timing.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -10,6 +11,35 @@ import { NativeDiagnostics, lines } from "./native-check.mjs";
 const version = readFileSync("Cargo.toml", "utf8").match(/^version = "([0-9.]+)"/m)[1];
 const source = "apps/media-worker/tests/interop/storage_volume.rs";
 const launcher = "tools/test-support/native-check.mjs";
+
+test("the timing breakdown follows the actual P95 question without including review", () => {
+    const row = (generation, first, synth, p50, p95, reviewed=false) => ({
+        generation, onset_sample_48k:generation*48000, reviewed, direct_turns:Math.min(generation,2),
+        delivery_ms:10, transcription_ms:null, first_clause_ms:first, synthesis_ms:synth, playback_ms:20,
+        onset_ms:first+synth+30, p50_ms:p50, p95_ms:p95,
+        draft_ms:reviewed ? 300 : null,review_ms:reviewed ? 5000 : null,resume_ms:reviewed ? 10 : null,
+    });
+    const rows=[row(1,2300,100,2430,2430),row(2,100,2800,2430,2930),row(3,5310,200,2430,2930,true)];
+    const result=summarize(rows);
+    assert.equal(result.stages.first_clause_ms.p95,2300);
+    assert.equal(result.stages.first_clause_ms.at_onset_p95,100);
+    assert.equal(result.onset_p95_generation,2);
+    assert.equal(result.full_window,false);
+    assert.equal(result.over_3000_ms,0);
+    assert.equal(result.reviewed.review_ms,5000);
+    const speech={source:"synthetic Mandarin",model:"private",samples:rows.map(r=>({...r,
+        transcription_ms:100,onset_ms:r.onset_ms+100,p50_ms:r.p50_ms+100,p95_ms:r.p95_ms+100}))};
+    const report=summarize(speech);
+    assert.equal(report.stages.onset_ms.p95,3030);
+    assert.equal(report.over_3000_ms,1);
+    assert.doesNotMatch(JSON.stringify(report),/private/);
+    for(const patch of [{p95_ms:100},{direct_turns:3},{generation:1},{onset_sample_48k:1},
+        {first_clause_ms:0},{review_ms:0},{transcription_ms:1},{delivery_ms:"private"}]){
+        assert.throws(()=>summarize([rows[0],{...rows[1],...patch},rows[2]]));
+    }
+    assert.throws(()=>summarize(rows.slice(0,2)));
+    assert.throws(()=>summarize([...rows.slice(0,2),{...rows[2],draft_ms:0}]));
+});
 
 function microphone(fps, os = "macos", extra = {}) {
     return "Signal break evidence " + JSON.stringify({
