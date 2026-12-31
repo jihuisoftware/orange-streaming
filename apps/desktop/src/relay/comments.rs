@@ -54,6 +54,13 @@ impl Control {
             let mut owner: Option<Ack> = None;
             for mut cmd in requests {
                 let kind = cmd["command"].as_str().unwrap_or_default();
+                if kind == "renew_comment" {
+                    if owner.is_some_and(|(n, g)| cmd["number"] == n && cmd["generation"] == g) {
+                        cmd["session_id"] = session.clone().into();
+                        let _ = request(address, &token, cmd);
+                    }
+                    continue;
+                }
                 let withdrawal = kind == "withdraw_comment";
                 if kind == "take_draft" {
                     // Losing a race to model completion must not revoke our
@@ -113,6 +120,12 @@ impl Control {
         }
     }
     fn send(&mut self, cmd: Value) -> bool {
+        if cmd["command"] == "renew_comment" {
+            return self
+                .accepted
+                .is_some_and(|(n, g)| cmd["number"] == n && cmd["generation"] == g)
+                && self.commands.try_send(cmd).is_ok();
+        }
         if cmd["command"] == "take_draft" {
             return self
                 .accepted
@@ -166,7 +179,7 @@ impl Snapshot {
         json!({
             "session_id":self.session_id,"source":if age<3000{self.source.as_str()}else{"stale"},"mode":self.mode,
             "card":self.card,"gesture":self.gesture,
-            "room_comments":self.room_comments,"material_qa":self.material_qa,
+            "room_comments":self.room_comments,"comment_watch":self.room_comments["watch"],"material_qa":self.material_qa,
             "dialogue_memory":self.dialogue_memory,"mix":{"question_input":self.mix["question_input"]},
             "manual_answer_version":self.manual_answer_version,"answer_sources_version":self.answer_sources_version,
             "scene":{"version":self.scene["version"],"renderer_pid":self.scene["renderer_pid"],

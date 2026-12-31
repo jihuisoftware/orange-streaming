@@ -1,5 +1,6 @@
 //! Live-only operator inbox. Disconnect on session end, clear on revocation,
 //! and never include message text in a draft, scene bundle or journal.
+mod answer_watch;
 mod answers;
 pub(crate) mod cards;
 mod collector;
@@ -41,6 +42,7 @@ pub(crate) struct Desk {
     catalogue_digest: String,
     library: orange_program::materials::Catalog,
     answer: Option<answers::Selection>,
+    answer_watch: Option<answer_watch::Owner>,
     picking: Option<sources::Picker>,
     cards: cards::Panel,
     keywords: cards::keywords::Panel,
@@ -367,6 +369,7 @@ impl Desk {
 
     fn disconnect_all(&mut self) {
         self.mute_review = None;
+        self.answer_watch = None;
         self.answer = None;
         self.picking = None;
         for source in self.sources.values_mut() {
@@ -473,7 +476,10 @@ impl Desk {
         );
     }
     pub(crate) fn poll(&mut self, s: &Value, stopping: bool, mut send: impl FnMut(Value) -> bool) {
-        if let Some(latest) = s["room_comments"]["last"].as_u64() {
+        if let Some(latest) = s["comment_watch"]["last"]
+            .as_u64()
+            .or_else(|| s["room_comments"]["last"].as_u64())
+        {
             self.number = self.number.max(latest);
         }
         for source in self.sources.values_mut() {
@@ -488,6 +494,11 @@ impl Desk {
             self.topics = Default::default();
         }
         self.refresh_mute(s, stopping);
+        if let Some(watch) = &mut self.answer_watch
+            && (stopping || !watch.tick(&self.sources, s, &mut send))
+        {
+            self.answer_watch = None;
+        }
         self.polls.tick(&mut self.sources, s, stopping, &mut send);
         self.cards.tick(&mut self.sources, s, &mut send);
         self.keywords.tick(
@@ -631,9 +642,11 @@ impl Desk {
         if let Some(p) = &picks {
             cmd["sources"] = json!(p);
         }
+        let watch = answer_watch::Owner::prepare(&mut cmd, s, id, number, connection)?;
         if !send(cmd) {
             return Err("控制请求繁忙，请稍后再试");
         }
+        self.answer_watch = watch;
         self.picking = None;
         self.answer = Some(answers::Selection::new(
             number,

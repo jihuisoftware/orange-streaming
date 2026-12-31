@@ -44,6 +44,134 @@ fn pet_street_aliases_are_available_only_after_review() {
 pub(super) const LINE: &str = "谢谢你的提问，试播杯的颜色是橙色。";
 
 #[test]
+#[ignore = "packaged worker, local Mandarin synthesis and a loopback receiver"]
+fn an_unattended_answer_stops_even_while_the_stream_is_healthy() {
+    let (dir, editor, mut panel, asset) = setup_offline("comment-watch");
+    let mut stream = add_target(
+        &dir,
+        &mut panel,
+        Platform::Youtube,
+        Canvas::Landscape,
+        "wide",
+    );
+    begin(&mut panel, &editor);
+    let run = panel.active.as_ref().unwrap();
+    let initial = wait(run, |s| connection(s, 1).is_some());
+    let link = connection(&initial, 1).unwrap();
+    take_scene(run, &initial, &asset);
+    let (tx, rx) = mpsc::channel(16);
+    let source = panel.chat.sources.get_mut(&1).unwrap();
+    source.video = "private-video".into();
+    source.connect(Feed::new(rx).0);
+    tx.try_send(Update::Page(page(vec![text(
+        "first",
+        "private-author",
+        "private-text",
+    )])))
+    .unwrap();
+    let ready = pump(&mut panel, |d, s| {
+        d.rows().len() == 1
+            && s["scene"]["renderer_pid"].is_number()
+            && s["scene"]["pending"] == false
+    });
+    let revision = ready["handoff"]["revision"].as_u64().unwrap();
+    let row = RowId {
+        target: 1,
+        serial: panel.chat.sources[&1].inbox.pending[0].serial,
+    };
+    let mut selection = Value::Null;
+    panel
+        .chat
+        .submit_answer(row, &ready, revision, AnswerMode::Operator, None, |cmd| {
+            selection = cmd;
+            true
+        })
+        .unwrap();
+    assert!(selection["watch_ms"].is_u64());
+    let key = selection["request_id"].as_str().unwrap().to_owned();
+    let ack = panel
+        .active
+        .as_ref()
+        .unwrap()
+        .fixture_command(selection)
+        .unwrap();
+    let turn = ack["generation"].as_u64().unwrap();
+    let draft = held(&mut panel, 1);
+    let started = draft["comment_watch"]["now_ms"].as_u64().unwrap();
+    // Keep the real control loop alive beyond the initial five-second window.
+    let renewed = pump(&mut panel, |_, s| {
+        assert_eq!(s["cue"]["state"], "awaiting_review");
+        s["comment_watch"]["now_ms"].as_u64().unwrap() > started + 5600
+    });
+    assert_eq!(renewed["comment_watch"]["active"]["generation"], turn);
+    assert!(!renewed.to_string().contains(&key));
+    let request = |k: &str, n: u64, g: u64, at: u64| json!({"command":"renew_comment","request_id":k,"generation":g,"number":n,"issued_ms":at});
+    let now = renewed["comment_watch"]["now_ms"].as_u64().unwrap();
+    let run = panel.active.as_ref().unwrap();
+    for command in [
+        request("wrong", 1, turn, now),
+        request(&key, 2, turn, now),
+        request(&key, 1, turn + 1, now),
+        request(&key, 1, turn, started),
+        request(&key, 1, turn, u64::MAX),
+    ] {
+        assert_eq!(run.fixture_command(command).unwrap()["renewed"], false);
+    }
+    let review = json!({"command":"review","generation":turn,"host_revision":revision,"text":LINE.repeat(6)});
+    run.fixture_command(review.clone()).unwrap();
+    let speaking = pump(&mut panel, |d, s| {
+        s["cue"]["state"] == "speaking" && d.answer.is_none()
+    });
+    let began = speaking["cue"]["start_sample_48k"].as_u64().unwrap();
+    // Stop all desk polls, without closing the feed or requesting a withdrawal.
+    let run = panel.active.as_ref().unwrap();
+    let stopped = wait(run, |s| s["cue"]["silenced"] == true);
+    let receipt = &stopped["comment_watch"]["stop"];
+    assert_eq!(receipt["number"], 1);
+    assert_eq!(receipt["turn"], turn);
+    assert_eq!(receipt["reason"], "expired");
+    assert_eq!(receipt["sample_48k"], stopped["cue"]["silenced_sample_48k"]);
+    let at = receipt["sample_48k"].as_u64().unwrap();
+    assert!(at > began);
+    assert_eq!(stopped["comment_watch"]["active"], Value::Null);
+    assert_eq!(connection(&stopped, 1), Some(link));
+    let late = stopped["comment_watch"]["now_ms"].as_u64().unwrap();
+    assert_eq!(
+        run.fixture_command(request(&key, 1, turn, late)).unwrap()["renewed"],
+        false
+    );
+    assert!(run.fixture_command(review).is_err());
+    let end = wait(run, |s| {
+        s["recording"]["duration_ms"].as_u64().unwrap_or(0) * 48 > at + 60000
+    });
+    assert_eq!(connection(&end, 1), Some(link));
+    stop(&mut panel);
+    finish(&mut stream);
+    let files = movies(&dir);
+    assert_eq!(files.len(), 1);
+    let peak = |path: &std::path::Path| {
+        let audio = decoded(path, "audio");
+        let pcm = audio.as_chunks::<2>().0;
+        let loudest = |part: &[[u8; 2]]| {
+            part.iter()
+                .map(|v| i16::from_le_bytes(*v).unsigned_abs())
+                .max()
+                .unwrap()
+        };
+        let high = loudest(pcm);
+        let tail = loudest(&pcm[pcm.len() - 24000..]);
+        assert!(high > 650 && tail <= 2);
+        json!({"peak":high,"tail":tail,"samples":pcm.len()})
+    };
+    println!(
+        "Comment watch evidence {}",
+        json!({"version":env!("CARGO_PKG_VERSION"),"turn":turn,"renewed_for_ms":now-started,
+        "spoken_samples":at-began,"receipt":receipt,"wrong_renewals_rejected":5,"late_renewal_rejected":true,
+        "connection_kept":true,"recording":peak(&files[0]),"receiver":peak(&dir.join("wide.flv"))})
+    );
+}
+
+#[test]
 #[ignore = "packaged workers, local speech, two loopback listeners and forced target stop"]
 fn losing_the_selected_output_stops_the_voice_even_without_a_desk_poll() {
     let (dir, editor, mut panel, asset) = setup_offline("manual-source-loss");
@@ -373,9 +501,17 @@ fn manual_flow(mute: bool) {
             ])))
             .unwrap();
     }
-    pump(&mut panel, |d, s| {
-        d.answer.is_none() && s["cue"]["state"] == "cancelled"
+    let stopped = pump(&mut panel, |d, s| {
+        d.answer.is_none() && s["cue"]["state"] == "cancelled" && s["cue"]["silenced"] == true
     });
+    let stop_receipt = &stopped["comment_watch"]["stop"];
+    assert_eq!(stop_receipt["number"], 1);
+    assert_eq!(stop_receipt["turn"], first["cue"]["generation"]);
+    assert_eq!(stop_receipt["reason"], "withdrawn");
+    assert_eq!(
+        stop_receipt["sample_48k"],
+        stopped["cue"]["silenced_sample_48k"]
+    );
     assert!(
         panel
             .active

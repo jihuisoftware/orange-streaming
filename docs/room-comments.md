@@ -29,6 +29,10 @@ Check the target, selection number, original comment and proposed text. Choose *
 
 A removal or ban invalidates the local review. An output change also invalidates it. The worker checks the selected connection before approval and throughout playback. An operator can interrupt the presenter if a withdrawal cannot be confirmed. Closing the desk disconnects its collectors and requests cancellation of local selections. On reattachment, reconnect the feeds. Another controller cannot approve an earlier draft without the original local selection and the matching acknowledgement.
 
+### Confirm a withdrawal
+
+With matching 0.2.191 or newer workers and desks, [the selecting desk renews each local answer](comment-watch.md) through approval and speech. A removal requests an immediate stop. If the desk disappears, the worker cancels the answer after five seconds without renewal. Check the selection number and local stop time in the inbox.
+
 ## Identity and history
 
 The [room adapter](../apps/desktop/src/relay/comments.rs) sends selections and withdrawals in order over the authenticated local control connection. A room uses the exact output slot name, such as `output-2`. An independent studio selection continues to use `target-2`. Both carry a session-local sequence and the original connection. The [worker](../apps/media-worker/src/live_voice.rs) owns the high-water mark so reattaching a desk cannot reuse an old number. A late removal for one selection cannot cancel another.

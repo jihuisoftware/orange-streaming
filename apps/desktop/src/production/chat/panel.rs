@@ -66,6 +66,7 @@ impl Desk {
             .sum::<usize>();
         let practice = self.sources.contains_key(&0);
         self.hold_summary(ui);
+        answer_watch::show(ui, &s["comment_watch"]);
         let label = if practice {
             format!("模拟评论排练 · {count} 条待选")
         } else {

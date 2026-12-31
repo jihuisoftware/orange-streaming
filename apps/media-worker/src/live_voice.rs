@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 use crate::apple_speech as orange_voice;
 pub(crate) mod backup;
+mod comment_watch;
 mod draft;
 pub(crate) mod guided;
 mod release;
@@ -167,6 +168,8 @@ struct Turn {
 struct State {
     backup: backup::Slot,
     last_selection: u64,
+    watch: Option<comment_watch::Lease>,
+    comment_stop: Option<comment_watch::Stop>,
     timings: timing::Timings,
     turn: Option<Turn>,
     pending_stop: Option<release::Request>,
@@ -198,6 +201,7 @@ impl State {
         Ok(())
     }
     fn abandon(&mut self) {
+        self.watch = None;
         self.timings.running = None;
         if let Some(turn) = self.turn.take()
             && !turn.spoken.trim().is_empty()
@@ -315,7 +319,7 @@ impl Voice {
         Ok(())
     }
     pub fn submit(&self, key: String, prompt: Prompt, opening: bool) -> Result<u64, &'static str> {
-        self.submit_checked(key, prompt, opening, None)
+        self.submit_checked(key, prompt, opening, None, None)
     }
     pub fn submit_checked(
         &self,
@@ -323,6 +327,7 @@ impl Voice {
         prompt: Prompt,
         opening: bool,
         dictation: Option<Dictation>,
+        watch_ms: Option<u64>,
     ) -> Result<u64, &'static str> {
         if key.is_empty() || key.len() > 96 || !prompt.valid() {
             return Err("invalid cue");
@@ -384,6 +389,13 @@ impl Voice {
         } else {
             None
         };
+        let watch = match watch_ms {
+            Some(at) if comment.is_some() && dictation.is_none() && !opening => {
+                Some(comment_watch::Lease::start(at)?)
+            }
+            Some(_) => return Err("invalid comment watch"),
+            None => None,
+        };
         if let Some(tag) = comment {
             if tag.number <= s.last_selection || tag.target == 0 && !self.valid_comment(tag) {
                 return Err("selection is stale or voice busy");
@@ -440,6 +452,7 @@ impl Voice {
         } else {
             None
         };
+        s.watch = watch;
         s.turn = Some(Turn {
             guide: guide.clone(),
             team_receipt: match &prompt {
@@ -499,6 +512,9 @@ impl Voice {
         guide: Option<&Binding>,
     ) -> Result<(), &'static str> {
         let mut s = self.state.lock().expect("live voice");
+        if approved.is_some() && s.watch.is_some_and(|w| w.expired()) {
+            return Err("comment watch expired");
+        }
         let t = s
             .turn
             .as_mut()
@@ -583,6 +599,7 @@ impl Voice {
             .is_some_and(|c| c.number == number)
         {
             self.cancel_locked(&mut s, false);
+            s.comment_reason("withdrawn");
         }
     }
     /// A delayed key press must never cancel a newer answer or discard
@@ -618,6 +635,11 @@ impl Voice {
             && old.comment.is_some()
         {
             monitor::report(json!({"cue":{"generation":old.id,"state":"cancelled"}}));
+        }
+        if let Some(turn) = &s.turn
+            && let Some(tag) = turn.comment
+        {
+            s.comment_stop = Some(comment_watch::Stop::new(tag, turn.id));
         }
         let id = self.generation.fetch_add(1, Ordering::AcqRel) + 1;
         s.abandon();
@@ -921,6 +943,10 @@ impl Track {
             .is_some_and(|tag| !voice.valid_comment(tag))
         {
             voice.cancel_locked(&mut s, false);
+            s.comment_reason("connection");
+        } else if s.watch.is_some_and(|watch| watch.expired()) {
+            voice.cancel_locked(&mut s, false);
+            s.comment_reason("expired");
         }
         if let Some(turn) = &s.turn
             && turn.first_sample.is_none()
@@ -1050,6 +1076,9 @@ impl Track {
         if let Some(boundary) = self.silence.take()
             && let Some(event) = boundary.commit(&mut s.pending_stop, delivered, audible)
         {
+            if let Some(stop) = &mut s.comment_stop {
+                stop.confirm(&event["programme_silence"]);
+            }
             monitor::report(event);
         }
         if let Some(sample) = self.onset
@@ -1081,6 +1110,7 @@ impl Track {
             return;
         }
         let turn = s.turn.take().unwrap();
+        s.watch = None;
         let text = turn.complete_text.unwrap();
         let start = turn.first_sample.unwrap_or(turn.end_sample);
         if let Some(question) = turn.question {

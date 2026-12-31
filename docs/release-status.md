@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.191 开发预览
 
+[Local comment answers](comment-watch.md) now require continued contact with the selecting desk when using matching current versions. A local receipt distinguishes a requested withdrawal from a submitted stop.
+
 The independent studio and Windows rooms show [voiced interruption timing](interruptions.md). A new operator line waits for the previous stop to reach the encoder. Windows 0.2.190 remains the latest packaged beta.
 
 [Windows 0.2.190](windows-beta.md) keeps team schema 27. The Windows packages remain unsigned. The Mac build can learn [short static visits](static-encoding.md#one-second-slides-between-clock-boundaries) that straddle a whole second. Native Mac receiver timing still requires verification.

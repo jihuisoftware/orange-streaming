@@ -26,6 +26,8 @@ Choose **模拟提问 · 小猫** and then **回复上屏**. Enter a fictional a
 
 Add a presenter with a configured voice to the programme scene. Select **人工拟答** for a new simulated question. Type the reply or use an approved script. Check the draft, then approve playback in the presenter controls. To test cancellation, withdraw the questions before approving. See [operator replies](operator-replies.md) for voice setup and review. Choosing model drafting explicitly sends the selected question to the configured local model.
 
+The current [answer watch](comment-watch.md) applies to spoken rehearsals too. It expires independently of the recording, even if the same recording continues in the background.
+
 ## Boundaries
 
 - The media worker issues a recording reference only to an eligible local scene. It checks that reference for new question cards, selections, approval and continued playback. A pause, recorder restart or change of recording epoch invalidates the old reference. Submit a fresh question after resuming.

@@ -582,6 +582,8 @@ For [interruption timing](interruptions.md), verify duplicate requests, an immed
 
 ### 5. 平台互动与团队播出
 
+For [local answer withdrawals](comment-watch.md), disconnect the selecting desk during review and during playback. Confirm that an unrelated desk cannot prolong an answer, stale renewals cannot resurrect it and the recording and healthy outputs continue. Verify actual silence in the recording and at the receiver.
+
 For [team audio delivery](team-audio-alerts.md), verify independent audio and video incidents, an older node without track clocks, acknowledgement scope, recovery after fresh evidence and redacted CSV review. Verify migration from schemas 25 and 26 on disposable databases before upgrading a deployment.
 
 For [live tickers](live-ticker.md), verify the two directions on both programme layouts, a time-limited moderated reply, withdrawal of a simulated question, and exclusion from the clean recording. Keep live platform testing separate.

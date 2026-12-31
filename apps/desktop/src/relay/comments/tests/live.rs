@@ -381,7 +381,11 @@ fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
     youtube(Message::Remove("same".into()));
     desk.panel.poll(Some(&draft), &catalog);
     assert!(!desk.can_approve(&draft));
-    run.wait(|s| s.cue["state"] == "cancelled");
+    let removed = run.wait(|s| s.cue["state"] == "cancelled" && s.cue["silenced"] == true);
+    let receipt = &removed.room_comments["watch"]["stop"];
+    assert_eq!(receipt["number"], 1);
+    assert_eq!(receipt["reason"], "withdrawn");
+    assert_eq!(receipt["sample_48k"], removed.cue["silenced_sample_48k"]);
     desk.click(&run, "指定资料…");
     desk.click(&run, "商品 · cup · 试播杯");
     desk.click(
@@ -455,13 +459,38 @@ fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
         },
     );
     assert_eq!(desk.draft, LINE);
-    thread::sleep(Duration::from_millis(1100));
+    let until = Instant::now() + Duration::from_millis(5500);
+    while Instant::now() < until {
+        let snapshot = run.snapshot();
+        desk.panel.poll(Some(&snapshot), &catalog);
+        assert_eq!(snapshot.cue["state"], "awaiting_review");
+        thread::sleep(Duration::from_millis(80));
+    }
     let before = run.snapshot();
+    assert_eq!(before.room_comments["watch"]["active"]["number"], 2);
     assert_eq!(before.cue["state"], "awaiting_review");
     let end = before.mix["input_mute"]["through_48k"].as_u64().unwrap();
     let cmd = desk.click(&run, "批准并播出").unwrap();
     run.send(cmd).unwrap();
-    let done = run.wait(|s| s.cue["state"] == "finished");
+    // The room operator remains present through the last spoken block.
+    // A separate unattended fixture intentionally withholds these polls.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let done = loop {
+        let snapshot = run.snapshot();
+        desk.panel.poll(Some(&snapshot), &catalog);
+        if snapshot.cue["state"] == "finished" {
+            break snapshot;
+        }
+        assert!(
+            Instant::now() < deadline
+                && snapshot.cue["state"] != "cancelled"
+                && snapshot.cue["state"] != "failed",
+            "answer did not finish: {} / {}",
+            snapshot.cue["state"],
+            snapshot.room_comments["watch"]
+        );
+        thread::sleep(Duration::from_millis(60));
+    };
     let answer = done.cue["start_sample_48k"].as_u64().unwrap();
     assert_eq!(done.dialogue_memory["turns"], 0);
     assert_eq!(done.cue["utterance"], LINE);
@@ -488,7 +517,9 @@ fn exercise_inner(model: Option<&str>, ordinary: bool, take: bool) -> Value {
     let last = desk.waiting(&run, 3);
     assert_eq!(last.cue["comment"]["target"], 1);
     desk.panel.close();
-    let closed = run.wait(|s| s.cue["state"] == "cancelled");
+    let closed = run.wait(|s| s.cue["state"] == "cancelled" && s.cue["silenced"] == true);
+    assert_eq!(closed.room_comments["watch"]["stop"]["number"], 3);
+    assert_eq!(closed.room_comments["watch"]["stop"]["reason"], "withdrawn");
     desk.panel.poll(Some(&closed), &catalog);
     let again = desk.feed(1, model);
     again(text("disconnect"));

@@ -298,13 +298,23 @@ enum Command {
     WithdrawComment {
         number: u64,
     },
+    RenewComment {
+        request_id: String,
+        number: u64,
+        generation: u64,
+        issued_ms: u64,
+    },
     PrepareAnswer {
+        #[serde(default)]
+        watch_ms: Option<u64>,
         #[serde(default)]
         sources: Option<orange_program::materials::Picks>,
         request_id: String,
         comment: live_voice::Selection,
     },
     Ask {
+        #[serde(default)]
+        watch_ms: Option<u64>,
         #[serde(default)]
         sources: Option<orange_program::materials::Picks>,
         #[serde(default)]
@@ -511,6 +521,7 @@ fn snapshot(
                     voice.review_remaining_ms(id).unwrap_or_default().into();
             }
             if room.local_handoff {
+                s["comment_watch"] = voice.comment_watch();
                 s["manual_answer_version"] = 1.into();
                 s["answer_sources_version"] = 1.into();
                 s["material_qa"] = serde_json::json!({"version":1,"catalog":voice.catalog_digest});
@@ -529,7 +540,7 @@ fn snapshot(
     if !independent() && !supervisor::has_lease() && room.config.session.is_some() {
         let voice = room.voice.as_ref().filter(|_| room.local_handoff);
         s["room_comments"] = serde_json::json!({
-            "version":1,
+            "version":1,"watch":s["comment_watch"],
             "last":voice.map_or(0,|v|v.last_selection()),
             "catalog":voice.map(|v|v.catalog_digest.as_str())
         });
@@ -1371,6 +1382,20 @@ fn control(
             Ok(ack) => serde_json::json!({"revision":ack}),
             Err(e) => serde_json::json!({"error":e}),
         },
+        Command::RenewComment {
+            request_id,
+            number,
+            generation,
+            issued_ms,
+        } => {
+            let renewed = room.local_handoff
+                && !*stop.borrow()
+                && room
+                    .voice
+                    .as_ref()
+                    .is_some_and(|v| v.renew_comment(&request_id, generation, number, issued_ms));
+            serde_json::json!({"renewed":renewed})
+        }
         Command::WithdrawComment { number } => {
             if let Some(v) = &room.voice {
                 v.withdraw(number);
@@ -1378,6 +1403,7 @@ fn control(
             serde_json::json!({"withdrawn":number})
         }
         Command::PrepareAnswer {
+            watch_ms,
             sources,
             request_id,
             comment,
@@ -1388,10 +1414,12 @@ fn control(
             .ok_or("no live presenter")
             .and_then(|v| {
                 check_comment(room, comment)?;
-                let id = v.submit(
+                let id = v.submit_checked(
                     request_id,
                     live_voice::Prompt::Manual(comment, sources),
                     false,
+                    None,
+                    watch_ms,
                 )?;
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script
@@ -1404,6 +1432,7 @@ fn control(
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::Ask {
+            watch_ms,
             sources,
             comment,
             audience,
@@ -1448,7 +1477,7 @@ fn control(
                     {
                         return Err("dictation changed");
                     }
-                    let submit = || v.submit_checked(request_id, prompt, false, Some(d));
+                    let submit = || v.submit_checked(request_id, prompt, false, Some(d), watch_ms);
                     if let Some(s) = &room.scenes {
                         s.with_host(d.scene_version, d.renderer_pid, submit)?
                     } else if question_source(room, d.scene_version, Some(d.renderer_pid)) {
@@ -1457,7 +1486,7 @@ fn control(
                         return Err("dictation changed");
                     }
                 } else {
-                    v.submit(request_id, prompt, false)?
+                    v.submit_checked(request_id, prompt, false, None, watch_ms)?
                 };
                 if v.waiting_for_approval(id)
                     && let Some(p) = &room.script
