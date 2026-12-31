@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Timed microphone runtime and protected reads (0.2.192 development preview)
+
+[Source 28126a8b](https://github.com/jihuisoftware/orange-streaming/commit/28126a8bbd69eb8ffd9d5c3174c911cbc9b3a0ff) · [Operator guide](timed-microphone.md#read-the-nine-protected-blocks) · [Measurements](evidence/windows-microphone-runtime-0.2.192.json)
+
+The microphone probe now uses the scene mixer's Tokio runtime configuration. Both have timers and the I/O driver. The Mac test also holds the packaged worker's latency-sensitive activity. The nine cumulative break counts and eight read intervals are retained in the report. The desk identifies the longest interval and the first block with another interruption.
+
+Five Windows package trials passed at both 25 and 30 fps. Each protected block saw exactly one interruption. All 90 blocks retained the background on stream, recording and monitor. The longest interval between protected reads was 48.113 ms. Three separate continuity trials checked 288,000 programme samples without a gap or drop. Both receivers and the MP4 decoded 709 pictures in the timed routing trial.
+
+Windows passed 1,432 workspace tests with 480 skipped and 44 Node tests. Both Apple targets passed cross-target lint. The [earlier Mac runs](https://github.com/jihuisoftware/orange-streaming/actions/runs/53020529043) failed microphone checks on both architectures. Intel also sealed two parts where the routing check requires one. The driver comparison verifies a runtime difference. Its effect on those native failures still needs [native testing](https://github.com/jihuisoftware/orange-streaming/actions/runs/53029923741).
+
+
 ## 2027-01-01 · Capacity during live handoffs (0.2.192 development preview)
 
 [Source 75db4111](https://github.com/jihuisoftware/orange-streaming/commit/75db411166b94025b7cb56e5dfa76c1d57f1a628) · [Operator guide](node-transfers.md#capacity-during-a-handoff) · [Upgrade](team-upgrades.md) · [Measurements](evidence/windows-transfer-capacity-0.2.192.json)
