@@ -222,6 +222,9 @@ impl Connection {
                 Some("playlist changed" | "playlist unavailable") => {
                     "轮播或当前场景已改变，请重新核对"
                 }
+                Some("capture cover changed" | "capture cover unavailable") => {
+                    "采集遮挡状态已变化，请核对后重试"
+                }
                 Some("invalid playlist") => "轮播列表无效，请核对图层、角色和转场",
                 Some("invalid scene text") => "无法生成新文字，请检查字数、行数和字体支持",
                 Some("scene text changed" | "scene text unavailable") => {

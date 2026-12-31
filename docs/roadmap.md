@@ -479,6 +479,8 @@ The development build supports [per-layout shadows and glows](layer-shadows.md) 
 
 ### 2. 原生采集与混音
 
+The development build supports [session-wide visual capture controls](capture-curtain.md). Check both sides of transitions, delayed source copies, clean recordings, stale release requests and controller reattachment.
+
 - 每个来源区分预览、送入节目、送入录制和本地监听。预览同一摄像头不会再打开一份设备。来源停顿或恢复时，按[场景故障用例](scenes.md)检查输出连续性。
 
 - 支持摄像头、单个窗口、指定显示器、图片、文字、本地音视频文件。设备可选择分辨率与帧率。媒体文件支持播放、暂停、循环和播完隐藏。

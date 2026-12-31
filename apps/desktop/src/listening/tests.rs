@@ -86,8 +86,14 @@ impl Trial {
             },
             |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    self.panel
-                        .show(ui, &self.db, &mut self.settings, &self.session, self.canvas);
+                    self.panel.show(
+                        ui,
+                        &self.db,
+                        &mut self.settings,
+                        &self.session,
+                        self.canvas,
+                        &serde_json::Value::Null,
+                    );
                 });
             },
         )

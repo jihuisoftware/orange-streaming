@@ -83,6 +83,7 @@ enum Action {
     MediaFade(orange_program::mix::media_fade::Edit),
     Slideshow(orange_program::scene::slideshow::Edit),
     SceneText(orange_program::scene::live_text::Edit),
+    CaptureCover(orange_program::scene::capture::curtain::Edit),
     SceneTimer(orange_program::scene::timer::live::Edit),
     Media(crate::production::media_desk::Command),
     DisconnectAudioInputs,
@@ -628,6 +629,7 @@ impl Manager {
             Action::MediaFade(edit) => json!({"command":"media_fade","edit":edit}),
             Action::Slideshow(edit) => json!({"command":"slideshow","edit":edit}),
             Action::SceneText(edit) => json!({"command":"scene_text","edit":edit}),
+            Action::CaptureCover(edit) => json!({"command":"capture_cover","edit":edit}),
             Action::SceneTimer(edit) => json!({"command":"scene_timer","edit":edit}),
             Action::Media(command) => command.message(),
             Action::SwitchInput(request) => request.command(),
@@ -752,6 +754,7 @@ pub struct Relay {
     backup_voice: crate::production::backup_voice::Panel,
     slides: crate::production::slideshow::Panel,
     scene_text: crate::production::scene_text::Panel,
+    curtain: crate::production::curtain::Panel,
     scene_timers: crate::production::scene_timers::Panel,
     capture_scope: orange_capture::Scope,
     video: video::Panel,
@@ -883,6 +886,7 @@ impl Relay {
             backup_voice: Default::default(),
             slides: Default::default(),
             scene_text: Default::default(),
+            curtain: Default::default(),
             scene_timers: Default::default(),
             video: Default::default(),
             starting: false,
@@ -1410,6 +1414,19 @@ impl Relay {
                         ui.label(format!("待出场 · {name}"));
                     }
                 }
+                if let Some(edit) = self.curtain.show(
+                    ui,
+                    snapshot.session_id.as_deref(),
+                    &snapshot.scene,
+                    snapshot.standby.and_then(standby::Status::clock_gate),
+                    !self.busy
+                        && !self.closing
+                        && self.end.is_none()
+                        && action.is_none()
+                        && snapshot.received.elapsed() < Duration::from_secs(3),
+                ) {
+                    action = Some(Action::CaptureCover(edit));
+                }
                 if let Some(edit) = self.scene_timers.show_scene(
                     ui,
                     snapshot.session_id.as_deref(),
@@ -1708,8 +1725,14 @@ impl Relay {
                             .any(|d| d.canvas == Some(self.preview_canvas));
                     self.listening
                         .select_source(ui, id, self.preview_canvas, stream, file);
-                    self.listening
-                        .show(ui, store, settings, id, self.preview_canvas)
+                    self.listening.show(
+                        ui,
+                        store,
+                        settings,
+                        id,
+                        self.preview_canvas,
+                        &snapshot.scene,
+                    )
                 });
                 self.compare.choose(
                     ui,
@@ -1727,6 +1750,7 @@ impl Relay {
                     && snapshot.preview.as_ref().is_some_and(|p| {
                         p.canvas == self.preview_canvas
                             && p.sample_48k == *at
+                            && crate::production::curtain::accepts_picture(&snapshot.scene, *at)
                             && crate::production::monitor::now()
                                 .checked_sub(p.captured_ms)
                                 .is_some_and(|age| age < orange_program::team::PREVIEW_FRESH_MS)

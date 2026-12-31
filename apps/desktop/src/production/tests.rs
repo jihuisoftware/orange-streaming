@@ -9,6 +9,7 @@ mod background;
 pub(crate) mod board;
 mod clean;
 mod cropping;
+mod curtain;
 mod deferred;
 #[cfg(any(windows, target_os = "macos"))]
 mod fanout;

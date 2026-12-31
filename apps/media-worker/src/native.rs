@@ -958,6 +958,16 @@ async fn broadcast_scene<const N: usize>(
             standin.advance(None, backup_sample, &mut [[0; N]; 3], 0);
         }
         emergency.advance::<N>(room, standby, standby.active);
+        let cover_ticket = room
+            .scenes
+            .as_ref()
+            .filter(|_| room.supports_scene_controls())
+            .map(|s| {
+                s.curtain_frame(
+                    &mut programme,
+                    (!standby.active).then(|| standby.revision()),
+                )
+            });
         programme.time_captures(sample, standby.active, room.scenes.as_ref());
         let picture_time = if room.config.test_pattern.is_some() {
             orange_program::scene::timing::pattern_time(
@@ -1112,6 +1122,11 @@ async fn broadcast_scene<const N: usize>(
             if team_audio {
                 room.mixer
                     .publish_team_fade(standby.revision(), sample + N as u64);
+            }
+            if let Some(ticket) = cover_ticket
+                && let Some(s) = &room.scenes
+            {
+                s.curtain_published(ticket, sample);
             }
             room.standby.encoded(standby, sample, false);
             if room.local_handoff {

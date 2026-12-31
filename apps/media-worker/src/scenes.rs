@@ -1,4 +1,5 @@
 mod automation;
+mod curtain;
 pub(crate) use automation::clock::Deadline;
 mod levels;
 mod media_cue;
@@ -457,6 +458,7 @@ struct State {
     texts: text::Bank,
     slides: slides::Bank,
     levels: levels::Bank,
+    curtain: curtain::Bank,
     host_present: bool,
     host_pid: Option<u32>,
     host_sample: Option<u64>,
@@ -839,6 +841,7 @@ impl Switcher {
             "capture_health":state.capture_readings,"capture_delays":state.delays,"capture_instances":state.instances,"capture_issues":state.issues,"take_failed":state.take_failed,"preload":state.preload.as_ref().map(preload::Slot::status),
             "sample_48k":sample,"transition":transition,"pending":state.pending.is_some() || state.applying.is_some()});
         if local {
+            out["capture_cover"] = json!(state.curtain.status());
             out["recent"] = json!(state.recent.visits());
             out["placement"] = json!(self.placement_status(&state, active));
             out["layout_memory"] = json!(Self::layout_memories(&state));

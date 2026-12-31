@@ -39,6 +39,7 @@ fn eligible(s: &Value) -> bool {
 }
 fn current_picture(s: &Value, at: u64) -> bool {
     eligible(s)
+        && crate::production::curtain::accepts_picture(&s["scene"], at)
         && s["scene"]["media_cue"]["last"]["sample_48k"]
             .as_u64()
             .is_none_or(|sample| at >= sample)
@@ -480,6 +481,12 @@ pub(crate) mod test_support {
             "scene":{"version":1,"sample_48k":600}});
         assert!(!current_picture(&s, 599));
         assert!(current_picture(&s, 600));
+        s["scene"]["capture_cover"] = json!({"pending":true,"sample_48k":621});
+        assert!(!current_picture(&s, 630));
+        s["scene"]["capture_cover"]["pending"] = false.into();
+        assert!(!current_picture(&s, 620));
+        assert!(current_picture(&s, 621));
+        s["scene"]["capture_cover"] = Value::Null;
         s["standby"]["pending"] = true.into();
         assert!(!current_picture(&s, 700));
         s["standby"]["pending"] = false.into();

@@ -1,4 +1,6 @@
 //! Exercise only the test child window. No display enumeration or screen readback.
+#[path = "capture/curtain.rs"]
+mod curtain;
 use super::pattern::{start_executable, wait_exit};
 use super::*;
 use base64::Engine;

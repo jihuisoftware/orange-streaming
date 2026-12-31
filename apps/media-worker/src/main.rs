@@ -136,6 +136,9 @@ enum Command {
     PlaceLayers {
         edit: orange_program::scene::live_layers::placement::Edit,
     },
+    CaptureCover {
+        edit: orange_program::scene::capture::curtain::Edit,
+    },
     LayerMix {
         edit: orange_program::scene::live_layers::Edit,
     },
@@ -572,8 +575,9 @@ fn snapshot(
                 .as_u64()
                 .max(s["scene"]["placement"]["last"]["sample_48k"].as_u64())
                 .max(s["scene"]["layer_mix"]["last"]["sample_48k"].as_u64())
+                .max(s["scene"]["capture_cover"]["sample_48k"].as_u64())
                 .max(s["scene"]["media_cue"]["last"]["sample_48k"].as_u64()),
-        ) && pic < cut
+        ) && (pic < cut || s["scene"]["capture_cover"]["pending"] == true)
         {
             s["preview"] = serde_json::Value::Null;
         }
@@ -859,6 +863,21 @@ fn control(
             match result {
                 Ok(revision) => serde_json::json!({"placement_revision":revision}),
                 Err(error) => serde_json::json!({"error":error}),
+            }
+        }
+        Command::CaptureCover { edit } => {
+            if !room.supports_scene_controls() || room.config.session.is_none() || *stop.borrow() {
+                return serde_json::json!({"error":"capture cover unavailable"});
+            }
+            let guard = room.standby.permit().ok();
+            let result = room
+                .scenes
+                .as_ref()
+                .ok_or("capture cover unavailable")
+                .and_then(|s| s.edit_curtain(edit, guard.as_ref().map(|p| p.revision())));
+            match result {
+                Ok(()) => serde_json::json!({"capture_cover_requested":true}),
+                Err(e) => serde_json::json!({"error":e}),
             }
         }
         Command::LayerMix { edit } => {

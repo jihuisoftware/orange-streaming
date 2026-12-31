@@ -7,6 +7,7 @@ pub(crate) mod capacity;
 pub(crate) mod chat;
 pub(crate) use chat::cards::deck as card_deck;
 pub(crate) mod backup_voice;
+pub(crate) mod curtain;
 pub(crate) mod dashboard;
 pub(crate) mod encoder;
 pub(crate) mod end_timer;
@@ -153,6 +154,7 @@ pub(crate) struct Panel {
     media_desk: media_desk::Panel,
     layer_mix: scene_levels::Panel,
     placement: scene_levels::placement::Panel,
+    curtain: curtain::Panel,
     input_mute: input_mute::Panel,
     mix_memory: mix_memory::Panel,
     captions: crate::programme::captions::live::Panel,
@@ -322,6 +324,7 @@ impl Panel {
             media_desk: Default::default(),
             layer_mix: Default::default(),
             placement: Default::default(),
+            curtain: Default::default(),
             input_mute: Default::default(),
             mix_memory: Default::default(),
             captions: Default::default(),
@@ -1601,6 +1604,16 @@ impl Panel {
                 _ => run.send(json!({"command":"input_mute","edit":edit})),
             }
         }
+        if let Some(edit) = self.curtain.show(
+            ui,
+            s["session_id"].as_str(),
+            scene,
+            mute_gate,
+            !self.ending && !run.stopping() && !status.stale(),
+        ) {
+            run.send(json!({"command":"capture_cover","edit":edit}));
+        }
+
         let available = [Canvas::Landscape, Canvas::Portrait].map(|c| self.has_canvas(c));
         self.viewer.show(ui, s, run, editor, available);
         if let Some(cmd) = self.ducking.show(ui, s, !self.ending && !run.stopping()) {

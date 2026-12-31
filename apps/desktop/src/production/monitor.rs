@@ -13,6 +13,7 @@ pub(crate) fn valid_sample(snapshot: &Value, canvas: Canvas, now: u64) -> Option
     let age = now.checked_sub(picture["captured_ms"].as_u64()?)?;
     if age >= orange_program::team::PREVIEW_FRESH_MS
         || picture["canvas"].as_str() != Some(canvas.key())
+        || !super::curtain::accepts_picture(&snapshot["scene"], sample)
         || snapshot["standby"]["pending"] == true
         || snapshot["scene"]["media_cue"]["last"]["sample_48k"]
             .as_u64()

@@ -626,6 +626,7 @@ impl Panel {
         settings: &mut Settings,
         session: &str,
         canvas: Canvas,
+        scene: &serde_json::Value,
     ) -> bool {
         let old_device = settings.prefs.device.clone();
         settings.show(ui, store);
@@ -699,7 +700,10 @@ impl Panel {
                 &state.status
             });
         }
-        if let Some((stamp, img)) = state.picture() {
+        if let Some((stamp, img)) = state
+            .picture()
+            .filter(|(at, _)| crate::production::curtain::accepts_picture(scene, *at))
+        {
             if let Some((old, tex)) = &mut self.texture {
                 if *old != stamp {
                     tex.set(img, egui::TextureOptions::LINEAR);
