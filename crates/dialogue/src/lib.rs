@@ -24,6 +24,7 @@ enum Job {
     Discover,
     Warm(String),
     Ask {
+        prepare_only: bool,
         references: Vec<Reference>,
         selected: bool,
         use_catalog: bool,
@@ -190,6 +191,7 @@ impl Dialogue {
         }
         let codes = references.iter().map(|r| r.code.clone()).collect();
         self.submit(Some(Job::Ask {
+            prepare_only: false,
             selected: false,
             references,
             use_catalog: catalog.cards.iter().any(|c| c.approved),
@@ -202,6 +204,39 @@ impl Dialogue {
             question: question.into(),
         }));
         codes
+    }
+
+    /// Warm the common prefix of a rolling conversation. End on the last
+    /// *actual* user question, before its assistant reply. The next live
+    /// request still sends all turns, including that reply, and looks up
+    /// its own approved references. The prediction is never an answer.
+    pub fn prepare_history(
+        &mut self,
+        model: &str,
+        host: Host<'_>,
+        history: &[Exchange],
+        catalog: &Catalog,
+    ) -> bool {
+        if history.is_empty() || history.len() > orange_program::presenter::HISTORY_LIMIT {
+            return false;
+        }
+        let Some((last, prior)) = history.split_last() else {
+            return false;
+        };
+        self.submit(Some(Job::Ask {
+            prepare_only: true,
+            selected: false,
+            references: Vec::new(),
+            use_catalog: catalog.cards.iter().any(|c| c.approved),
+            early_speech: true,
+            character: host.name.to_owned(),
+            persona: host.profile.persona.clone(),
+            background: host.profile.background.clone(),
+            model: model.to_owned(),
+            history: prior.to_vec(),
+            question: last.question.clone(),
+        }));
+        true
     }
 
     /// One isolated question with explicit sources. A rejection
@@ -217,6 +252,7 @@ impl Dialogue {
         let references = catalog.chosen_references(picks)?;
         let codes = references.iter().map(|r| r.code.clone()).collect();
         self.submit(Some(Job::Ask {
+            prepare_only: false,
             selected: true,
             references,
             use_catalog: true,
@@ -452,6 +488,20 @@ fn instruction(character: &str, concise: bool) -> String {
     }
 }
 
+fn chat_payload(
+    model: &str,
+    messages: &[Message],
+    threads: Option<usize>,
+    early: bool,
+    prepare_only: bool,
+) -> serde_json::Value {
+    let mut settings = options(true, threads);
+    if prepare_only {
+        settings["num_predict"] = 1.into();
+    }
+    serde_json::json!({"model":model,"messages":messages,"stream":early && !prepare_only,"think":false,"options":settings})
+}
+
 async fn run(
     client: &Client,
     job: Job,
@@ -488,6 +538,7 @@ async fn run(
             Ok(Reply::Models(names))
         }
         Job::Ask {
+            prepare_only,
             references,
             selected,
             use_catalog,
@@ -522,13 +573,28 @@ async fn run(
                 messages.push(Message::new("assistant", &exchange.answer));
             }
             messages.push(Message::new("user", &question));
-            let request = client
-                .post(format!("{URL}/api/chat"))
-                .json(&serde_json::json!({
-                    "model":model,"messages":messages,"stream":early_speech,"think":false,
-                    "options":options(true,threads)
-                }));
+            let request = client.post(format!("{URL}/api/chat")).json(&chat_payload(
+                &model,
+                &messages,
+                threads,
+                early_speech,
+                prepare_only,
+            ));
             dispatched();
+            if prepare_only {
+                // Deserialize only the completion bit. No generated token
+                // can reach the clause sender, synthesis or conversation.
+                #[derive(Deserialize)]
+                struct Completion {
+                    done: bool,
+                }
+                let result: Completion = body(request.timeout(Duration::from_secs(30))).await?;
+                return if result.done {
+                    Ok(Reply::Warmed(model))
+                } else {
+                    Err("本机追问预备未完成".into())
+                };
+            }
             if early_speech {
                 return streamed(request, emit).await;
             }
@@ -618,6 +684,74 @@ mod sentence_tests {
                 .is_none()
         );
         assert_eq!(d.id, 1);
+    }
+    #[test]
+    fn warm_history_stops_before_the_last_answer_and_never_requests_live_clauses() {
+        let (job, rx) = watch::channel(None);
+        let mut dialogue = Dialogue {
+            id: 0,
+            job,
+            responses: mpsc::channel().1,
+        };
+        let profile = Presenter::default();
+        let host = || Host {
+            name: "host",
+            profile: &profile,
+        };
+        let data: Vec<_> = (0..7)
+            .map(|i| Exchange {
+                question: format!("q{i}"),
+                answer: format!("a{i}"),
+            })
+            .collect();
+        let catalog = Catalog::default();
+        assert!(!dialogue.prepare_history("m", host(), &[], &catalog));
+        assert!(!dialogue.prepare_history("m", host(), &data, &catalog));
+        assert!(dialogue.prepare_history("m", host(), &data[1..], &catalog));
+        let Some((
+            _,
+            Job::Ask {
+                prepare_only,
+                history,
+                question,
+                early_speech,
+                references,
+                selected,
+                ..
+            },
+        )) = rx.borrow().clone()
+        else {
+            panic!()
+        };
+        assert!(prepare_only && early_speech && !selected && references.is_empty());
+        assert_eq!(history.len(), 5);
+        assert_eq!(history[0].question, "q1");
+        assert_eq!(history[4].answer, "a5");
+        assert_eq!(question, "q6");
+        let body = chat_payload("m", &[], Some(4), early_speech, prepare_only);
+        assert_eq!(body["stream"], false);
+        assert_eq!(body["options"]["num_predict"], 1);
+        assert_eq!(body["options"]["num_thread"], 4);
+        let live = chat_payload("m", &[], Some(4), true, false);
+        assert_eq!(live["options"]["num_predict"], 128);
+        assert_eq!(live["stream"], true);
+        dialogue.ask_streaming("m", "host", &data, "q7");
+        let Some((
+            _,
+            Job::Ask {
+                prepare_only,
+                history,
+                question,
+                ..
+            },
+        )) = rx.borrow().clone()
+        else {
+            panic!()
+        };
+        assert!(!prepare_only);
+        assert_eq!(history.len(), 6);
+        assert_eq!(history[5].answer, "a6");
+        assert_eq!(question, "q7");
     }
     #[test]
     fn thread_budget_matches_between_warm_and_reply_and_short_prompt_preserves_role() {

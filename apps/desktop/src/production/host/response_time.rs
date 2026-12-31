@@ -92,6 +92,9 @@ pub(crate) fn show(ui: &mut egui::Ui, typed: &Value, speech: &Value) {
             .on_hover_text(
                 "从点击提问或松键到本机提交角色首个有声片段。平台缓冲和观众端播放延迟需另测。",
             );
+        if let Some(ms) = row["preparation_ms"].as_u64() {
+            ui.weak(format!("提交前预备 {ms} ms · 单独计时，不计入节目首音"));
+        }
         if let Some(text) = breakdown(row) {
             ui.weak(text);
         }

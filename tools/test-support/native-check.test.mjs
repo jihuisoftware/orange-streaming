@@ -47,6 +47,25 @@ test("the timing breakdown follows the actual P95 question without including rev
     assert.throws(()=>summarize([...rows.slice(0,2),{...rows[2],draft_ms:0}]));
 });
 
+test("history preparation is timed separately and cannot be attributed to a review", () => {
+    const rows=[0,1,2,3].map(i=>({
+        generation:i+1,onset_sample_48k:48000*i,reviewed:i===3,transcription_ms:null,
+        context_limit:1,context_turns:i===0 || i===3 ? 0 : 1,direct_turns:Math.min(i+1,3),
+        delivery_ms:1,first_clause_ms:800,synthesis_ms:99,playback_ms:100,
+        review_ms:i===3?300:null,draft_ms:i===3?495:null,resume_ms:i===3?5:null,
+        onset_ms:1000,p50_ms:1000,p95_ms:1000,preparation_ms:i===2?3200:null
+    }));
+    const proof=summarize(rows);
+    assert.equal(proof.stages.onset_ms.p95,1000);
+    assert.equal(proof.preparation.sequential_p95_ms,4200);
+    assert.equal(proof.preparation.completed_before_question,1);
+    for (const [index,value] of [[0,123],[1,123],[2,-4],[2,"private"],[3,3500]]) {
+        const copy=structuredClone(rows);
+        copy[index].preparation_ms=value;
+        assert.throws(()=>summarize(copy));
+    }
+});
+
 function microphone(fps, os = "macos", extra = {}) {
     return "Signal break evidence " + JSON.stringify({
         fps, os, version, arch: "x86_64", new_breaks: 1, same_connection: true,

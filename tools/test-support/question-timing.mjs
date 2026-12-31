@@ -43,6 +43,10 @@ export function summarize(data) {
             check(count(row.context_turns) && row.context_turns <= Math.min(limit,i));
             if (!speech) check(row.context_turns === (row.reviewed ? 0 : Math.min(limit,i)));
         }
+        if (row.preparation_ms != null) {
+            check(count(row.preparation_ms) && !row.reviewed && i > limit && row.context_turns === limit);
+            check(count(row.onset_ms + row.preparation_ms));
+        }
         if (row.reviewed) {
             check(sum(row,review) === row.first_clause_ms);
         } else {
@@ -60,8 +64,13 @@ export function summarize(data) {
         const values = direct.map(row => row[k]).sort((a,b) => a-b);
         summary[k] = {p50:rank(values,50),p95:rank(values,95),at_onset_p95:turn[k]};
     }
+    const waits = direct.filter(r => r.preparation_ms != null).map(r => r.preparation_ms).sort((a,b) => a-b);
+    const sequential = direct.map(r => r.onset_ms + (r.preparation_ms ?? 0)).sort((a,b) => a-b);
     return {input:speech ? "speech" : "typed",direct:direct.length,
         ...(limit === undefined ? {} : {context_limit:limit}),
+        ...(waits.length ? {preparation:{completed_before_question:waits.length,
+            p50_ms:rank(waits,50),p95_ms:rank(waits,95),sum_ms:waits.reduce((a,b)=>a+b,0),
+            sequential_p95_ms:rank(sequential,95)}} : {}),
         full_window:direct.length === 30,over_3000_ms:direct.filter(r => r.onset_ms > 3000).length,
         onset_p95_generation:turn.generation,stages:summary,
         reviewed:Object.fromEntries([...review,"onset_ms"].map(k => [k,rows.at(-1)[k]]))};

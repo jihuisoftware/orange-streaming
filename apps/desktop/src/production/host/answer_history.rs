@@ -35,6 +35,33 @@ pub(crate) fn show(ui: &mut egui::Ui, memory: &Value, enabled: bool) -> Option<V
     });
     ui.weak(format!("下次参考最近 {} 轮 · 本场保留 {retained}/{HISTORY_LIMIT} 轮",limit.min(retained)))
         .on_hover_text("只影响连续文字和语音问答及其商品追问。缩短范围可减少模型输入，可能遗漏较早的信息。调大后可再次引用仍保留的对话。更改后重新统计首音耗时。");
+    let state = &memory["preparation"];
+    if let Some(on) = state["enabled"].as_bool() {
+        let mut next = on;
+        if ui.add_enabled(allowed,egui::Checkbox::new(&mut next,"本场记忆滚动后自动预备追问（每次额外调用一次本机模型）"))
+            .on_hover_text("仅在直接回答播完、旧对话移出参考范围后处理。使用同一模型和保留范围内的对话，预备结果不播出。可能增加 CPU 或显存负载。新问题优先。更改参考轮数或清空记忆会关闭此选项。")
+            .changed(){
+            command=Some(json!({"command":"prepare_followups","expected":expected,"enabled":next}));
+        }
+        if on {
+            match state["phase"].as_str() {
+                Some("working") => {
+                    ui.weak("正在预备 · 可直接提问，无需等待");
+                }
+                Some("ready") => {
+                    if let Some(ms) = state["elapsed_ms"].as_u64() {
+                        ui.weak(format!("追问预备完成 · {ms} ms · 实际复用取决于本机模型"));
+                    }
+                }
+                Some("failed") => {
+                    ui.weak("未完成预备，下一问按正常流程处理");
+                }
+                _ => {
+                    ui.weak("直接问答超出参考轮数后开始预备");
+                }
+            }
+        }
+    }
     command
 }
 

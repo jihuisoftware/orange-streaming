@@ -31,6 +31,7 @@ impl State {
         }
         if self.limit() != usize::from(limit) {
             self.context_limit = Some(limit);
+            self.preparation.reset();
             // Invalidate pending speech recognition and old text submissions.
             // Samples from two different settings cannot share a percentile.
             self.memory_revision += 1;
@@ -43,18 +44,24 @@ impl State {
 
 impl Voice {
     pub fn set_context(&self, expected: u64, limit: u8) -> Result<(), &'static str> {
-        self.state
-            .lock()
-            .expect("live voice")
-            .update_limit(expected, limit)
+        let mut s = self.state.lock().expect("live voice");
+        let old = s.limit();
+        s.update_limit(expected, limit)?;
+        if old != s.limit() {
+            self.jobs.send_replace(None);
+        }
+        Ok(())
     }
     // The displayed window, request guard and last measurements come from
     // the same lock acquisition, including while another desk edits them.
     pub fn question_status(&self) -> (Value, Value, Value) {
         let s = self.state.lock().expect("live voice");
-        let memory = json!({"revision":s.memory_revision,"turns":s.history.len(),"busy":s.turn.is_some(),
+        let mut memory = json!({"revision":s.memory_revision,"turns":s.history.len(),"busy":s.turn.is_some(),
             "context_limit":s.limit(),"included_turns":s.context(Origin::Operator).len(),
             "can_change":s.turn.is_none() && s.pending_stop.is_none()});
+        if !self.review_answers && !crate::supervisor::has_lease() {
+            memory["preparation"] = s.preparation.status();
+        }
         let typed =
             json!({"version":1,"context_revision":s.context_revision,"last":s.timings.text.last});
         (memory, typed, s.timings.speech.last.clone())

@@ -339,6 +339,10 @@ enum Command {
     ClearDialogue {
         expected: u64,
     },
+    PrepareFollowups {
+        expected: u64,
+        enabled: bool,
+    },
     SetDialogueContext {
         expected: u64,
         limit: u8,
@@ -707,6 +711,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::PrepareFollowups { .. }
             | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
             | Command::BeginQuestion { .. }
@@ -742,6 +747,7 @@ fn control(
             | Command::Review { .. }
             | Command::Script { .. }
             | Command::Interrupt
+            | Command::PrepareFollowups { .. }
             | Command::SetDialogueContext { .. }
             | Command::ClearDialogue { .. }
             | Command::PresenterGesture { .. }
@@ -1537,6 +1543,16 @@ fn control(
             .and_then(|v| v.submit(request_id, live_voice::Prompt::Say(text), false))
         {
             Ok(id) => serde_json::json!({"generation":id}),
+            Err(e) => serde_json::json!({"error":e}),
+        },
+        Command::PrepareFollowups { expected, enabled } => match room
+            .voice
+            .as_ref()
+            .filter(|_| room.local_handoff && !*stop.borrow())
+            .ok_or("no live presenter")
+            .and_then(|voice| voice.prepare_followups(expected, enabled))
+        {
+            Ok(()) => serde_json::json!({"updated":true}),
             Err(e) => serde_json::json!({"error":e}),
         },
         Command::SetDialogueContext { expected, limit } => match room

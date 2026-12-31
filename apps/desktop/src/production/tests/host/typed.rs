@@ -12,7 +12,7 @@ fn operator_questions_measure_only_delivered_text_answers() {
         2
     };
     for actor in ["orange-duck", "studio-fox", "seed-san"] {
-        exercise_questions(actor, &model, count, None);
+        exercise_questions(actor, &model, count, None, false);
     }
 }
 
@@ -21,12 +21,31 @@ fn operator_questions_measure_only_delivered_text_answers() {
 fn compare_operator_history_windows() {
     let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
     for limit in [6, 2] {
-        exercise_questions("orange-duck", &model, 30, Some(limit));
+        exercise_questions("orange-duck", &model, 30, Some(limit), false);
     }
 }
 
-fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option<u8>) {
-    let name = comparison.map_or_else(|| format!("text-{actor}"), |n| format!("context-{n}"));
+#[test]
+#[ignore = "paired six-turn trials with a local model, packaged workers and FFmpeg"]
+fn prepare_six_turn_followups() {
+    let model = std::env::var("ORANGE_TEST_NATIVE_MODEL").unwrap();
+    for enabled in [false, true] {
+        exercise_questions("orange-duck", &model, 30, Some(6), enabled);
+    }
+}
+
+fn exercise_questions(
+    actor: &str,
+    model: &str,
+    count: usize,
+    comparison: Option<u8>,
+    prepare_next: bool,
+) {
+    let name = if prepare_next {
+        "prepared-6".to_owned()
+    } else {
+        comparison.map_or_else(|| format!("text-{actor}"), |n| format!("context-{n}"))
+    };
     let (dir, _, mut panel) = prepare(&name);
     let asset = orange_avatar::Asset::Builtin { id: actor.into() };
     let mut editor = Editor::with_assets(Deck::default(), Ok(ImageStore::new(&dir))).independent();
@@ -69,8 +88,15 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
     if comparison.is_some() {
         run.fixture_command(change(&previous, limit)).unwrap();
     }
+    assert_eq!(s["dialogue_memory"]["preparation"]["enabled"], false);
+    if prepare_next {
+        let toggle = json!({"command":"prepare_followups","host_revision":revision,"expected":previous,"enabled":true});
+        run.fixture_command(toggle.clone()).unwrap();
+        assert!(run.fixture_command(toggle).is_err());
+    }
     let s = run.fixture_command(json!({"command":"snapshot"})).unwrap();
     assert_eq!(s["dialogue_memory"]["context_limit"], limit);
+    assert_eq!(s["dialogue_memory"]["preparation"]["enabled"], prepare_next);
     if limit != 6 {
         assert!(run.fixture_command(change(&previous, 6)).is_err());
         let mut late = crate::production::host::response_time::typed(model, "过期", false, &stale);
@@ -112,8 +138,32 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
         "草地",
         "兔子",
     ];
+    let mut endings = Vec::new();
+    let series_start = Instant::now();
     for i in 0..=count {
         let review = i == count;
+        let prior = if prepare_next && i > usize::from(limit) && !review {
+            let ready = wait(run, |v| {
+                let p = &v["dialogue_memory"]["preparation"];
+                assert_ne!(p["phase"], "failed", "failed to prepare history");
+                p["phase"] == "ready" && v["cue"]["generation"] == i as u64
+            });
+            let p = &ready["dialogue_memory"]["preparation"];
+            assert_eq!(ready["cue"]["state"], "finished");
+            assert_eq!(ready["dialogue_memory"]["busy"], false);
+            assert_eq!(p["completed"], i - usize::from(limit));
+            assert_eq!(p["attempts"], p["completed"]);
+            assert_eq!(ready["text_timing"]["last"], *rows.last().unwrap());
+            Some(p["elapsed_ms"].as_u64().unwrap())
+        } else {
+            None
+        };
+        if prepare_next && review {
+            // Do not wait for the final background request to finish.
+            wait(run, |v| {
+                v["dialogue_memory"]["preparation"]["attempts"] == count - usize::from(limit)
+            });
+        }
         let started = Instant::now();
         let question = format!(
             "只用中文说一遍「{}」，不要解释。",
@@ -158,6 +208,7 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
         assert!(done["dictation_timing"].is_null());
         let row = &done["text_timing"]["last"];
         assert_eq!(row["context_limit"], limit);
+        assert_eq!(row["preparation_ms"].as_u64(), prior);
         assert_eq!(
             row["context_turns"],
             if review { 0 } else { i.min(limit as usize) }
@@ -195,9 +246,23 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
         assert_eq!(run.fixture_command(ask).unwrap()["generation"], generation);
         let latest = run.fixture_command(json!({"command":"snapshot"})).unwrap();
         assert_eq!(latest["text_timing"]["last"], *row);
+        endings.push(
+            done["cue"]["start_sample_48k"].as_u64().unwrap()
+                + done["cue"]["samples"].as_u64().unwrap(),
+        );
         rows.push(row.clone());
     }
     let state = run.fixture_command(json!({"command":"snapshot"})).unwrap();
+    let wall_ms = series_start.elapsed().as_millis();
+    let status = state["dialogue_memory"]["preparation"].clone();
+    assert_eq!(status["phase"], "idle");
+    if prepare_next {
+        assert_eq!(status["attempts"], 24);
+        assert_eq!(status["completed"], 23);
+        assert_eq!(status["cancelled"], 1);
+    } else {
+        assert_eq!(status["attempts"], 0);
+    }
     let state = if limit != 6 {
         run.fixture_command(change(&state["dialogue_memory"]["revision"], 6))
             .unwrap();
@@ -215,6 +280,7 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
     .unwrap();
     let reset = run.fixture_command(json!({"command":"snapshot"})).unwrap();
     assert!(reset["text_timing"]["last"].is_null());
+    assert_eq!(reset["dialogue_memory"]["preparation"]["enabled"], false);
     stop(&mut panel);
     let files = movies(&dir);
     assert_eq!(files.len(), 1);
@@ -240,10 +306,35 @@ fn exercise_questions(actor: &str, model: &str, count: usize, comparison: Option
             peak
         })
         .collect();
-    let data = json!({"actor":actor,"context_limit":limit,"distinct_prompts":comparison.is_some(),"warm_ms":warm.as_millis(),"direct":count,"p50_ms":direct[direct.len().div_ceil(2)-1],
+    // The scene has no other sound. Inspect the interior of every
+    // preparation interval, clear of AAC edges and the next reply.
+    let mut quiet = Vec::new();
+    for (i, row) in rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r["preparation_ms"].is_number())
+    {
+        let start = endings[i - 1] as usize + 9600;
+        let end = row["onset_sample_48k"].as_u64().unwrap() as usize - 9600;
+        if end > start {
+            let high = samples[start..end]
+                .iter()
+                .map(|p| i16::from_le_bytes(*p).unsigned_abs())
+                .max()
+                .unwrap();
+            assert!(high <= 8, "unexpected speech during preparation");
+            quiet.push(high);
+        }
+    }
+    let data = json!({"actor":actor,"quiet_peaks":quiet,"series_ms":wall_ms,"preparation":status,"context_limit":limit,"distinct_prompts":comparison.is_some(),"warm_ms":warm.as_millis(),"direct":count,"p50_ms":direct[direct.len().div_ceil(2)-1],
         "p95_ms":direct[(direct.len()*95).div_ceil(100)-1],"review_ms":rows.last().unwrap()["review_ms"],
         "decoded_peaks":peaks,"duplicate_stable":true,"clear_verified":true});
     println!("Typed question evidence {data}");
+    fs::write(
+        dir.join("report.json"),
+        serde_json::to_vec_pretty(&data).unwrap(),
+    )
+    .unwrap();
     fs::write(
         dir.join("timings.json"),
         serde_json::to_vec_pretty(&rows).unwrap(),

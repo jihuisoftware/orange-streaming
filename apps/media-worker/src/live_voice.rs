@@ -4,6 +4,7 @@ pub(crate) mod backup;
 mod comment_watch;
 mod draft;
 mod history;
+mod preparation;
 pub use history::Typed;
 pub(crate) mod guided;
 mod release;
@@ -170,6 +171,7 @@ struct State {
     watch: Option<comment_watch::Lease>,
     comment_stop: Option<comment_watch::Stop>,
     timings: timing::Timings,
+    preparation: preparation::Preparation,
     turn: Option<Turn>,
     pending_stop: Option<release::Request>,
     history: Vec<Exchange>,
@@ -197,12 +199,14 @@ impl State {
             return Err("conversation changed");
         }
         self.history.clear();
+        self.preparation.reset();
         self.context_revision += 1;
         self.timings = Default::default();
         self.memory_revision += 1;
         Ok(())
     }
     fn abandon(&mut self) {
+        self.preparation.invalidate();
         self.watch = None;
         self.timings.running = None;
         if let Some(turn) = self.turn.take()
@@ -258,7 +262,12 @@ impl Voice {
         };
         std::thread::spawn(move || {
             while rt.block_on(changes.changed()).is_ok() {
-                let Some((id, prompt, operator)) = changes.borrow_and_update().clone() else {
+                // Release the watch read lock before polling or submitting.
+                let current = changes.borrow_and_update().clone();
+                let Some((id, prompt, operator)) = current else {
+                    preparation::run(&pipeline, &host, &mut dialogue, || {
+                        changes.has_changed().unwrap_or(true)
+                    });
                     continue;
                 };
                 let cancelled = || active.load(Ordering::Acquire) != id;
@@ -410,6 +419,7 @@ impl Voice {
         {
             monitor::report(json!({"cue":{"generation":old.id,"state":"cancelled"}}));
         }
+        let prepared_ms = s.preparation.prior_ms(&prompt);
         s.abandon();
         // An operator may queue the next line immediately. The old
         // interruption must still cross the encoder before it can play.
@@ -430,6 +440,12 @@ impl Voice {
         let window = (s.limit(), s.context(origin).len());
         if let Some(clock) = s.timings.running.as_mut() {
             clock.context = Some(window);
+            clock.prepared_ms = prepared_ms;
+        }
+        // Until the window fills the next prompt already extends the
+        // previous one. Only a rollover needs a new common prefix.
+        if !opening && !self.review_answers && window.0 == window.1 {
+            s.preparation.arm(id, &prompt);
         }
         if s.accepted.len() >= 128 {
             s.accepted.pop_front();
@@ -1134,6 +1150,9 @@ impl Track {
         let start = turn.first_sample.unwrap_or(turn.end_sample);
         if let Some(question) = turn.question {
             s.remember(question, text.clone());
+            if turn.first_audible.is_some() && s.preparation.queue(turn.id) {
+                voice.jobs.send_replace(None);
+            }
         }
         monitor::report(
             json!({"cue":{"generation":self.id,"state":"finished","utterance":text,"clauses":turn.clauses,"start_sample_48k":start,"samples":turn.end_sample-start}}),

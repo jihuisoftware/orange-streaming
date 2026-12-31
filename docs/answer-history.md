@@ -4,6 +4,8 @@ During a local presenter show, expand **本机模型问答** in the independent 
 
 Try a smaller number when [first-clause generation](question-timing.md) dominates the wait for a short direct answer. For a demonstration with several products, choose enough history to keep the product or variant in scope. A shorter prompt can lose references to earlier topics. It cannot guarantee that a particular model will respond faster.
 
+With time between questions you can also [prepare a rolling conversation](answer-preparation.md) while retaining all six exchanges. Preparation is optional and uses additional local inference.
+
 ## What changes
 
 - The worker retains up to six exchanges in this show. The control changes how many of the newest exchanges it supplies to the local model **and** to follow-up catalogue lookup. It preserves their original order. An interrupted reply contributes only completed clauses with an interruption marker.

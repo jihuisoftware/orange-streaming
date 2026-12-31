@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.193 development preview
 
+Direct-answer presenters can optionally [prepare a follow-up](answer-preparation.md) during idle gaps after the conversation window rolls over. The desk reports the cost separately. The feature starts off and requires one additional local model call per eligible answer.
+
 During local presenter shows, choose [how many prior exchanges to include](answer-history.md). A shorter window can reduce prompt processing. The worker keeps the six most recent exchanges available until cleared or replaced. Independent questions remain isolated.
 
 The studio and Windows rooms now show [time to first presenter audio](question-timing.md) for typed and spoken questions in separate windows. Reviewed answers split draft generation, operator approval and synthesis startup. The [0.2.192 Windows beta](windows-beta.md) remains the current packaged release. The preview keeps team schema 28.
