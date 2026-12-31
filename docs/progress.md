@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Concurrent Mac video encoding (0.2.188 development preview)
+
+[Source 0940205b](https://github.com/jihuisoftware/orange-streaming/commit/0940205bab2f2b03094e722a1d0acfb28e806e83) · [Operator guide](static-encoding.md) · [Measurements and hashes](evidence/windows-static-encoding-0.2.188.json)
+
+- Concurrent Mac encoders request hardware acceleration and a speed preference. Each lane can reuse a complete IDR-led second for byte-identical still pictures. A changed pixel, discontinuity or explicit refresh ends reuse and requires a new IDR. The 55 ms shared deadline and zero-skip receiver assertions are unchanged.
+- A Windows test harness wrapped the native H.264 codec with the same reuse logic. FFmpeg decoded all 125 frames at 25 fps and 150 frames at 30 fps. The wrapper reused 30 and 35 pictures respectively. Both first changed pictures and forced refreshes were keyframes.
+- The Windows production path passed all nine playlist cases on two loopback receivers and one recording. The peak scheduled trigger delay was 41 ms. Moving bars and clean recording passed at both rates. Two 630 ms encoder-stall tests passed in separate processes. The combined test invocation hit a process-global monitor initialization conflict.
+- Verified 11 files and the sample in `target/portable-0.2.188-encoder-work/orange-streaming.exe`. The workspace passed 1,256 tests with 430 ignored. Eight ignored cases passed separately, along with 12 diagnostic parser tests. Formatting, strict Windows Clippy, both Mac target checks and a build check with the local working changes passed.
+- [Native workflow 213](https://github.com/jihuisoftware/orange-streaming/actions/runs/52901753681) was pending at review. The earlier Mac skips remain open until native results confirm both processor families. Compare motion quality and static reuse counts alongside the packet and timing checks.
+
 ## 2026-12-31 · Schedule scene and mix together (0.2.188 development preview)
 
 [Source 5e879dd8](https://github.com/jihuisoftware/orange-streaming/commit/5e879dd8d5822bd1dd94687f1addb6ebdf8f2a1d) · [Operator guide](automatic-mix.md) · [Measurements and hashes](evidence/windows-automatic-mix-0.2.188.json)

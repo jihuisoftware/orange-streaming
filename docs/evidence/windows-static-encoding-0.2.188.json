@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "0940205bab2f2b03094e722a1d0acfb28e806e83",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-encoder-work",
+  "sha256": {
+    "orange-avatar-worker.exe": "2c7be13c5056feada98272e6279d19da762f03894e0bff3422efdec74c1fd4f7",
+    "orange-media-worker.exe": "7a49060b61a8439ac13006e1076617b1a626292b8b8f44e0be11f376a138a6af",
+    "orange-streaming.exe": "1429bae0d678e5b2ed1e1e5b45f814b6bccfec5299dbe457c9750534b58956cc",
+    "orange-team-server.exe": "96a61de73f3fdd74198efece6ea756608a7b6388267fbaf0a194291cc53d787e",
+    "portable.json": "8978aa07a971fb255e81dc625ff4fedc2eec8bc94958e2abe4cc4c5adc44c7dc",
+    "studio.md": "93f4956d428305fb801df375360c8bf61a021f38a65631daa33c261eb9178021"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1256,
+      "failed": 0,
+      "ignored": 430,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "native_check_parser_tests": 12,
+    "additional_tests": [
+      "primary_codec_loss_resumes_shared_recording_without_interrupting_portrait",
+      "late_clean_and_portrait_encoders_do_not_stop_the_other_feeds",
+      "static_work_decodes_both_rates_and_a_fresh_cover",
+      "trimmed_last_item_ends_both_senders_and_seals_the_recording",
+      "operator_holds_survive_detachment_and_require_a_fresh_release_each_round",
+      "retimed_visits_change_both_outputs_and_restore_the_next_round",
+      "scheduled_playlist_runs_two_rounds_after_studio_detaches",
+      "parallel_encoding_keeps_both_canvases_and_private_frames_in_step"
+    ]
+  },
+  "method": [
+    "Built a clean snapshot of the committed source. The Windows production encoder path remains unchanged. A separate test wraps a real Windows H.264 encoder with the same group reuse code selected by Mac parallel output.",
+    "Decoded the native stream with FFmpeg. Verified colours on every frame, checked presentation timestamps at the encoder boundary and required fresh IDRs for a mid-group colour change and a refresh request. Frame numbers start at zero.",
+    "Ran the four packaged playlist receiver tests and verified their nine cases with the native diagnostics parser. Frame counts are ordered landscape loopback, portrait loopback, recording. Separate moving-bar tests use a clean file with a marker omitted.",
+    "Run the two independent stall fixtures in separate processes. A combined invocation failed at the second fixture's attempt to initialise a process-global monitor. Both isolated reruns passed. The fixtures use simulated encoder stalls, synthetic pictures and two local RTMP receivers."
+  ],
+  "still_avc": [
+    {
+      "first_blue": 55,
+      "fps": 25,
+      "frames": 125,
+      "hardware": null,
+      "refresh": 107,
+      "reused": 30
+    },
+    {
+      "first_blue": 65,
+      "fps": 30,
+      "frames": 150,
+      "hardware": null,
+      "refresh": 127,
+      "reused": 35
+    }
+  ],
+  "playlist_receivers": [
+    {
+      "case": "Playlist end",
+      "rate": 25,
+      "private_audio": false,
+      "frame_counts": [
+        165,
+        165,
+        165
+      ],
+      "recording_sealed": true
+    },
+    {
+      "case": "Playlist end",
+      "rate": 30,
+      "private_audio": false,
+      "frame_counts": [
+        197,
+        197,
+        197
+      ],
+      "recording_sealed": true
+    },
+    {
+      "case": "Playlist end",
+      "rate": 30,
+      "private_audio": true,
+      "frame_counts": [
+        197,
+        197,
+        197
+      ],
+      "recording_sealed": true
+    },
+    {
+      "case": "Operator hold",
+      "rate": 25,
+      "trigger_delay_ms": 17,
+      "same_connections": true,
+      "frame_counts": [
+        383,
+        383,
+        383
+      ]
+    },
+    {
+      "case": "Operator hold",
+      "rate": 30,
+      "trigger_delay_ms": 26,
+      "same_connections": true,
+      "frame_counts": [
+        484,
+        484,
+        484
+      ]
+    },
+    {
+      "case": "Retimed list",
+      "rate": 25,
+      "trigger_delay_ms": 20,
+      "same_connections": true,
+      "frame_counts": [
+        454,
+        454,
+        454
+      ]
+    },
+    {
+      "case": "Retimed list",
+      "rate": 30,
+      "trigger_delay_ms": 14,
+      "same_connections": true,
+      "frame_counts": [
+        531,
+        531,
+        531
+      ]
+    },
+    {
+      "case": "Timed list",
+      "rate": 25,
+      "trigger_delay_ms": 41,
+      "same_connections": true,
+      "frame_counts": [
+        312,
+        312,
+        312
+      ]
+    },
+    {
+      "case": "Timed list",
+      "rate": 30,
+      "trigger_delay_ms": 3,
+      "same_connections": true,
+      "frame_counts": [
+        392,
+        392,
+        392
+      ]
+    }
+  ],
+  "playlist_peak_trigger_delay_ms": 41,
+  "moving": [
+    {
+      "fps": 25,
+      "frame_work": {
+        "composition_us": 127991,
+        "frames": 154,
+        "inputs_us": 49670,
+        "over_budget": 0,
+        "peak_us": 16473,
+        "publish_us": 478082
+      },
+      "outputs": [
+        {
+          "aac_packets": 312,
+          "clean": false,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 312,
+          "clean": false,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 312,
+          "clean": true,
+          "flash_frames": 7,
+          "frames": 166,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "parallel_encoders": 2,
+      "peak_frame": {
+        "composition_us": 1988,
+        "frame": 0,
+        "inputs_us": 2221,
+        "publish_us": 12263
+      },
+      "prior_worker": false,
+      "profile": "p720",
+      "publish_us_per_frame": 3104,
+      "same_connections": true
+    },
+    {
+      "fps": 30,
+      "frame_work": {
+        "composition_us": 149938,
+        "frames": 186,
+        "inputs_us": 51078,
+        "over_budget": 0,
+        "peak_us": 17394,
+        "publish_us": 551172
+      },
+      "outputs": [
+        {
+          "aac_packets": 313,
+          "clean": false,
+          "flash_frames": 14,
+          "frames": 200,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": false
+        },
+        {
+          "aac_packets": 313,
+          "clean": false,
+          "flash_frames": 14,
+          "frames": 200,
+          "max_pts_error_us": [
+            667,
+            667
+          ],
+          "origin_48k": 0,
+          "tall": true
+        },
+        {
+          "aac_packets": 313,
+          "clean": true,
+          "flash_frames": 14,
+          "frames": 200,
+          "max_pts_error_us": [
+            0,
+            0
+          ],
+          "origin_48k": 0,
+          "tall": false
+        }
+      ],
+      "parallel_encoders": 2,
+      "peak_frame": {
+        "composition_us": 1894,
+        "frame": 0,
+        "inputs_us": 2376,
+        "publish_us": 13123
+      },
+      "prior_worker": false,
+      "profile": "p720",
+      "publish_us_per_frame": 2963,
+      "same_connections": true
+    }
+  ],
+  "faults": [
+    {
+      "fps": 30,
+      "stall_ms": 630,
+      "retries": 0,
+      "healthy_track_max_gap_ms": [
+        98,
+        98
+      ],
+      "recorded_part_frames": [
+        56,
+        45,
+        46
+      ]
+    },
+    {
+      "fps": 25,
+      "stall_ms": 630,
+      "retries": 0,
+      "healthy_track_max_gap_ms": [
+        73,
+        73
+      ],
+      "recorded_part_frames": [
+        48,
+        30,
+        170
+      ],
+      "cover_on_first_recovery": true,
+      "private_marker_frames": 0
+    }
+  ],
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.03,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "limits": [
+    "Windows results cannot establish VideoToolbox acceleration, quality, speed or elimination of Mac frame losses. Actual motion may require a fresh encode on every tick.",
+    "The native Apple silicon and Intel checks are outstanding. Real platforms, physical devices, endurance, upgrade and installation acceptance remain deferred."
+  ]
+}
