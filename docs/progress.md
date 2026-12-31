@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Short recording encoder delays (0.2.192 development preview)
+
+[Source 55e649ba](https://github.com/jihuisoftware/orange-streaming/commit/55e649bad2b40e7a32a7986ce2bc99fa6308738a) · [Operator guide](recording-encoder-recovery.md#a-brief-delay-on-a-private-recording) · [Measurements](evidence/windows-file-encoder-0.2.192.json)
+
+An active local recording with its own encoder can finish one picture within the next tick's remaining budget. The programme delivers network packets first and keeps a single 55 ms wait budget per tick. An expired request cannot feed a replacement recording. The desk reports deferred and recovered pictures separately.
+
+At 540p25 and 540p30 a test-only 70 ms delay produced one sealed MP4 and two continuous portrait receivers. Each file and receiver decoded 109 and 131 pictures respectively, with 205 AAC packets each. Separate 630 ms stalls and codec failures still triggered keyframe recovery. The packaged worker's routing check decoded 104 pictures per layout, with a silent recording and audible stream.
+
+Windows passed 1,437 workspace tests with 482 skipped, plus 44 Node tests. Both Apple targets passed cross-target lint. The [earlier Intel Mac trial](https://github.com/jihuisoftware/orange-streaming/actions/runs/53020529043/job/164176581883) sealed two parts after a late frame. The one-part check remains in place for [native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53032969211).
+
+
 ## 2027-01-01 · Timed microphone runtime and protected reads (0.2.192 development preview)
 
 [Source 28126a8b](https://github.com/jihuisoftware/orange-streaming/commit/28126a8bbd69eb8ffd9d5c3174c911cbc9b3a0ff) · [Operator guide](timed-microphone.md#read-the-nine-protected-blocks) · [Measurements](evidence/windows-microphone-runtime-0.2.192.json)
