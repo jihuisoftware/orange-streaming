@@ -2,6 +2,18 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Team audio delivery alerts (0.2.189 development preview)
+
+[Source 28865ceb](https://github.com/jihuisoftware/orange-streaming/commit/28865ceb0f8b494122aef515c11adcc083eb3692) · [Operator guide](team-audio-alerts.md) · [Upgrade procedure](team-upgrades.md) · [Measurements](evidence/windows-team-audio-0.2.189.json)
+
+Team playout reports separate packet ages for each destination. The sampler records audio delivery incidents independently of video. The team wall shows unresolved counts for the active generation. The console, inbox and redacted CSV review distinguish audio and video. The local unsigned Windows preview is at `target/portable-0.2.189-team-audio`.
+
+**Team services require schema 27.** Stop older services and nodes and back up the database and route files before upgrading. The personal studio and local rooms do not require a PostgreSQL migration. The previous Windows MSI remains unchanged.
+
+Temporary PostgreSQL upgrades from schemas 25 and 26 passed. Four bookings and a previously acknowledged incident survived the maintenance test. Both real loopback destinations reported their track clocks. Controlled node readings verified that video recovery, an old report and a malformed audio age could not clear an audio incident. Tests also covered stale telemetry, the three-second boundary, a second incident, cross-team access, four receivers and local node handoff.
+
+The workspace passed 1,373 tests with 471 ignored. Three additional database cases passed, including four desktop fixtures. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52973472667) was pending when checked. Platform, physical node, endurance and Mac acceptance remain open.
+
 ## 2026-12-31 · Audio and picture warnings across local rooms (0.2.188 development preview)
 
 [Source c51f1144](https://github.com/jihuisoftware/orange-streaming/commit/c51f1144d115993324d57a79e2dccf0f893be04a) · [Operator guide](room-multiview.md#find-a-missing-track-or-an-active-warning) · [Measurements](evidence/windows-room-health-0.2.188.json)

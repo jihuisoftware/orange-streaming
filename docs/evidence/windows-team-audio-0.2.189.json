@@ -1,0 +1,351 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.189",
+  "system": "Windows x64, build 26300",
+  "revision": "28865ceb0f8b494122aef515c11adcc083eb3692",
+  "build": "Unsigned Windows x64 portable development preview. Team database schema 27. Earlier MSI packages remain separate.",
+  "portable": "target/portable-0.2.189-team-audio",
+  "sha256": {
+    "orange-avatar-worker.exe": "b1a03b9bba5001822238834c38225b42d8dacdf8dfc86c8ec98b0c4cbdbb352e",
+    "orange-media-worker.exe": "1451cd1d72625a037cff8c9c4147b0216b6d88f7d338556f3ea500ac4bc7d875",
+    "orange-streaming.exe": "839e99ea5585394593cfe574077463c56744c432e77161322e5a5dcc2ccbf6c4",
+    "orange-team-server.exe": "1b31c8347fdb16b1481b46235baa33908551f6c043824b89484e14f7194967ea",
+    "portable.json": "f46a51619fac554b648787286b791026431ad9a47e95d877be66d02c58fc67b6",
+    "studio.md": "a884b7886bd321c74f539457a3aca83978ca9c2e56d5d64b060d75645748c6ba"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1373,
+      "failed": 0,
+      "ignored": 471,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "postgres_cases": [
+      "postgres_database_preflight_and_controlled_upgrade",
+      "postgres_team_alerts_persist_acknowledgement_and_recovery",
+      "postgres_team_multiview_tracks_two_rooms_and_transfer"
+    ],
+    "desktop_fixtures": [
+      "team::alerts::tests::native_team_alert_acknowledges_only_the_failed_target",
+      "team::console::tests::native_team_retry_wakes_one_wait",
+      "team::wall::tests::native_team_wall_operator_switch_and_restore",
+      "team::wall::tests::native_team_wall_viewer_tracks_transfer_and_revocation"
+    ]
+  },
+  "method": [
+    "Ran three isolated integration cases with the packaged Windows service, temporary PostgreSQL clusters and generated loopback media. All clusters were local and discarded. The sandbox could not start pg_ctl with a restricted token, so these tests ran with native Windows process access. No production database was used.",
+    "The maintenance case bootstrapped a schema 25 database with 0.2.178. It seeded four schedules and a previously acknowledged video incident. It tested blocked upgrades, transaction rollback at migration 26 and when migration 27 encountered an ambiguous check, concurrent maintenance, preserved rows and refusal of invalid history.",
+    "The team alert test bootstrapped a schema 26 database with the previous 0.2.188 portable service. Two live senders reported both packet clocks. Stopping one local receiver exercised real retry and recovery. The synthetic reporting phase then inserted controlled readings to isolate audio-only, video-only and overlapping incidents, stale status, older workers and the first packet threshold. It ran against the surviving HTTP endpoint after the first service stopped.",
+    "Tested read-only membership, foreign access rejection and redacted timeline export. The separate team multiview test used two local rooms and logical workers, four loopback receivers and native operator and viewer controls. The desktop CLI trial used generated video and sound."
+  ],
+  "database": {
+    "ambiguous_check_refused": true,
+    "applied": {
+      "applied": 2,
+      "from": 25,
+      "installed_schema": 27,
+      "version": "0.2.189"
+    },
+    "blocked_activity": [
+      "active",
+      "due",
+      "recent_worker"
+    ],
+    "concurrent_winners": 1,
+    "current": {
+      "activity": {
+        "active_shows": 0,
+        "due_now": 0,
+        "recent_workers": 0,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 27,
+      "pending_migrations": 0,
+      "required_schema": 27,
+      "status": "current",
+      "version": "0.2.189"
+    },
+    "ddl_rollback": true,
+    "empty_audio_target_rejected": true,
+    "initial": {
+      "activity": {
+        "active_shows": 1,
+        "due_now": 1,
+        "recent_workers": 1,
+        "starts_within_15_minutes": 1
+      },
+      "installed_schema": 25,
+      "pending_migrations": 2,
+      "required_schema": 27,
+      "status": "upgrade_required",
+      "version": "0.2.189"
+    },
+    "invalid_commands": 9,
+    "preserved_schedules": 4,
+    "prior_alert_preserved": true,
+    "read_only": true,
+    "refused": [
+      "unrecognized",
+      "wrong_baseline",
+      "newer",
+      "gap",
+      "missing_column"
+    ],
+    "strict_start": true
+  },
+  "audio": {
+    "audio_alerts": 2,
+    "export_redacted": true,
+    "first_audio_grace_ms": 3000,
+    "foreign_denied": true,
+    "legacy_held": true,
+    "live_clocks": [
+      {
+        "audio_age_ms": 28,
+        "elapsed_ms": 341,
+        "video_age_ms": 28
+      },
+      {
+        "audio_age_ms": 28,
+        "elapsed_ms": 341,
+        "video_age_ms": 28
+      }
+    ],
+    "malformed_held": true,
+    "new_incident": true,
+    "stale_alerts": 1,
+    "stale_held": true,
+    "video_alerts": 1,
+    "video_recovered_first": true,
+    "viewer_read_only": true
+  },
+  "alerts": {
+    "ack_audits": 2,
+    "another_service": true,
+    "cross_team_refused": true,
+    "first_recovered": true,
+    "from": 26,
+    "healthy_connection_kept": true,
+    "healthy_frames": 376,
+    "healthy_samples": 719872,
+    "late": true,
+    "missed": true,
+    "normal_end_quiet": true,
+    "pages": 5,
+    "pending_failure_preserved": true,
+    "redacted": true,
+    "replacement_seen": true,
+    "revoked": true,
+    "second_ended": true,
+    "seeded_terminal_rows": 131,
+    "service_restarted": true,
+    "stale_report_held": true,
+    "to": 27,
+    "two_occurrences": true,
+    "unique_entries": 140,
+    "viewer_read_only": true
+  },
+  "review": {
+    "bytes": 621,
+    "complete": {
+      "affected_lanes": 1,
+      "ended": 1,
+      "longest_ms": 10837,
+      "max_response_ms": 3282,
+      "open": 0,
+      "recovered": 1,
+      "replaced": 0,
+      "scope": {
+        "alerts": 2,
+        "as_of_ms": 1798723717438,
+        "attempts": 1,
+        "checked_ms": 1798723716279,
+        "configured": 2,
+        "ends_ms": 1798723870000,
+        "room": 2,
+        "schedule": 4,
+        "starts_ms": 1798723700000,
+        "team": 1,
+        "until_ms": 1798723717438,
+        "watched": false
+      },
+      "sum_ms": 11853,
+      "unacknowledged": 0,
+      "union_ms": 11853,
+      "unmatched": 0
+    },
+    "empty_checked": true,
+    "foreign_denied": true,
+    "live": {
+      "affected_lanes": 1,
+      "ended": 0,
+      "longest_ms": 1743,
+      "max_response_ms": null,
+      "open": 1,
+      "recovered": 0,
+      "replaced": 0,
+      "scope": {
+        "alerts": 1,
+        "as_of_ms": 1798723706166,
+        "attempts": 1,
+        "checked_ms": 1798723705456,
+        "configured": 2,
+        "ends_ms": 1798723870000,
+        "room": 2,
+        "schedule": 4,
+        "starts_ms": 1798723700000,
+        "team": 1,
+        "until_ms": 1798723706166,
+        "watched": true
+      },
+      "sum_ms": 1743,
+      "unacknowledged": 1,
+      "union_ms": 1743,
+      "unmatched": 0
+    },
+    "multi_page_records": 74,
+    "multi_pages": 3,
+    "no_clobber": true,
+    "offline_cli_checked": true,
+    "overlap": {
+      "affected_lanes": 0,
+      "ended": 0,
+      "longest_ms": 25316,
+      "max_response_ms": null,
+      "open": 0,
+      "recovered": 3,
+      "replaced": 1,
+      "scope": {
+        "alerts": 4,
+        "as_of_ms": 1798723721426,
+        "attempts": 2,
+        "checked_ms": 1798723720333,
+        "configured": 1,
+        "ends_ms": 1798723894000,
+        "room": 1,
+        "schedule": 6,
+        "starts_ms": 1798723694000,
+        "team": 1,
+        "until_ms": 1798723721426,
+        "watched": true
+      },
+      "sum_ms": 30396,
+      "unacknowledged": 4,
+      "union_ms": 27347,
+      "unmatched": 1
+    },
+    "quality": {
+      "lost_packets": 0,
+      "minutes": 1,
+      "retries": 5,
+      "skipped": 272,
+      "slot": 1
+    },
+    "redacted": true,
+    "revoked_denied": true,
+    "truncated_rejected": true,
+    "viewer_export": true
+  },
+  "multiview": {
+    "fade_ms": 1000,
+    "foreign_empty": true,
+    "green_unchanged": true,
+    "no_private_fields": true,
+    "operator_fade_return": true,
+    "outputs": [
+      {
+        "covered": 60,
+        "frames": 178,
+        "peak": 4176,
+        "restored_peak": 4154,
+        "samples": 338944,
+        "standby_peak": 0
+      },
+      {
+        "covered": 60,
+        "frames": 178,
+        "peak": 4176,
+        "restored_peak": 4154,
+        "samples": 338944,
+        "standby_peak": 0
+      },
+      {
+        "covered": 0,
+        "frames": 280,
+        "peak": 4143,
+        "restored_peak": null,
+        "samples": 535552,
+        "standby_peak": null
+      },
+      {
+        "covered": 0,
+        "frames": 280,
+        "peak": 4143,
+        "restored_peak": null,
+        "samples": 535552,
+        "standby_peak": null
+      }
+    ],
+    "restored_at": 249600,
+    "return_audits": 1,
+    "revocation_cleared": true,
+    "stale_generation_denied": true,
+    "takeover_slate_frames": [
+      94,
+      94
+    ],
+    "two_rooms": true,
+    "viewer_read_only": true
+  },
+  "synthetic": {
+    "mean_fps": 25.0341837044524,
+    "fps_samples": [
+      25.27729680699131,
+      24.896757455884615,
+      24.968331033205864,
+      24.918614367862197,
+      25.2255968788563,
+      24.731739765115744,
+      25.065162191362298,
+      24.91734628728665,
+      25.306808553506624
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10082,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 0,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 234,
+      "over_budget": 0,
+      "peak_us": 12186,
+      "inputs_us": 73083,
+      "composition_us": 126498,
+      "publish_us": 567468
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 2410,
+      "composition_us": 1710,
+      "publish_us": 8066
+    }
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52973472667",
+  "limits": [
+    "Audio fault isolation in the sampler used synthetic node reports. Live platform playback, physical devices and nodes, long runs, macOS execution of this revision and public signing are unverified."
+  ]
+}
