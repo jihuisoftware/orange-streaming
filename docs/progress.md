@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Packaged microphone protection check (0.2.191 development preview)
+
+[Source db26cea4](https://github.com/jihuisoftware/orange-streaming/commit/db26cea45e9c8f2552dc88e52935ab90394aa472) · [Operator guide](timed-microphone.md#check-the-packaged-microphone-lock) · [Measurements](evidence/windows-microphone-check-0.2.191.json)
+
+The independent studio offers a synthetic check of the timed microphone lock from the toolbar or with `--check-microphone`. It uses a separate media process. A failed check reports the last stage reached. The original audio sharing check remains available separately.
+
+The Windows package passed three rounds at both frame rates. In each case the first nine blocks after a deliberate interruption contained only background sound on all three buses. The old confirmation failed and a new one restored the counter. All six sources released. The CLI refused to overwrite an existing report and failed when its worker was missing. A separate timed-mix trial decoded 710 frames on each local receiver and the recording.
+
+Both Apple targets passed compile checks. [Native execution](https://github.com/jihuisoftware/orange-streaming/actions/runs/53011370163) was queued. In the earlier workflow 252 the timed check passed on Intel Mac and failed on Apple Silicon. The public Apple Silicon annotation gave no assertion. Intel also reported separate single-part recording failures in deferred publishing and audio preflight. Those need native follow-up.
+
+
 ## 2027-01-01 · Silent MP4 highlights during live recording (0.2.191 development preview)
 
 [Source f2bd6361](https://github.com/jihuisoftware/orange-streaming/commit/f2bd63615d7876f6b212fcdb4bea3bb6fe614111) · [Live review](instant-replay.md#review-a-saved-replay-during-the-show) · [Archive](recording-highlights.md#silent-copies) · [Measurements](evidence/windows-silent-highlights-0.2.191.json)
