@@ -1,0 +1,833 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "246a573e7d2516953c7ba1a447bf4810170b1cc9",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-speech-eq",
+  "sha256": {
+    "orange-avatar-worker.exe": "055c798b9fcfb3a69d72675ee2228f250d0277750f4cad844dd1575789fc187c",
+    "orange-media-worker.exe": "4797a9a4f8242d3f91eea7ccd9a907585063d8160449cb5a4616592b6190a1e2",
+    "orange-streaming.exe": "8b8c41e1d2a6096c23925046633e1cd08a4e14b57897dc99b2d5f01ef5500b6f",
+    "orange-team-server.exe": "fb325cc75f1786f1f37dc35a2a3b1caf44116319ee831785b56670e7cc0eef69",
+    "portable.json": "a0db3368329a0ed6c337f3e97de3ed4b466fb1fb947f1da097d3b4adf1c9c84f",
+    "studio.md": "2bba8fdcb15f48368169857e61bd90660a1251ef44fb18bfab2125ced42dcbfe"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1350,
+      "failed": 0,
+      "ignored": 465,
+      "threads": 2
+    },
+    "format_checked": true,
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "voice_backup::approved_backup_survives_missing_voice_and_obeys_human_takeover",
+      "voice_backup::compression::equalizer::live_speech_eq_preserves_routes_and_timing",
+      "voice_backup::compression::live_speech_compression_preserves_routes_and_signal_timing"
+    ]
+  },
+  "method": [
+    "Used the commit source alone to build the preview. Separately ran cargo check for the desktop and worker in the working directory with local edits.",
+    "The studio rehearsal test routed a 440 Hz synthetic microphone and a 660 Hz system tone to the recording bus. Both had a nominal amplitude of 4096. Only the microphone had a 9 dB cut at 160 Hz. The test sampled the final 200 ms of the trial.",
+    "The packaged worker played one generated three-tone voice clip. Each trial used two local RTMP destinations, one MP4 recording and the live PCM monitor. Measured 200 ms windows at the same programme positions. Amplitudes are linear peak units in signed 16-bit PCM. Keys ending in 48k and the applied and measured_at arrays refer to 48 kHz samples.",
+    "Stages in order were flat, low +6 dB, mid −6 dB, high +6 dB, high +6 dB with presenter removed from recording, and flat with the recording send restored. Monitor tolerance was 3 units. The decoder tolerance was 165 units on active tones and 30 on excluded tones. Packet positions had to stay within 2 ms of the respective ideal audio and video cadence.",
+    "Also checked compression, approved backup voice and human takeover on the packaged worker. The separate synthetic desktop trial used the default audio settings."
+  ],
+  "rehearsal": {
+    "gaps": 0,
+    "mic_440": 3349.2362166537882,
+    "system_660": 4095.988923763514
+  },
+  "equalizer": [
+    {
+      "applied": [
+        0,
+        97920,
+        126720,
+        155520,
+        184320,
+        213120
+      ],
+      "expected": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1504,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "expected_recording": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1504,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "fps": 25,
+      "hz": [
+        160,
+        1600,
+        6400
+      ],
+      "invalid_denied": true,
+      "measured_at": [
+        80640,
+        109440,
+        138240,
+        167040,
+        195840,
+        224640
+      ],
+      "monitor": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1503,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "outputs": [
+        {
+          "amplitudes": [
+            [
+              3001,
+              2999,
+              3007
+            ],
+            [
+              5984,
+              3031,
+              2997
+            ],
+            [
+              2972,
+              1502,
+              2847
+            ],
+            [
+              3001,
+              3164,
+              5983
+            ],
+            [
+              2999,
+              3162,
+              5983
+            ],
+            [
+              3000,
+              3001,
+              3003
+            ]
+          ],
+          "audio_packets": 237,
+          "frames": 126
+        },
+        {
+          "amplitudes": [
+            [
+              3001,
+              2999,
+              3007
+            ],
+            [
+              5984,
+              3031,
+              2997
+            ],
+            [
+              2972,
+              1502,
+              2847
+            ],
+            [
+              3001,
+              3164,
+              5983
+            ],
+            [
+              2999,
+              3162,
+              5983
+            ],
+            [
+              3000,
+              3001,
+              3003
+            ]
+          ],
+          "audio_packets": 237,
+          "frames": 126
+        }
+      ],
+      "recording": {
+        "amplitudes": [
+          [
+            3001,
+            2999,
+            3007
+          ],
+          [
+            5984,
+            3031,
+            2997
+          ],
+          [
+            2972,
+            1502,
+            2847
+          ],
+          [
+            3001,
+            3164,
+            5983
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            3000,
+            3001,
+            3003
+          ]
+        ],
+        "audio_packets": 237,
+        "frames": 126
+      },
+      "same_connections": true,
+      "same_turn": true,
+      "stale_denied": true
+    },
+    {
+      "applied": [
+        0,
+        99200,
+        128000,
+        156800,
+        185600,
+        214400
+      ],
+      "expected": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1504,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "expected_recording": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1504,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "fps": 30,
+      "hz": [
+        160,
+        1600,
+        6400
+      ],
+      "invalid_denied": true,
+      "measured_at": [
+        80640,
+        109440,
+        138240,
+        167040,
+        195840,
+        224640
+      ],
+      "monitor": [
+        [
+          3000,
+          3000,
+          3000
+        ],
+        [
+          5986,
+          3028,
+          3002
+        ],
+        [
+          2973,
+          1503,
+          2846
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3002,
+          3162,
+          5986
+        ],
+        [
+          3000,
+          3000,
+          3000
+        ]
+      ],
+      "outputs": [
+        {
+          "amplitudes": [
+            [
+              2996,
+              2999,
+              2999
+            ],
+            [
+              5986,
+              3027,
+              2995
+            ],
+            [
+              2969,
+              1504,
+              2845
+            ],
+            [
+              2996,
+              3162,
+              5984
+            ],
+            [
+              3000,
+              3160,
+              5981
+            ],
+            [
+              2999,
+              2996,
+              3007
+            ]
+          ],
+          "audio_packets": 238,
+          "frames": 152
+        },
+        {
+          "amplitudes": [
+            [
+              2996,
+              2999,
+              2999
+            ],
+            [
+              5986,
+              3027,
+              2995
+            ],
+            [
+              2969,
+              1504,
+              2845
+            ],
+            [
+              2996,
+              3162,
+              5984
+            ],
+            [
+              3000,
+              3160,
+              5981
+            ],
+            [
+              2999,
+              2996,
+              3007
+            ]
+          ],
+          "audio_packets": 238,
+          "frames": 152
+        }
+      ],
+      "recording": {
+        "amplitudes": [
+          [
+            2996,
+            2999,
+            2999
+          ],
+          [
+            5986,
+            3027,
+            2995
+          ],
+          [
+            2969,
+            1504,
+            2845
+          ],
+          [
+            2996,
+            3162,
+            5984
+          ],
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            2999,
+            2996,
+            3007
+          ]
+        ],
+        "audio_packets": 238,
+        "frames": 152
+      },
+      "same_connections": true,
+      "same_turn": true,
+      "stale_denied": true
+    }
+  ],
+  "regressions": {
+    "compression": [
+      {
+        "applied": [
+          0,
+          80640,
+          109440,
+          138240,
+          167040
+        ],
+        "expected": [
+          6000,
+          4674,
+          2559,
+          2559,
+          6000
+        ],
+        "expected_recording": [
+          6000,
+          4674,
+          2559,
+          0,
+          6000
+        ],
+        "fps": 25,
+        "invalid_denied": true,
+        "measured_at": [
+          63360,
+          92160,
+          120960,
+          149760,
+          178560
+        ],
+        "monitor": [
+          5999,
+          4674,
+          2558,
+          2558,
+          5999
+        ],
+        "outputs": [
+          {
+            "amplitudes": [
+              5997,
+              4673,
+              2558,
+              2559,
+              5992
+            ],
+            "audio_packets": 192,
+            "frames": 102
+          },
+          {
+            "amplitudes": [
+              5997,
+              4673,
+              2558,
+              2559,
+              5992
+            ],
+            "audio_packets": 192,
+            "frames": 102
+          }
+        ],
+        "recording": {
+          "amplitudes": [
+            5997,
+            4673,
+            2558,
+            0,
+            5992
+          ],
+          "audio_packets": 192,
+          "frames": 102
+        },
+        "reduction_db10": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            22,
+            22,
+            22
+          ],
+          [
+            74,
+            74,
+            74
+          ],
+          [
+            74,
+            0,
+            74
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "same_connections": true,
+        "same_turn": true,
+        "stale_denied": true,
+        "version": "0.2.188"
+      },
+      {
+        "applied": [
+          0,
+          81600,
+          110400,
+          139200,
+          168000
+        ],
+        "expected": [
+          6000,
+          4674,
+          2559,
+          2559,
+          6000
+        ],
+        "expected_recording": [
+          6000,
+          4674,
+          2559,
+          0,
+          6000
+        ],
+        "fps": 30,
+        "invalid_denied": true,
+        "measured_at": [
+          63360,
+          92160,
+          120960,
+          149760,
+          178560
+        ],
+        "monitor": [
+          5999,
+          4674,
+          2558,
+          2558,
+          5999
+        ],
+        "outputs": [
+          {
+            "amplitudes": [
+              6001,
+              4671,
+              2558,
+              2558,
+              5992
+            ],
+            "audio_packets": 193,
+            "frames": 123
+          },
+          {
+            "amplitudes": [
+              6001,
+              4671,
+              2558,
+              2558,
+              5992
+            ],
+            "audio_packets": 193,
+            "frames": 123
+          }
+        ],
+        "recording": {
+          "amplitudes": [
+            6001,
+            4671,
+            2558,
+            0,
+            5994
+          ],
+          "audio_packets": 193,
+          "frames": 123
+        },
+        "reduction_db10": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            22,
+            22,
+            22
+          ],
+          [
+            74,
+            74,
+            74
+          ],
+          [
+            74,
+            0,
+            74
+          ],
+          [
+            0,
+            0,
+            0
+          ]
+        ],
+        "same_connections": true,
+        "same_turn": true,
+        "stale_denied": true,
+        "version": "0.2.188"
+      }
+    ],
+    "takeover": {
+      "approval_required": true,
+      "automatic_48k": 90240,
+      "cleared": true,
+      "events": 2,
+      "failed_without_reload": true,
+      "manual_48k": 174720,
+      "manual_interrupted": true,
+      "memory_turns": 0,
+      "missing_voice": true,
+      "outputs": [
+        {
+          "audio_packets": 229,
+          "frames": 122,
+          "no_false_caption": true,
+          "origin_ms": 0,
+          "tone": [
+            0,
+            5991,
+            0,
+            6001,
+            0
+          ]
+        },
+        {
+          "audio_packets": 229,
+          "frames": 122,
+          "no_false_caption": true,
+          "origin_ms": 0,
+          "tone": [
+            0,
+            5991,
+            0,
+            6001,
+            0
+          ]
+        },
+        {
+          "audio_packets": 229,
+          "frames": 122,
+          "no_false_caption": true,
+          "origin_ms": 0,
+          "tone": [
+            0,
+            5991,
+            0,
+            6001,
+            0
+          ]
+        }
+      ],
+      "redacted": true,
+      "same_connections": true,
+      "stale_refused": true,
+      "takeover_48k": 203520,
+      "version": "0.2.188"
+    }
+  },
+  "synthetic": {
+    "mean_fps": 25.03240629466723,
+    "fps_samples": [
+      25.24819460842284,
+      24.995399885059612,
+      25.26101674232179,
+      24.665659452684803,
+      25.118467387051428,
+      24.90250430118928,
+      25.307429297612742,
+      24.759172481110735,
+      25.033812496551835
+    ],
+    "sample_count": 9,
+    "recording_ms": 10069,
+    "capture_wall_ms": 10107,
+    "preview_pictures": 51,
+    "last_preview_sample": 480000,
+    "pairs": 9,
+    "missing": 0,
+    "abs_p95_ms": 0,
+    "max_write_ms": 1,
+    "peak_queued_bytes": 4722,
+    "frame_work": {
+      "frames": 233,
+      "over_budget": 0,
+      "peak_us": 18246,
+      "inputs_us": 83025,
+      "composition_us": 153374,
+      "publish_us": 596043
+    },
+    "peak_frame": {
+      "frame": 0,
+      "inputs_us": 3794,
+      "composition_us": 3083,
+      "publish_us": 11368
+    }
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52956620764",
+  "limits": [
+    "Synthetic sources and local receivers only. Physical microphone response, live platform playback, long runs and native Mac execution remain unverified for this build."
+  ]
+}

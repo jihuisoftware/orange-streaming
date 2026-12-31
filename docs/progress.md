@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Independent microphone and presenter EQ (0.2.188 development preview)
+
+[Source 246a573e](https://github.com/jihuisoftware/orange-streaming/commit/246a573e7d2516953c7ba1a447bf4810170b1cc9) · [Operator guide](speech-eq.md) · [Measurements](evidence/windows-speech-eq-0.2.188.json)
+
+Both desks offer independent 160 Hz, 1.6 kHz and 6.4 kHz controls with clear, warm and flat presets. Each channel starts off. The audio mixer blends live edits over 5 ms, processes each send separately and clears filter history on mute. The local Windows preview is at `target/portable-0.2.188-speech-eq`.
+
+In rehearsal a 9 dB cut at 160 Hz on the microphone changed the 440 Hz test amplitude from a nominal 4,096 to 3,349. The system tone stayed at 4,096. The packaged worker delivered 126 frames at 25 fps and 152 frames at 30 fps to each receiver and the recording. Removing presenter speech only from the recording reduced all three measured tones there to zero. Both streams and the monitor kept the high boost without a new voice turn or a reconnect.
+
+The workspace passed 1,350 tests with 465 ignored. Three additional packaged tests passed for EQ, compression and backup voice with takeover. Strict Clippy passed on Windows and both Apple targets. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52956620764) was pending when checked. Physical devices and platform playback remain open.
+
 ## 2026-12-31 · Preserve external relay openings (0.2.188 development preview)
 
 [Source f7d7adb6](https://github.com/jihuisoftware/orange-streaming/commit/f7d7adb6c539ad752046edec08fbfe3d84b8fa6f) · [Operator guide](relay-start.md) · [Measurements](evidence/windows-relay-opening-0.2.188.json)
