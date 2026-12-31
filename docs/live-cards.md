@@ -14,6 +14,8 @@ For a correction inside an existing title or scrolling announcement, use [live t
 
 Try [comment rehearsal](comment-rehearsal.md) in a recording-only scene to preview and withdraw simulated questions without a chat account.
 
+For a one-line announcement, selected question or visual reply, try a [live ticker](live-ticker.md). Review the moving text on both layouts before confirming. The same withdrawal and connection checks apply.
+
 ## Working with a card
 
 A [shortlisted question](comment-shortlists.md) can be edited and approved for display. Showing a card leaves the question available for a separate answer.

@@ -73,6 +73,7 @@ enum Scenario {
     Recording,
     Practice,
     PracticeReply,
+    PracticeTicker,
     HeldReply,
     Chat,
     Reply,
@@ -90,7 +91,8 @@ fn exercise_graphics(scenario: Scenario) {
             | Scenario::Runoff
             | Scenario::Rotation
     );
-    let practice = matches!(scenario, Scenario::Practice | Scenario::PracticeReply);
+    let ticker = matches!(scenario, Scenario::PracticeTicker);
+    let practice = ticker || matches!(scenario, Scenario::Practice | Scenario::PracticeReply);
     let reply = matches!(
         scenario,
         Scenario::Reply | Scenario::PracticeReply | Scenario::HeldReply
@@ -98,7 +100,9 @@ fn exercise_graphics(scenario: Scenario) {
     let rotation = matches!(scenario, Scenario::Rotation);
     let home = path("ORANGE_OUTPUT_TEST_HOME");
     assert_eq!(path("LOCALAPPDATA"), home);
-    let dir = home.join(if held_review {
+    let dir = home.join(if ticker {
+        "graphics-ticker"
+    } else if held_review {
         "graphics-held-reply"
     } else if runoff {
         "graphics-runoff"
@@ -233,6 +237,21 @@ fn exercise_graphics(scenario: Scenario) {
             }
             assert!(run.snapshot().card["id"].is_null());
             desk.click(&run, "确认回复上屏");
+        } else if ticker {
+            for button in [
+                "编辑上屏",
+                "向左滚动",
+                "预览横竖屏",
+                "暂停预览",
+                "继续预览",
+                "返回修改",
+                "向右滚动",
+                "预览横竖屏",
+            ] {
+                desk.click(&run, button);
+                assert!(run.snapshot().card["id"].is_null());
+            }
+            desk.click(&run, "确认上屏");
         } else {
             for button in ["编辑上屏", "预览横竖屏", "确认上屏"] {
                 desk.click(&run, button);
@@ -242,7 +261,12 @@ fn exercise_graphics(scenario: Scenario) {
         assert_eq!(shown.card["origin"]["target"], 0);
         assert_eq!(shown.card["reply"] == true, reply);
         let start = shown.card["start_sample_48k"].as_u64().unwrap();
-        pump(&mut desk, &run, |s| through(s) > start + 48000);
+        if ticker {
+            assert_eq!(shown.card["ticker"], "right");
+        }
+        pump(&mut desk, &run, |s| {
+            through(s) > start + if ticker { 108000 } else { 48000 }
+        });
         desk.click(&run, "撤回全部模拟评论");
         let off = pump(&mut desk, &run, |s| s.card["last"] == "hidden");
         let cleared = through(&off) + 24000;
@@ -254,7 +278,7 @@ fn exercise_graphics(scenario: Scenario) {
         let (frames, pixels) = card_pixels(&files[0], false, 0);
         let counts = [
             pixels(start - 14400, false),
-            pixels(start + 24000, false),
+            pixels(start + if ticker { 84000 } else { 24000 }, false),
             pixels(cleared, false),
         ];
         assert_eq!(counts[0], [0, 0]);
@@ -277,7 +301,12 @@ fn exercise_graphics(scenario: Scenario) {
             assert!(!export.contains(private));
         }
         eprintln!(
-            "Rehearsal room evidence {}",
+            "{} {}",
+            if ticker {
+                "Room ticker evidence"
+            } else {
+                "Rehearsal room evidence"
+            },
             json!({"reply":reply,"frames":frames,"pixel_counts":counts,"start_sample":start,
             "withdrawn_by_sample":through(&off),"destinations":log.outputs.len(),"private_export_checked":true})
         );
@@ -554,6 +583,12 @@ fn exercise_graphics(scenario: Scenario) {
 #[ignore = "requires isolated Windows profile, packaged worker and FFmpeg"]
 fn room_graphics_recording_only_product_lease_and_simulated_poll() {
     exercise_graphics(Scenario::Recording);
+}
+
+#[test]
+#[ignore = "isolated Windows recording, packaged room worker and FFmpeg"]
+fn live_ticker_in_room_requires_preview_and_withdraws_the_practice_question() {
+    exercise_graphics(Scenario::PracticeTicker);
 }
 
 #[test]

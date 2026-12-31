@@ -8,6 +8,7 @@ use orange_program::{
     scene::card::{
         Graphic, Origin, Spec,
         poll::{Board, Summary},
+        ticker::Ticker,
     },
     video::Resolution,
 };
@@ -37,6 +38,7 @@ pub struct Show {
 enum Content {
     One(Spec),
     Reply { reply: Spec },
+    Scroll { ticker: Ticker },
     Rotation(Deck),
     Poll(Board),
 }
@@ -45,6 +47,7 @@ impl Content {
         match self {
             Self::One(spec) => spec.validate(origin),
             Self::Reply { reply } => reply.validate_reply(origin),
+            Self::Scroll { ticker } => ticker.validate(origin),
             Self::Rotation(d) if origin.is_none() => d.validate(),
             Self::Poll(board) if origin.is_none() => board.graphic().map(|_| ()),
             Self::Poll(_) | Self::Rotation(_) => Err("live comments cannot be scheduled"),
@@ -136,7 +139,7 @@ impl State {
             });
             monitor::report(
                 json!({"card_event":{"item":item,"action":action,"revision":self.revision,
-                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
+                "sample_48k":self.sample,"origin":card.origin,"reply":card.reply,"ticker":card.images.wide.ticker_direction(),"poll":card.poll.as_ref().map(|p|&p.summary),"seconds":card.images.duration.map(|v|v/48000).unwrap_or(0)}}),
             );
         }
     }
@@ -198,10 +201,14 @@ impl Controller {
         value["room_lease"] = self.room_outputs.into();
         value["deck_version"] = json!(1);
         value["poll_version"] = json!(1);
+        value["ticker_version"] = json!(1);
         value["reply_version"] = json!(1);
         value["poll_continuations"] = json!(true);
         if let Some(c) = &s.current {
             value["id"] = json!(c.id);
+            if let Some(direction) = c.images.wide.ticker_direction() {
+                value["ticker"] = json!(direction);
+            }
             value["origin"] = json!(c.origin);
             if c.reply {
                 value["reply"] = true.into();
@@ -258,7 +265,13 @@ impl Controller {
         }) {
             return Err("card source changed");
         }
-        let reply = matches!(&edit.spec, Content::Reply { .. });
+        let reply = matches!(
+            &edit.spec,
+            Content::Reply { .. }
+                | Content::Scroll {
+                    ticker: Ticker { reply: true, .. }
+                }
+        );
         let poll = if let Content::Poll(board) = &edit.spec {
             if board.sources.is_empty() != room.config.destinations.is_empty()
                 || !board.sources.iter().copied().all(eligible)
@@ -284,6 +297,20 @@ impl Controller {
             match edit.spec {
                 Content::One(spec) | Content::Reply { reply: spec } => {
                     Ok((Arc::new(Self::prepare(&spec, resolution)?), None))
+                }
+                Content::Scroll { ticker } => {
+                    let build = |canvas| {
+                        Graphic::build_ticker(&ticker.spec, ticker.direction, canvas, resolution)
+                            .map_err(|_| "invalid card")
+                    };
+                    Ok((
+                        Arc::new(Images {
+                            wide: build(Canvas::Landscape)?,
+                            tall: build(Canvas::Portrait)?,
+                            duration: ticker.spec.duration(),
+                        }),
+                        None,
+                    ))
                 }
                 Content::Poll(board) => Ok((
                     Arc::new(Self::prepare(&board.graphic()?, resolution)?),
@@ -504,6 +531,41 @@ impl Controller {
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests {
     use super::*;
+    #[test]
+    fn live_ticker_refuses_unbounded_or_ambiguous_approvals() {
+        let mut spec = Spec {
+            title: "观众提问".into(),
+            text: "How long?".into(),
+            seconds: 7,
+            ..Default::default()
+        };
+        let origin = Some(Origin {
+            target: 2,
+            connection: 4,
+        });
+        let parse = |s: &Spec, reply| {
+            serde_json::from_value::<Content>(
+                json!({"ticker":{"spec":s,"direction":"right","reply":reply}}),
+            )
+            .unwrap()
+        };
+        assert!(parse(&spec, false).validate(origin).is_ok());
+        assert!(parse(&spec, true).validate(origin).is_err());
+        spec.title = "主播回复".into();
+        assert!(parse(&spec, true).validate(origin).is_ok());
+        assert!(parse(&spec, true).validate(None).is_err());
+        spec.seconds = 0;
+        assert!(parse(&spec, false).validate(None).is_err());
+        spec.seconds = 31;
+        assert!(parse(&spec, true).validate(origin).is_err());
+        assert!(
+            serde_json::from_value::<Content>(
+                json!({"ticker":{"spec":spec,"direction":"left","reply":false,"author":"private"}})
+            )
+            .is_err()
+        );
+    }
+
     #[test]
     fn screen_reply_requires_an_explicit_operation_and_origin() {
         let spec = Spec {

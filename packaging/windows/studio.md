@@ -290,6 +290,10 @@ During a local scene show, open **观众投票 → 从题单选题…** and choo
 
 ### 直播信息卡
 
+For a single moving line, choose **向左滚动** or **向右滚动**. The title stays fixed while the text crosses each canvas once. Select a longer duration for longer text. **预览横竖屏** shows the selected direction on both layouts. Pause, scrub or replay the preview before approving. Use **返回修改** to change direction or wording.
+
+A selected comment or reply still requires an active, reviewed source and lasts 3–30 seconds. A manual notice can run for 3–120 seconds. **立即撤下** removes it early. The ticker appears in normal recordings and streams. A clean recording omits it.
+
 使用本机场景开始录制或推流后，在独立工作台的「节目监看」下方或 Windows 房间的「直播中控」中点「编辑上屏文字…」。普通公告、商品提示和观众提问都不需要启用虚拟主持、模型或麦克风。外部 RTMP 直转不叠加信息卡。
 
 1. 可选标题最多 16 字，正文 1 至 72 字，自动换行。可自填，或从本房间已保存并审核的商品和知识中填入标题与事实。长文需要自行精简。Windows 房间无主持时可选本地已审核资料，有主持时若资料版本与开播时不同，请先核对原稿。独立工作台接回后台场次时，仅在本地已审核资料与本场主持人开播版本相符时恢复资料快捷入口。

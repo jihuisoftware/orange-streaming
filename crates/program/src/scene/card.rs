@@ -2,6 +2,7 @@
 //! captions. Rasterize once per approval, never on the frame thread.
 pub mod deck;
 pub mod poll;
+pub mod ticker;
 use crate::{canvas::Canvas, video::Resolution};
 use ab_glyph::{Font, ScaleFont};
 use image::{Rgba, RgbaImage};
@@ -165,8 +166,29 @@ pub struct Graphic {
     pub y: u32,
     width: u32,
     height: u32,
+    strip: Option<ticker::Strip>,
     // Visible horizontal span for each rounded row.
     edges: Vec<usize>,
+}
+
+fn panel(accent: Accent, w: u32, h: u32, stripe: u32, radius: u32) -> (RgbaImage, Vec<usize>) {
+    let [r, g, b] = accent.rgb();
+    let accent = Rgba([r, g, b, 255]);
+    let mut image = RgbaImage::from_pixel(w, h, Rgba([19, 27, 43, 255]));
+    let mut edges = Vec::with_capacity(h as usize);
+    for row in 0..h {
+        let d = radius.saturating_sub(row.min(h - row - 1) + 1);
+        let edge = radius - (radius * radius - d * d).isqrt();
+        edges.push(edge as usize);
+        for col in 0..edge {
+            image.put_pixel(col, row, Rgba([0; 4]));
+            image.put_pixel(w - 1 - col, row, Rgba([0; 4]));
+        }
+        for col in edge..stripe {
+            image.put_pixel(col, row, accent);
+        }
+    }
+    (image, edges)
 }
 
 impl Graphic {
@@ -196,23 +218,7 @@ impl Graphic {
             Position::Upper => height * 23 / 100,
             Position::Lower => height * 74 / 100 - h,
         };
-        let [r, g, b] = spec.accent.rgb();
-        let accent = Rgba([r, g, b, 255]);
-        let mut image = RgbaImage::from_pixel(w, h, Rgba([19, 27, 43, 255]));
-        let radius = px(13);
-        let mut edges = Vec::with_capacity(h as usize);
-        for row in 0..h {
-            let d = radius.saturating_sub(row.min(h - row - 1) + 1);
-            let edge = radius - (radius * radius - d * d).isqrt();
-            edges.push(edge as usize);
-            for col in 0..edge {
-                image.put_pixel(col, row, Rgba([0; 4]));
-                image.put_pixel(w - 1 - col, row, Rgba([0; 4]));
-            }
-            for col in edge..stripe {
-                image.put_pixel(col, row, accent);
-            }
-        }
+        let (mut image, edges) = panel(spec.accent, w, h, stripe, px(13));
         let left = i64::from(pad + stripe);
         let top = px(15);
         if heading != 0 {
@@ -234,7 +240,14 @@ impl Graphic {
             width,
             height,
             edges,
+            strip: None,
         })
+    }
+
+    fn top(&self, fade: u16) -> usize {
+        let rise = self.image.height() as usize * (256 - fade as usize) / 2048;
+        let sign = if self.y < self.height / 3 { -1 } else { 1 };
+        (self.y as isize + sign * rise as isize) as usize
     }
 
     /// Reserve the entire animation, including the travel during the fade.
@@ -257,9 +270,7 @@ impl Graphic {
             return;
         }
         let stride = self.width as usize * 4;
-        let rise = self.image.height() as usize * (256 - fade as usize) / 2048;
-        let sign = if self.y < self.height / 3 { -1 } else { 1 };
-        let top = (self.y as isize + sign * rise as isize) as usize;
+        let top = self.top(fade);
         let row_len = self.image.width() as usize * 4;
         for (y, (src, edge)) in self
             .image
@@ -278,6 +289,13 @@ impl Graphic {
                     *d = ((u16::from(*d) * (256 - fade) + u16::from(v) * fade + 128) >> 8) as u8;
                 }
             }
+        }
+        // The entire pass lies between the entry and exit fades. Every
+        // moving glyph is already composited against the opaque panel.
+        if fade == 256
+            && let Some(strip) = &self.strip
+        {
+            strip.paint(rgba, stride, self.x as usize, top, elapsed);
         }
     }
 }

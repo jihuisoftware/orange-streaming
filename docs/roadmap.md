@@ -538,6 +538,8 @@ The development build adds an [explicit RTMP and RTMPS connection check](route-c
 
 ### 5. 平台互动与团队播出
 
+For [live tickers](live-ticker.md), verify the two directions on both programme layouts, a time-limited moderated reply, withdrawal of a simulated question, and exclusion from the clean recording. Keep live platform testing separate.
+
 The development build adds [portable poll collections](poll-collections.md). An operator can prepare an ordered question list, verify scene references in another room and run each poll with explicit approval. The local list contains no chat subscriptions or ballots.
 
 **0.2.186** · [Queued show checks](booking-checks.md#recheck-a-queued-show) verify the exact versions booked for one occurrence and check which processes and nodes currently meet its requirements. Later draft edits do not redirect the scan.

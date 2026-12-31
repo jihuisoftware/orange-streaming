@@ -12,6 +12,8 @@ Orange Streaming 0.2.159 adds two controls to **直播中控** during a local sc
 
 For [scheduled scene cards](room-playlists.md), use the scene playlist. That separate approval lets the room continue the selected graphics after the desk closes. The renewal rules below apply to manual displays and polls.
 
+For [a single scrolling notice, question or reply](live-ticker.md), choose the direction in the live editor. The title stays fixed and the body makes one pass. The ordinary room display lease still applies.
+
 ## Rotate prepared cards
 
 From 0.2.160, choose **直播中控 → 场景制作** and open **信息卡编排** before or during a show. Write an announcement, copy facts from an approved product or import the [Pet Street example](../assets/templates/PetStreet.orange-cards). Review it and save it to the room. A deck holds up to 12 timed cards. Choose one card or check every page before starting the rotation. [Card decks](card-decks.md) covers timing, gaps and repeats.

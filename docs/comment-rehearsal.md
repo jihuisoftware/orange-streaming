@@ -14,6 +14,8 @@ Use [comment holds](comment-hold.md) to send selected phrases to a separate revi
 4. Choose **编辑上屏**, check the wording and use **预览横竖屏**. Click **确认上屏**. The recording shows **模拟提问** for the selected duration (3–30 seconds). Use **撤回全部模拟评论** to clear the queue and request removal of the linked display and cancellation of any selected reply.
 5. Stop recording and inspect the local video. Withdrawal cannot erase frames or sound already recorded. Keep rehearsal files separate from material intended for publication.
 
+To rehearse a [moving question](live-ticker.md), choose **向左滚动** or **向右滚动** in the card editor. Try pausing the preview, change direction and preview again. After confirmation, withdraw the simulated question and verify its removal in the recording.
+
 ## Rehearse a visual reply
 
 Choose **模拟提问 · 小猫** and then **回复上屏**. Enter a fictional answer, preview both layouts and confirm. Verify **模拟回复** in the recording. Withdraw the source row or pause the recording, then resume and check that the graphic stays off. See [reply cards](live-cards.md#reply-on-screen-without-speech).

@@ -354,6 +354,17 @@ impl Entry {
                 "complete" => "信息卡轮播结束",
                 _ => return None,
             };
+            let ticker = match msg.get("ticker") {
+                None | Some(Value::Null) => "",
+                Some(value) if msg["poll"].is_null() && msg["item"].is_null() => {
+                    match value.as_str()? {
+                        "left" => " · 向左滚动",
+                        "right" => " · 向右滚动",
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            };
             let reply = msg.get("reply").map_or(Some(false), Value::as_bool)?;
             if reply
                 && (msg["origin"].is_null() || !msg["item"].is_null() || !msg["poll"].is_null())
@@ -397,7 +408,7 @@ impl Entry {
             Some((
                 "live_card".into(),
                 format!(
-                    "#{} · {action} · {origin} · {} ms",
+                    "#{} · {action} · {origin}{ticker} · {} ms",
                     msg["revision"].as_u64()?,
                     msg["sample_48k"].as_u64()? / 48
                 ),

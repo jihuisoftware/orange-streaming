@@ -3,11 +3,13 @@
 //! author, provider message ID or draft.
 pub(crate) mod deck;
 pub(crate) mod poll;
+mod ticker;
 use super::{RowId, Source, connection, now};
 use crate::production::nonce;
 #[cfg(test)]
 use crate::production::worker::Run;
 use eframe::egui;
+use orange_program::scene::{card::ticker::Ticker, ticker::Direction};
 use orange_program::{
     canvas::Canvas,
     scene::card::{Accent, Graphic, Origin, Position, QUESTION, Spec, TEXT_LIMIT, TITLE_LIMIT},
@@ -78,12 +80,25 @@ impl Stamp {
 struct Preview {
     stamp: Stamp,
     spec: Spec,
+    motion: Option<Box<ticker::Motion>>,
     textures: [(egui::TextureHandle, egui::Rect); 2],
 }
 impl Preview {
     fn prepare(ctx: &egui::Context, stamp: Stamp, spec: &Spec) -> Result<Self> {
-        let texture = |canvas: Canvas| -> Result<(egui::TextureHandle, egui::Rect)> {
-            let card = Graphic::build(spec, canvas, stamp.resolution)?;
+        Self::build(ctx, stamp, spec, None)
+    }
+    fn build(
+        ctx: &egui::Context,
+        stamp: Stamp,
+        spec: &Spec,
+        direction: Option<Direction>,
+    ) -> Result<Self> {
+        let build = |canvas| match direction {
+            Some(dir) => Graphic::build_ticker(spec, dir, canvas, stamp.resolution),
+            None => Graphic::build(spec, canvas, stamp.resolution),
+        };
+        let graphics = [build(Canvas::Landscape)?, build(Canvas::Portrait)?];
+        let texture = |canvas: Canvas, card: &Graphic| -> (egui::TextureHandle, egui::Rect) {
             let (w, h) = stamp.resolution.size(canvas);
             let width = card.image.width();
             let height = card.image.height();
@@ -99,12 +114,17 @@ impl Preview {
                     (card.y + height) as f32 / h as f32,
                 ),
             );
-            Ok((handle, bounds))
+            (handle, bounds)
         };
-        let textures = [texture(Canvas::Landscape)?, texture(Canvas::Portrait)?];
+        let textures = [
+            texture(Canvas::Landscape, &graphics[0]),
+            texture(Canvas::Portrait, &graphics[1]),
+        ];
+        let motion = direction.map(|d| Box::new(ticker::Motion::new(d, graphics, spec.seconds)));
         Ok(Self {
             stamp,
             spec: spec.clone(),
+            motion,
             textures,
         })
     }
@@ -133,6 +153,7 @@ impl Preview {
 
 struct Draft {
     spec: Spec,
+    direction: Option<Direction>,
     pin: Option<Pin>,
     // Operator reference only. Never include the original question in
     // the public spec, rendered textures, worker request or history.
@@ -146,6 +167,7 @@ impl Draft {
             spec,
             pin,
             reply_to: None,
+            direction: None,
             preview: None,
             note: String::new(),
         }
@@ -162,7 +184,10 @@ impl Draft {
         } else {
             self.spec.validate(self.pin.map(Pin::origin))?;
         }
-        self.preview = Some(Preview::prepare(ctx, stamp, &self.spec)?);
+        if self.direction.is_some() && s["card"]["ticker_version"] != 1 {
+            return Err("当前媒体进程不支持滚动字幕条");
+        }
+        self.preview = Some(Preview::build(ctx, stamp, &self.spec, self.direction)?);
         Ok(())
     }
     fn command(&self, sources: &Sources, s: &Value, id: &str) -> Result<Value> {
@@ -173,7 +198,7 @@ impl Draft {
         if self.pin.is_some_and(|p| !p.present(sources, s)) {
             return Err("评论来源已变化");
         }
-        let spec = if self.reply_to.is_some() {
+        let mut spec = if self.reply_to.is_some() {
             if s["card"]["reply_version"] != 1 {
                 return Err("回复上屏已不可用");
             }
@@ -182,6 +207,21 @@ impl Draft {
         } else {
             json!(review.spec)
         };
+        if self.direction != review.motion.as_ref().map(|m| m.direction) {
+            return Err("滚动方向已变化，请重新预览");
+        }
+        if let Some(direction) = self.direction {
+            if s["card"]["ticker_version"] != 1 {
+                return Err("滚动字幕条已不可用");
+            }
+            let ticker = Ticker {
+                spec: review.spec.clone(),
+                direction,
+                reply: self.reply_to.is_some(),
+            };
+            ticker.validate(self.pin.map(Pin::origin))?;
+            spec = json!({"ticker":ticker});
+        }
         let issued = s["card"]["now_ms"].as_u64().ok_or("请等待本场信息刷新")?;
         Ok(
             json!({"command":"show_card","edit":{"id":id,"scene":review.stamp.scene,"gate":review.stamp.gate,
@@ -260,7 +300,12 @@ impl Draft {
         );
         let n = self.spec.text.chars().count();
         let title = self.spec.title.chars().count();
-        let counts = format!("标题 {title}/{TITLE_LIMIT} 字 · 正文 {n}/{TEXT_LIMIT} 字 · 自动换行");
+        let layout = if self.direction.is_some() {
+            "单行滚动一次"
+        } else {
+            "自动换行"
+        };
+        let counts = format!("标题 {title}/{TITLE_LIMIT} 字 · 正文 {n}/{TEXT_LIMIT} 字 · {layout}");
         if title > TITLE_LIMIT || n > TEXT_LIMIT {
             ui.colored_label(ui.visuals().warn_fg_color, format!("{counts} · 请精简"));
         } else {
@@ -283,7 +328,7 @@ impl Draft {
             ui.selectable_value(&mut self.spec.position, Position::Lower, "下方");
         });
         ui.horizontal_wrapped(|ui| {
-            if self.pin.is_none() && !timed {
+            if self.pin.is_none() && !timed && self.direction.is_none() {
                 let mut hold = self.spec.seconds == 0;
                 if ui.checkbox(&mut hold, "保持到手动撤下").changed() {
                     self.spec.seconds = if hold { 0 } else { 10 };
@@ -512,7 +557,12 @@ impl Panel {
                 } else {
                     "保持显示".into()
                 };
-                ui.label(format!("{kind} · {state}"));
+                let motion = match card["ticker"].as_str() {
+                    Some("left") => " · 向左滚动",
+                    Some("right") => " · 向右滚动",
+                    _ => "",
+                };
+                ui.label(format!("{kind}{motion} · {state}"));
                 if ui.button("立即撤下").clicked() && !send(json!({"command":"hide_card","id":id}))
                 {
                     self.message = "控制通路忙，请再次撤下并核对监看。".into();
@@ -556,7 +606,10 @@ impl Panel {
                         ui.label(question);
                     });
                 }
-                if let Some(preview) = &d.preview {
+                if let Some(preview) = &mut d.preview {
+                    if let Some(motion) = &mut preview.motion {
+                        motion.update(ui, &mut preview.textures, preview.stamp.resolution);
+                    }
                     preview.draw(ui);
                     ui.label(format!("{}  {}", d.spec.title, d.spec.text));
                     let duration = if d.spec.seconds == 0 {
@@ -584,6 +637,11 @@ impl Panel {
                         confirm = true;
                     }
                 } else {
+                    if card["ticker_version"] == 1 {
+                        ticker::controls(ui, d);
+                    } else {
+                        d.direction = None;
+                    }
                     d.edit(ui, materials, false);
                     if ui.button("预览横竖屏").clicked() {
                         d.note = d.review(ui.ctx(), s).err().unwrap_or_default().to_string();

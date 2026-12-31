@@ -8,6 +8,8 @@ The development build can [save a full-size PNG](recording-stills.md) from the f
 
 ## Start without external files
 
+A [live ticker](live-ticker.md) is an approved temporary graphic above the scene. Both orientations run one pass on the same programme samples. Clean recording excludes it. Scene files and card decks never acquire a viewer identity.
+
 The [poll collection](poll-collections.md) can link each option to a saved preview scene. An imported list verifies its scene references before use. A winning option still needs a manual preview and a separate take.
 
 For a server with several addresses, the studio check and the live sender share [TCP fallback](dual-stack.md). Local recording and the other destinations keep their own clocks and queues during a reconnect.

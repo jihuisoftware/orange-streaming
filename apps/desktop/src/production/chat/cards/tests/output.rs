@@ -1,5 +1,6 @@
 //! Two mocked chat targets, a private recording and two independent
 //! listeners. The programme has no avatar, speech engine or model.
+mod ticker;
 use super::*;
 use crate::production::{
     Platform,

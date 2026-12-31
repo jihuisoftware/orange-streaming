@@ -816,6 +816,10 @@ Windows 房间也可以在场景制作中[展示审核过的评论、发起投�
 
 本机场景开始输出后，可添加手动公告、已审核的商品及知识内容，或从评论中挑选观众提问。排版预览、确认、撤下与隐私范围见[操作指南](../packaging/windows/studio.md#直播信息卡)和[开发说明](live-cards.md)。
 
+## Scroll a reviewed message
+
+Open **直播信息卡** and choose **编辑上屏文字…**, or select a question or visual reply in the inbox. Choose [向左滚动 or 向右滚动](live-ticker.md). Preview both orientations and confirm the exact wording. The audio mix stays unchanged.
+
 ## 评论选答与观看核验
 
 对具体评论选[回复上屏](live-cards.md#reply-on-screen-without-speech)，可手写答复或填入已审事实。核对两种画幅后再确认。原问题只供中控核对，操作不会发消息到聊天室。

@@ -122,6 +122,42 @@ fn no_nickname_or_unapproved_text_and_no_lease_for_a_stale_destination() {
 
 #[cfg(any(windows, target_os = "macos"))]
 #[test]
+fn live_ticker_rechecks_direction_approval_capability_and_source() {
+    use crate::production::Platform;
+    let mut desk = Desk::from_platforms([(1, Platform::Youtube)], 0);
+    let _feed = connect(&mut desk, 1);
+    let mut state = synthetic();
+    state["card"]["reply_version"] = 1.into();
+    let row = RowId {
+        target: 1,
+        serial: 0,
+    };
+    desk.cards.reply(&desk.sources, &state, row).unwrap();
+    let d = desk.cards.draft.as_mut().unwrap();
+    d.spec.text = "Approved answer".into();
+    d.direction = Some(Direction::Right);
+    let ctx = egui::Context::default();
+    assert!(d.review(&ctx, &state).is_err());
+    state["card"]["ticker_version"] = 1.into();
+    d.review(&ctx, &state).unwrap();
+    let message = d.command(&desk.sources, &state, "approved").unwrap();
+    assert_eq!(message["edit"]["spec"]["ticker"]["reply"], true);
+    assert_eq!(message["edit"]["spec"]["ticker"]["direction"], "right");
+    assert!(!message.to_string().contains("private"));
+    for direction in [None, Some(Direction::Left)] {
+        d.direction = direction;
+        assert!(d.command(&desk.sources, &state, "invalid").is_err());
+    }
+    d.direction = Some(Direction::Right);
+    state["card"]["ticker_version"] = Value::Null;
+    assert!(d.command(&desk.sources, &state, "old-worker").is_err());
+    state["card"]["ticker_version"] = 1.into();
+    state["destinations"][0]["connection"] = 23.into();
+    assert!(d.command(&desk.sources, &state, "reconnected").is_err());
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
 fn visual_reply_sends_only_approved_body_and_marks_only_a_confirmed_start() {
     use crate::production::Platform;
     let mut desk = Desk::from_platforms([(1, Platform::Youtube), (2, Platform::Twitch)], 0);
