@@ -1,0 +1,271 @@
+{
+  "schema": 1,
+  "date": "2026-12-31",
+  "version": "0.2.188",
+  "system": "Windows x64, build 26300",
+  "revision": "286aa67f37640ecc3e436cf43750927c9d9d9892",
+  "build": "Unsigned portable development preview. The original MSI is unchanged.",
+  "portable": "target/portable-0.2.188-backup-timing",
+  "sha256": {
+    "orange-avatar-worker.exe": "0b0ec1e80c97ab33e7d986ec3e24754ef91777faa2c45558211cc0abc3ff64f7",
+    "orange-media-worker.exe": "a756a59b2bf213066d5ef84020c946d65db526f82311bb8a2b20fbb4960760e2",
+    "orange-streaming.exe": "752db4794d595523b3cb7d4afe162b7e255821e4e6d4c58b0bd31c295aa15dc1",
+    "orange-team-server.exe": "a7981b304d9a6b3cedf0d03c038573af66ed36e09b2490268ee4aaf9485ed439",
+    "portable.json": "8995ba8dd28e3928e209621667211802fefb9cca8b591e6b83d1e2eab184ee0e",
+    "studio.md": "bae678b32c58f5886fead6cc6f673cef355a6b5da90b1eecb2897158c65cb530"
+  },
+  "verified_portable_files": 11,
+  "tests": {
+    "rust": {
+      "bins": 38,
+      "passed": 1338,
+      "failed": 0,
+      "ignored": 463,
+      "threads": 2
+    },
+    "strict_clippy": [
+      "Windows workspace",
+      "Desktop, worker, programme and sessions for aarch64-apple-darwin and x86_64-apple-darwin"
+    ],
+    "node_tests": 24,
+    "format_checked": true,
+    "workspace_with_uncommitted_changes_checked": true,
+    "additional_tests": [
+      "recording::storage_volume::automatic::storage_fault_moves_one_run_to_a_preapproved_folder",
+      "recording::storage_volume::failed_duration_patch_preserves_the_next_segment",
+      "recording::storage_volume::native_reserve_stops_only_the_recording",
+      "production::tests::publish::studio_arms_and_cancels_low_space_then_moves_while_detached",
+      "production::tests::publish::studio_recovers_a_recording_in_the_background_after_storage_fault",
+      "relay::recording::tests::windows_room_plans_one_timed_recording_move",
+      "external_backup_waits_for_the_real_idr",
+      "timed_external_move_uses_an_upstream_keyframe",
+      "external_directory_change_waits_for_the_next_upstream_keyframe"
+    ],
+    "failure_reproduced_before_fix": "storage_fault_cannot_confirm_video_only_files_by_rolling_into_another_part"
+  },
+  "method": [
+    "Synthetic Windows inputs, temporary MP4 files and local RTMP receivers. The test worker has the same SHA-256 digest as the executable in the verified preview. A four-byte lock on a temporary duration field caused an actual Windows finalization error. No account, microphone or capture device was involved.",
+    "Before the fix, a backup receiving video without usable audio went through another rollover and reported recording when audio for the later segment arrived. The regression requires failure, an incomplete file and no second backup part in that case. Separate unit tests verify that only the recording feed can consume the keyframe request, once, and that a failed attempt has a terminal receipt.",
+    "keyframe_ms counts elapsed milliseconds from detecting the fault to admitting the first new keyframe with both headers. elapsed_ms measures time to matching audio or terminal failure. video_interval_ms compares decode timestamps across the storage boundary and includes a normal frame period. discarded_video counts video packets rejected while draining queued work or waiting for a new keyframe. These measurements cannot establish the amount of recoverable media on the original drive.",
+    "The native 25 fps trial retained the existing recording timer and both publishing connections. A second recording-only trial armed, cancelled and rearmed the backup, then released the controller before the write failure. Each trial checked the exported recovery event against the live status.",
+    "The external relay retained the sender's original canvas. A three-second keyframe interval let the receiver join at the second source keyframe. The test injected the fault only after publishing was active and verified every video timestamp from that join, including during recovery. Every video packet in the new MP4 was compared with the corresponding RTMP packet. The failed storage drive and backup were separate folders on one Windows volume."
+  ],
+  "generated": {
+    "arch": "x86_64",
+    "backup_frames": 60,
+    "os": "windows",
+    "parts": 4,
+    "recovered_copy": true,
+    "redacted": true,
+    "retries": 0,
+    "run": 1,
+    "sealed": 3,
+    "tall": {
+      "abs_p95_ms": 0,
+      "audio": 492,
+      "change_ms": 0,
+      "duration_ms": 10496,
+      "frames": 262,
+      "pairs": 9
+    },
+    "timer_kept": true,
+    "timing": {
+      "cause": "sync",
+      "discarded_video": 0,
+      "elapsed_ms": 75,
+      "failure": null,
+      "from_part": 3,
+      "keyframe_ms": 45,
+      "requested_idr": true,
+      "resumed_part": 4,
+      "run": 1,
+      "video_interval_ms": 40
+    },
+    "trigger": "sync",
+    "version": "0.2.188",
+    "wide": {
+      "abs_p95_ms": 0,
+      "audio": 492,
+      "change_ms": 0,
+      "duration_ms": 10496,
+      "frames": 262,
+      "pairs": 9
+    }
+  },
+  "detached": {
+    "audio_packets": 78,
+    "backup_frames": 42,
+    "cancelled_then_armed": true,
+    "detached": true,
+    "fault": "sync",
+    "one_run": true,
+    "redacted": true,
+    "resumed_part": 3,
+    "timing": {
+      "cause": "sync",
+      "discarded_video": 0,
+      "elapsed_ms": 122,
+      "failure": null,
+      "from_part": 2,
+      "keyframe_ms": 45,
+      "requested_idr": true,
+      "resumed_part": 3,
+      "run": 1,
+      "video_interval_ms": 40
+    }
+  },
+  "external": {
+    "first_input_frame": 75,
+    "matched_video_packets": 35,
+    "network_frames": 185,
+    "redacted": true,
+    "retries": 0,
+    "timing": {
+      "cause": "sync",
+      "discarded_video": 74,
+      "elapsed_ms": 2996,
+      "failure": null,
+      "from_part": 3,
+      "keyframe_ms": 2965,
+      "requested_idr": false,
+      "resumed_part": 4,
+      "run": 1,
+      "video_interval_ms": 3000
+    }
+  },
+  "controls": {
+    "storage": [
+      {
+        "arch": "x86_64",
+        "complete_parts": 3,
+        "fault": "sync",
+        "free_before_mib": 505299,
+        "free_under_pressure_mib": 505299,
+        "os": "windows",
+        "parts": 4,
+        "reserve_mib": 32,
+        "resumed": {
+          "abs_p95_ms": 0,
+          "audio": 347,
+          "change_ms": null,
+          "duration_ms": 7411,
+          "frames": 185,
+          "pairs": 6
+        },
+        "retries": 0,
+        "tall": {
+          "abs_p95_ms": 0,
+          "audio": 863,
+          "change_ms": 0,
+          "duration_ms": 18411,
+          "frames": 460,
+          "pairs": 17
+        },
+        "version": "0.2.188",
+        "wide": {
+          "abs_p95_ms": 0,
+          "audio": 863,
+          "change_ms": 0,
+          "duration_ms": 18411,
+          "frames": 460,
+          "pairs": 17
+        }
+      },
+      {
+        "arch": "x86_64",
+        "complete_parts": 3,
+        "fault": "reserve",
+        "free_before_mib": 505298,
+        "free_under_pressure_mib": 505265,
+        "os": "windows",
+        "parts": 3,
+        "reserve_mib": 505290,
+        "resumed": {
+          "abs_p95_ms": 0,
+          "audio": 347,
+          "change_ms": null,
+          "duration_ms": 7405,
+          "frames": 185,
+          "pairs": 6
+        },
+        "retries": 0,
+        "tall": {
+          "abs_p95_ms": 0,
+          "audio": 769,
+          "change_ms": 0,
+          "duration_ms": 16406,
+          "frames": 410,
+          "pairs": 15
+        },
+        "version": "0.2.188",
+        "wide": {
+          "abs_p95_ms": 0,
+          "audio": 769,
+          "change_ms": 0,
+          "duration_ms": 16406,
+          "frames": 410,
+          "pairs": 15
+        }
+      }
+    ],
+    "planned": {
+      "complete": 3,
+      "detached": true,
+      "export_clean": true,
+      "first_part": 1,
+      "limit_mib": 1152,
+      "low_cancelled": true,
+      "observed_after_ms": 6540,
+      "one_run": true,
+      "switched_from": 2,
+      "time_armed_ms": 680
+    },
+    "windows_room": {
+      "connections_kept": true,
+      "parts": [
+        175,
+        24
+      ],
+      "pointer": true,
+      "single_run": true,
+      "stale_refused": true,
+      "streams": [
+        199,
+        199
+      ],
+      "version": "0.2.188"
+    },
+    "relay": {
+      "fps": 25,
+      "frames": [
+        75,
+        35
+      ],
+      "still_waiting_ms": 1640,
+      "version": "0.2.188"
+    },
+    "timed_relay": {
+      "fps": 25,
+      "frames": [
+        75,
+        35
+      ],
+      "still_waiting_ms": 1680,
+      "version": "0.2.188"
+    }
+  },
+  "synthetic": {
+    "version": "0.2.188",
+    "os": "windows",
+    "arch": "x86_64",
+    "recording_ms": 10069,
+    "mean_fps": 25.01,
+    "previews": 51,
+    "pairs": 9,
+    "abs_p95_ms": 0
+  },
+  "native_workflow": "https://github.com/jihuisoftware/orange-streaming/actions/runs/52950935197",
+  "limits": [
+    "No physical disk failure, separate-drive benchmark, live platform or endurance trial. Apple builds were checked by cross-target Clippy only. The measured waits describe these particular recordings and encoders."
+  ]
+}

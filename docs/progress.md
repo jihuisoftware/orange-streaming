@@ -2,6 +2,16 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2026-12-31 · Faster recording recovery and gap reporting (0.2.188 development preview)
+
+[Source 286aa67f](https://github.com/jihuisoftware/orange-streaming/commit/286aa67f37640ecc3e436cf43750927c9d9d9892) · [Recovery measurements](recording-relocation.md#check-a-storage-interruption) · [Windows results](evidence/windows-backup-timing-0.2.188.json)
+
+A generated feed requests one keyframe from its recording encoder after a storage fault. The desk and redacted session history report keyframe and audio wait times, discarded video packets and the interval between video timestamps. A regression reproduced a video-only backup being marked recovered by audio from a later segment. The writer now stops that attempt before opening another file.
+
+A Windows MP4 lock test measured 45 ms to a keyframe and 75 ms to recovery while both local receivers remained connected. Recording with the desk closed took 45 ms and 122 ms respectively. Both had a 40 ms video interval at 25 fps. A separate external relay waited 2,965 ms for the next upstream keyframe. The recorder skipped 74 video packets. The network receiver remained continuous and all 35 backup video packets matched its stream.
+
+The workspace passed 1,338 tests with 463 ignored. Nine additional Rust tests and 24 Node tests passed. Strict Clippy passed on Windows and both Apple targets. The local preview is at `target/portable-0.2.188-backup-timing`. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/52950935197) was queued when checked. The tests used synthetic inputs and separate directories on one drive. Real storage devices, public platforms and native Mac recovery remain open.
+
 ## 2026-12-31 · Backup recording after a storage fault (0.2.188 development preview)
 
 [Source 58faa8a9](https://github.com/jihuisoftware/orange-streaming/commit/58faa8a9de8253da14895b69c3f7bac0ab2527cd) · [Operator guide](recording-relocation.md#arm-a-backup-directory) · [Measurements](evidence/windows-recording-backup-0.2.188.json)
