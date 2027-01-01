@@ -429,6 +429,14 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           node tools/test-support/installed-media.mjs "$1" "$RUNNER_TEMP/decoder-check.json"
+      - name: Check explicit room target storage with synthetic credentials
+        if: "!cancelled() && github.event_name != 'pull_request' && runner.environment == 'github-hosted'"
+        timeout-minutes: 8
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          cargo test --target "$host" --locked -p orange-streaming --bin orange-streaming -- production::saved_targets::tests:: saving_active_publishing_targets_does_not_change_portable_bytes studio_room_catalog_and_shared_media_restore_together --test-threads=1
+          cargo test --target "$host" --locked -p orange-streaming --bin orange-streaming -- production::saved_targets::tests::native_synthetic_keychain_round_trip --ignored --exact --test-threads=1 | tee "$RUNNER_TEMP/keychain-test.log"
+          grep -F '1 passed' "$RUNNER_TEMP/keychain-test.log"
       - name: Check coalesced capture packets and post-flush silence
         if: "!cancelled()"
         run: |

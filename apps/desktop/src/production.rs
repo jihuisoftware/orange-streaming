@@ -31,7 +31,7 @@ pub(crate) mod record_move;
 pub(crate) mod record_split;
 pub(crate) mod record_start;
 mod rehearsal;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod saved_targets;
 pub(crate) mod scene_levels;
 pub(crate) mod scene_text;
@@ -83,15 +83,11 @@ pub(crate) fn nonce() -> Result<String, &'static str> {
     getrandom::fill(&mut bytes).map_err(|_| "无法生成本场标识")?;
     Ok(format!("{:032x}", u128::from_le_bytes(bytes)))
 }
-#[derive(Clone, Default, PartialEq)]
-#[cfg_attr(
-    windows,
-    derive(serde::Serialize, serde::Deserialize),
-    serde(deny_unknown_fields)
-)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Destination {
     platform: Platform,
-    #[cfg_attr(windows, serde(skip))]
+    #[serde(skip)]
     combined: String,
     trust_anchor: Option<orange_credentials::rtmps::TrustAnchor>,
     server: String,
@@ -146,7 +142,7 @@ pub(crate) struct Panel {
     publication: publication::Desk,
     connection_checks: crate::publish_target::check::Desk,
     reconnect: dashboard::reconnect::Panel,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     saved_targets: saved_targets::Local,
     review: Option<Review>,
     planner: capacity::Planner,
@@ -317,7 +313,7 @@ impl Panel {
             publication: Default::default(),
             connection_checks: Default::default(),
             reconnect: Default::default(),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             saved_targets: Default::default(),
             active: None,
             review: None,
@@ -373,7 +369,7 @@ impl Panel {
         self.playlist = playlist::Panel::for_room(path);
         self.card_deck = card_deck::Panel::for_room(path);
         self.playlist.sync_cards(self.card_deck.saved_cards());
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             self.saved_targets = saved_targets::Local::for_room(path, id);
         }
@@ -428,7 +424,7 @@ impl Panel {
         self.freeze(editor, session, &key)
     }
     fn freeze(&self, editor: &Editor, session: &str, key: &str) -> Result<Value, &'static str> {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if self.saved_targets.pending() {
             return Err("请先确认或取消推流目标操作");
         }
@@ -608,7 +604,7 @@ impl Panel {
             self.playlist.clear_review();
             self.automatic.clear();
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if !self.open {
             self.saved_targets.cancel();
         }
@@ -1027,7 +1023,7 @@ impl Panel {
         if !self.rehearsing() {
             self.destination_settings(ui);
             self.staged_settings(ui);
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             if self.manage_saved_targets(ui) {
                 return;
             }

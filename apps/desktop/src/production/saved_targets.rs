@@ -1,17 +1,21 @@
-//! Room-local publishing settings. The room's draft lock excludes a second editor.
-//! The encrypted file is deliberately outside all backup and transfer allowlists.
+//! Explicit room-local destination storage. The studio never restores a
+//! credential during startup, room changes, rehearsal or worker reattachment.
+#[cfg(any(target_os = "macos", test))]
+mod keychain;
+mod operation;
+#[cfg(test)]
+mod tests;
+#[cfg(windows)]
+mod windows;
 use super::{Destination, Panel, checked_outputs, egui};
-use std::{
-    fs,
-    io::{Read, Write},
-    path::{Path, PathBuf},
-};
+use operation::{Request, Running};
+use std::{path::Path, sync::Arc};
+use zeroize::Zeroizing;
 
-const FILE: &str = "publish-targets.dpapi";
 const LIMIT: usize = 1024 * 1024;
 const FORMAT: &str = "orange.studio.publish.v1";
 const CHANGED: &str = "本地保存的目标已变化，请重新操作。";
-const INVALID: &str = "无法读取已存目标。请核对 Windows 用户、房间和文件完整性。";
+const INVALID: &str = "无法读取已存目标。请核对系统用户、房间和存储内容。";
 const WRITE: &str = "无法保存推流目标。请检查本机资料目录和磁盘空间。";
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -23,28 +27,29 @@ struct Bundle {
     targets: Vec<Destination>,
 }
 
+#[derive(PartialEq, Eq)]
+struct Snapshot {
+    key: String,
+    data: Zeroizing<Vec<u8>>,
+}
+
+trait Store: Send + Sync {
+    fn background(&self) -> bool;
+    fn snapshot(&self) -> Result<Option<Snapshot>>;
+    fn decode(&self, saved: &Snapshot) -> Result<Zeroizing<Vec<u8>>>;
+    fn save(&self, plain: &[u8], previous: Option<&Snapshot>) -> Result<()>;
+    fn delete(&self, previous: &Snapshot) -> Result<()>;
+}
+
+#[derive(Clone)]
 struct Room {
-    path: PathBuf,
     id: i64,
+    store: Arc<dyn Store>,
 }
 
 impl Room {
-    fn snapshot(&self) -> Result<Option<Vec<u8>>> {
-        if !crate::profile::exists(&self.path, false).map_err(|_| INVALID)? {
-            return Ok(None);
-        }
-        let mut bytes = Vec::new();
-        fs::File::open(&self.path)
-            .and_then(|f| f.take(LIMIT as u64 + 1).read_to_end(&mut bytes))
-            .map_err(|_| INVALID)?;
-        if bytes.len() > LIMIT {
-            return Err("保存的推流目标文件超过 1 MiB，请先核对本机资料。");
-        }
-        Ok(Some(bytes))
-    }
-
-    fn decode(&self, bytes: &[u8]) -> Result<Vec<Destination>> {
-        let plain = orange_credentials::transform(bytes, false).map_err(|_| INVALID)?;
+    fn decode(&self, saved: &Snapshot) -> Result<Vec<Destination>> {
+        let plain = self.store.decode(saved)?;
         let bundle: Bundle = serde_json::from_slice(&plain).map_err(|_| INVALID)?;
         if bundle.format != FORMAT || bundle.room != self.id || bundle.targets.is_empty() {
             return Err(INVALID);
@@ -53,7 +58,7 @@ impl Room {
         Ok(bundle.targets)
     }
 
-    fn save(&self, targets: Vec<Destination>, previous: Option<Vec<u8>>) -> Result<()> {
+    fn save(&self, targets: Vec<Destination>, previous: Option<&Snapshot>) -> Result<()> {
         if targets.is_empty() {
             return Err("请先添加推流目标");
         }
@@ -63,32 +68,15 @@ impl Room {
             room: self.id,
             targets,
         };
-        let plain = serde_json::to_vec(&bundle).map_err(|_| WRITE)?;
+        let plain = Zeroizing::new(serde_json::to_vec(&bundle).map_err(|_| WRITE)?);
         if plain.len() > LIMIT {
             return Err("推流目标过大，无法保存");
         }
-        let bytes = orange_credentials::transform(&plain, true)
-            .map_err(|_| "当前 Windows 用户无法加密推流目标")?;
-        if bytes.len() > LIMIT {
-            return Err("加密后的推流目标过大，无法保存");
-        }
-        let mut temp =
-            tempfile::NamedTempFile::new_in(self.path.parent().ok_or(WRITE)?).map_err(|_| WRITE)?;
-        temp.write_all(&bytes)
-            .and_then(|_| temp.as_file().sync_all())
-            .map_err(|_| WRITE)?;
-        if self.snapshot()? != previous {
-            return Err(CHANGED);
-        }
-        if previous.is_some() {
-            temp.persist(&self.path).map_err(|_| WRITE)?;
-        } else {
-            temp.persist_noclobber(&self.path).map_err(|_| WRITE)?;
-        }
-        Ok(())
+        self.store.save(&plain, previous)
     }
 }
 
+#[derive(Clone, Copy)]
 enum Action {
     Save,
     Load,
@@ -99,7 +87,7 @@ struct Pending {
     action: Action,
     external: bool,
     draft: Vec<Destination>,
-    previous: Option<Vec<u8>>,
+    previous: Option<Snapshot>,
     choices: Vec<(bool, Destination)>,
 }
 
@@ -107,88 +95,28 @@ struct Pending {
 pub(super) struct Local {
     room: Option<Room>,
     pending: Option<Pending>,
+    running: Option<Running>,
 }
 
 impl Local {
     pub(super) fn for_room(path: &Path, id: i64) -> Self {
+        #[cfg(windows)]
+        let store = Arc::new(windows::File::new(path));
+        #[cfg(target_os = "macos")]
+        let store = Arc::new(keychain::Entry::new(path, id, keychain::System));
         Self {
-            room: Some(Room {
-                path: path.join(FILE),
-                id,
-            }),
-            pending: None,
+            room: Some(Room { id, store }),
+            ..Self::default()
         }
     }
 
     pub(super) fn cancel(&mut self) {
         self.pending = None;
+        self.running = None;
     }
 
     pub(super) fn pending(&self) -> bool {
-        self.pending.is_some()
-    }
-
-    fn begin(&mut self, action: Action, current: &[Destination], external: bool) -> Result<()> {
-        self.cancel();
-        let room = self.room.as_ref().ok_or(INVALID)?;
-        if matches!(action, Action::Save) {
-            if current.is_empty() {
-                return Err("请先添加推流目标");
-            }
-            checked_outputs(current, false)?;
-        }
-        let previous = room.snapshot()?;
-        let choices = match (&action, &previous) {
-            (Action::Load, Some(bytes)) => {
-                room.decode(bytes)?.into_iter().map(|d| (true, d)).collect()
-            }
-            (Action::Save, _) | (Action::Delete, Some(_)) => vec![],
-            _ => return Err("本房间没有已保存的推流目标"),
-        };
-        self.pending = Some(Pending {
-            action,
-            external,
-            draft: current.to_vec(),
-            previous,
-            choices,
-        });
-        Ok(())
-    }
-
-    fn apply(&mut self, current: &mut Vec<Destination>, external: bool) -> Result<&'static str> {
-        let room = self.room.as_ref().ok_or(INVALID)?;
-        let p = self.pending.take().ok_or(CHANGED)?;
-        if p.draft != *current || p.external != external {
-            return Err("本场设置已变化，请重新操作。");
-        }
-        match p.action {
-            Action::Save => {
-                room.save(p.draft, p.previous)?;
-                Ok("已为当前 Windows 用户加密保存。下次请点「读取已存目标」。")
-            }
-            Action::Load => {
-                if room.snapshot()? != p.previous {
-                    return Err(CHANGED);
-                }
-                let selected: Vec<_> = p
-                    .choices
-                    .into_iter()
-                    .filter_map(|(on, d)| on.then_some(d))
-                    .collect();
-                if selected.is_empty() {
-                    return Err("请至少选择一个目标");
-                }
-                *current = selected;
-                Ok("已载入所选目标。请核对平台、地址、推流码有效期和声音，重新检查本场设置。")
-            }
-            Action::Delete => {
-                if room.snapshot()? != p.previous {
-                    return Err(CHANGED);
-                }
-                fs::remove_file(&room.path).map_err(|_| "删除失败，请检查本机资料目录权限")?;
-                Ok("已删除本地保存的目标。窗口里已填写的目标仍可使用。")
-            }
-        }
+        self.pending.is_some() || self.running.is_some()
     }
 }
 
@@ -259,50 +187,74 @@ impl Panel {
         }
         ui.group(|ui| {
             ui.strong("本房间的推流目标");
-            ui.weak("按 Windows 用户加密。不会自动载入，也不随备份或场景包移交。");
-            if let Some(p) = &mut local.pending {
+            ui.weak(
+                if local.room.as_ref().is_some_and(|r| r.store.background()) {
+                    "按房间存入本机钥匙串。不会自动载入，也不随备份或场景包移交。"
+                } else {
+                    "按 Windows 用户加密。不会自动载入，也不随备份或场景包移交。"
+                },
+            );
+            let request = if let Some(running) = &local.running {
+                ui.spinner();
+                ui.weak("正在访问本机钥匙串，请查看系统授权提示。");
+                if !running.writing && ui.button("取消操作").clicked() {
+                    local.cancel();
+                    return;
+                }
+                // Handle a worker failure even if it could not send a repaint.
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(200));
+                None
+            } else if let Some(p) = &mut local.pending {
                 if p.draft != self.destinations || p.external != self.external {
                     local.cancel();
                     self.note = "目标或节目源已更改，已取消操作。".into();
-                } else if let Some(confirm) = p.show(ui) {
-                    if confirm {
-                        let loading = matches!(p.action, Action::Load);
-                        let result = local.apply(&mut self.destinations, self.external);
-                        if loading && result.is_ok() {
-                            self.target_revision += 1;
-                        }
-                        self.note = result.unwrap_or_else(|e| e).into();
-                    } else {
-                        local.cancel();
-                    }
+                    return;
                 }
-                return;
-            }
-            let action = ui
-                .horizontal_wrapped(|ui| {
-                    if ui.button("读取已存目标").clicked() {
-                        Some(Action::Load)
-                    } else if ui
-                        .add_enabled(
-                            !self.destinations.is_empty(),
-                            egui::Button::new("保存当前目标"),
-                        )
-                        .clicked()
-                    {
-                        Some(Action::Save)
-                    } else if ui.button("删除已存目标").clicked() {
-                        Some(Action::Delete)
-                    } else {
-                        None
+                match p.show(ui) {
+                    Some(true) => local.pending.take().map(Request::Confirm),
+                    Some(false) => {
+                        local.cancel();
+                        return;
                     }
-                })
-                .inner;
-            if let Some(action) = action {
+                    None => return,
+                }
+            } else {
+                let action = ui
+                    .horizontal_wrapped(|ui| {
+                        if ui.button("读取已存目标").clicked() {
+                            Some(Action::Load)
+                        } else if ui
+                            .add_enabled(
+                                !self.destinations.is_empty(),
+                                egui::Button::new("保存当前目标"),
+                            )
+                            .clicked()
+                        {
+                            Some(Action::Save)
+                        } else if ui.button("删除已存目标").clicked() {
+                            Some(Action::Delete)
+                        } else {
+                            None
+                        }
+                    })
+                    .inner;
+                action.map(Request::Review)
+            };
+            if let Some(request) = request {
                 self.review = None;
                 self.note.clear();
-                if let Err(e) = local.begin(action, &self.destinations, self.external) {
+                if let Err(e) = local.submit(ui.ctx(), request, &self.destinations, self.external) {
                     self.note = e.into();
                 }
+            }
+            match local.poll(
+                &mut self.destinations,
+                self.external,
+                &mut self.target_revision,
+            ) {
+                Ok(Some(msg)) | Err(msg) => self.note = msg.into(),
+                Ok(None) => {}
             }
         });
         local.pending()

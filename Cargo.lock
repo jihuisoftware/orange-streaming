@@ -3122,6 +3122,8 @@ dependencies = [
  "reqwest",
  "rfd",
  "rusqlite",
+ "security-framework",
+ "security-framework-sys",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3132,6 +3134,7 @@ dependencies = [
  "tokio-util",
  "wgpu",
  "windows 0.62.2",
+ "zeroize",
 ]
 
 [[package]]

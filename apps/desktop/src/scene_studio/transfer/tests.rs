@@ -475,12 +475,11 @@ pub(crate) fn install_playback_fixture(root: &Path) -> Deck {
     Draft::read(&root.join("rooms/2/draft.json")).unwrap()
 }
 
-#[cfg(windows)]
 #[test]
 fn saving_active_publishing_targets_does_not_change_portable_bytes() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("SceneStudio");
-    let mut studio = Studio::new(&root).unwrap();
+    let studio = Studio::new(&root).unwrap();
     let export = |desk: &Studio, name: &str| {
         let path = temp.path().join(name);
         let room = Outgoing::studio(desk).unwrap();
@@ -492,10 +491,16 @@ fn saving_active_publishing_targets_does_not_change_portable_bytes() {
         (fs::read(path).unwrap(), fs::read(single).unwrap())
     };
     let before = export(&studio, "before");
-    studio
-        .production
-        .save_test_target_for_export(&mut studio.editor);
-    assert!(root.join("publish-targets.dpapi").is_file());
+    #[cfg(windows)]
+    let studio = {
+        let mut studio = studio;
+        studio
+            .production
+            .save_test_target_for_export(&mut studio.editor);
+        assert!(root.join("publish-targets.dpapi").is_file());
+        studio
+    };
+    fs::write(root.join("publish-targets.keychain"), [93u8; 32]).unwrap();
     let after = export(&studio, "after");
     assert!(before == after);
 }

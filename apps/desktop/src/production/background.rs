@@ -120,7 +120,7 @@ impl Panel {
         // An attached programme has its own immutable routes. Never restore
         // a different draft's keys after bringing this controller back.
         self.parked.clear();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         self.saved_targets.cancel();
         self.publication = Default::default();
         self.defer_publish = false;

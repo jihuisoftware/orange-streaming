@@ -415,6 +415,12 @@ async fn packet_faults_do_not_qualify_for_partial_delivery() {
 // actual length-prefixed PCM protocol, including a rolling source window.
 #[tokio::test]
 async fn a_split_programme_packet_does_not_stall_a_preview_pull() {
+    for mac_preview in [false, true] {
+        two_subscribers(mac_preview).await;
+    }
+}
+
+async fn two_subscribers(mac_preview: bool) {
     use tokio::io::duplex;
     let source = Arc::new(Mutex::new(Buffer::default()));
     source.lock().unwrap().opened();
@@ -456,7 +462,23 @@ async fn a_split_programme_packet_does_not_stall_a_preview_pull() {
             Instant::now()
         ));
     }
-    let mut prev = preview.read_block::<1920>().pcm.to_vec();
+    // A 25 fps preview can start with 5,280 samples on Windows. With
+    // the Mac reserve it needs 5,760. Count only actual audio, never
+    // the silence returned while the reader is still priming.
+    let preview_reserve = super::super::shared_reserve(1920, mac_preview);
+    let read_preview = || {
+        preview
+            .0
+            .lock()
+            .unwrap()
+            .read_with_reserve::<1920>(Instant::now(), preview_reserve)
+    };
+    let first = read_preview();
+    assert_eq!(first.consumed, if mac_preview { 0 } else { 1920 });
+    let mut prev = first.pcm[..first.consumed].to_vec();
+    let prev_owner = Arc::downgrade(&preview.0);
+    let prev_epoch = revision(&prev_owner).unwrap();
+    let mut prev_expected = Some(prev_epoch);
     let mut prog = Vec::new();
     let reserve = super::super::shared_reserve(1600, true);
     let read = || {
@@ -480,15 +502,35 @@ async fn a_split_programme_packet_does_not_stall_a_preview_pull() {
             _=&mut waiting=>panic!("expected the 480-sample suffix to wait"),
             _=tokio::task::yield_now()=>{}
         }
-        // The second reader can advance twice before the first one resumes.
+        // Both readers can be waiting for space at the same time.
         for i in 0..2 {
             if i == 1 {
                 publish(8161, 1920);
             }
             let p = pull(&mut prev_wire, false).await.unwrap();
             assert_eq!((p.status, p.skipped), (PCM, 0));
-            assert!(apply(&mut preview.0.lock().unwrap(), p, 71, Instant::now()));
-            prev.extend(preview.read_block::<1920>().pcm);
+            let preview_pull = deliver(
+                &prev_owner,
+                prev_epoch,
+                71,
+                Instant::now(),
+                p,
+                &mut prev_expected,
+            );
+            tokio::pin!(preview_pull);
+            if mac_preview && i == 0 {
+                tokio::select! {biased;
+                    _=&mut preview_pull=>panic!("expected the preview to split the burst"),
+                    _=tokio::task::yield_now()=>{}
+                }
+                let block = read_preview();
+                assert_eq!(block.consumed, 1920);
+                prev.extend(block.pcm);
+            }
+            assert!(preview_pull.await);
+            let block = read_preview();
+            assert_eq!(block.consumed, 1920);
+            prev.extend(block.pcm);
         }
         prog.extend(read().pcm);
         assert!(waiting.await);
@@ -498,7 +540,10 @@ async fn a_split_programme_packet_does_not_stall_a_preview_pull() {
     let tail = pull(&mut prog_wire, false).await.unwrap();
     assert_eq!(tail.pcm, packet(8161, 1920).pcm);
     assert!(deliver(&owner, epoch, 71, Instant::now(), tail, &mut expected).await);
-    for (track, output, splits) in [(&programme, &mut prog, 1), (&preview, &mut prev, 0)] {
+    for (track, output, splits) in [
+        (&programme, &mut prog, 1),
+        (&preview, &mut prev, u64::from(mac_preview)),
+    ] {
         let b = track.0.lock().unwrap();
         output.extend(b.data.iter().copied());
         assert_eq!(output, &packet(1, 10080).pcm);
@@ -507,6 +552,7 @@ async fn a_split_programme_packet_does_not_stall_a_preview_pull() {
             (0, 0, splits, 0)
         );
     }
+    assert_eq!(prev_expected, Some(prev_epoch));
     drop((prog_wire, prev_wire));
     for task in [prog_task, prev_task] {
         assert_eq!(

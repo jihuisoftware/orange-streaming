@@ -13,7 +13,7 @@ impl Panel {
             return;
         }
         self.review = None;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         self.saved_targets.cancel();
         self.note.clear();
         if let Some(recording) = &mut self.recording {

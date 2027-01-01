@@ -158,7 +158,7 @@ The development build adapts the [preview to the measured viewport](scene-studio
 
 **0.2.88 开发进展**　Windows 媒体进程增加 [GPU 内存段采样与预算提示](endurance.md#gpu-内存段与预算)，可在工作台、历史、诊断和团队逐分钟导出中核对。专用显存计数与 DXGI 内存段用量分别记录。
 
-**0.2.89 开发进展**　Windows 独立工作台可按房间[加密保存一组推流目标](studio-output.md#在本房间复用推流目标)，显式选择本场线路后仍需重新检查。目标不随场景、房间包或资料管理备份迁移。Mac 端暂不保存独立工作台目标。
+**0.2.89 开发进展**　Windows 独立工作台可按房间[加密保存一组推流目标](studio-output.md#在本房间复用推流目标)，显式选择本场线路后仍需重新检查。目标不随场景、房间包或资料管理备份迁移。Mac 的 [Keychain 开发预览](mac-targets.md) 已接入同一套手动保存和读取流程，系统授权与正式签名版本仍需验证。
 
 **0.2.90 开发进展**　录像回放增加[拍手对齐与逐帧检查](studio-output.md#用拍手录像对齐画面和声音)。Windows 和 Mac 共用手动标记、波形与统计逻辑，原生解码仍按平台验证。实际设备和平台端的同步另行验收。
 

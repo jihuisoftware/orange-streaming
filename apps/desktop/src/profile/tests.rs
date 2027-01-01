@@ -134,6 +134,7 @@ fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
     fs::write(room.join("notes.log"), b"private")?;
     let backup = tmp.path().join("backup");
     fs::write(room.join("publish-targets.dpapi"), b"not-for-transfer")?;
+    fs::write(room.join("publish-targets.keychain"), [93u8; 32])?;
     let lock = File::create(room.join("draft.lock"))?;
     lock.try_lock()?;
     assert!(run("--backup-profile", &root, &backup).is_err());
@@ -174,6 +175,7 @@ fn studio_room_catalog_and_shared_media_restore_together() -> Result<()> {
     assert_eq!(Catalog::read(&studio)?.path(&studio, id)?, room);
     assert_eq!(fs::read(room.join("draft.json"))?, draft);
     assert!(!room.join("publish-targets.dpapi").exists());
+    assert!(!room.join("publish-targets.keychain").exists());
     assert_eq!(fs::read(room.join("video.json"))?, settings);
     assert_eq!(fs::read(room.join("presenter.json"))?, plan);
     assert!(!studio.join("draft.json").exists() && !room.join("notes.log").exists());
