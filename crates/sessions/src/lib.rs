@@ -778,6 +778,9 @@ impl Entry {
         } else if let Some(capture) = v.get("video_input") {
             let event: orange_program::scene::capture::health::Event =
                 serde_json::from_value(capture.clone()).ok()?;
+            if !event.valid_timing() {
+                return None;
+            }
             Some(("video_input".into(), serde_json::to_string(&event).ok()?))
         } else if let Some(clock) = v.get("audio_clock") {
             let input = match clock["input"].as_str()? {
@@ -1904,6 +1907,7 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
             // Do not copy raw JSON from the database into diagnostics.
             if let Ok(input) =
                 serde_json::from_str::<orange_program::scene::capture::health::Event>(&detail)
+                && input.valid_timing()
             {
                 row["detail"] = input.description().into();
                 row["video_input"] = serde_json::to_value(input)?;

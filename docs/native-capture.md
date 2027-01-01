@@ -111,6 +111,16 @@ Windows 使用本机命名管道，Mac 使用用户私有目录下的 Unix 域�
 
 下播后到「场次与录像」或「场次记录」展开「视频采集复盘」。合计对每一段只取最新记录，列表展示最近 200 段。JSONL 诊断保留所有已写入的 `kind=video_input` 事件，按 `start_48k`、场景编号和图层编号区分各段。事件时间 `sample_48k` 使用节目时钟，中断时长采用本机单调时钟。每段保留首次观察、节目分钟边界与结束汇总，每个图层每个节目分钟最多单独记录 8 次可用性变化，超过的次数仍计入累计值，并在 `suppressed` 中累计。程序被强制结束时可能缺少尾段。未收到结束汇总、写入队列丢失或不可读的记录均需另行核实。
 
+### Find the longest capture intervals
+
+Open **视频采集复盘** in **场次与录像** or **场次记录**. **全场最长区间** selects the longest recorded interruption, near-black picture and unchanged sample independently across all takes and layers. A take older than the 200 most recent detail rows can still appear here. **复制采集复盘** copies the summary as text with scene and layer numbers. Individual takes show their own intervals below.
+
+- Programme positions use the 48 kHz clock. Durations use elapsed time observed locally. Delayed or skipped polls can make the two differ. Positions precede source delay, masking and composition. A recording may start later or span multiple files.
+- Loss starts on the first missing poll after a picture was available. It runs through the recovery poll or the last missing poll observed. Waiting for the first picture does not count. Black and unchanged intervals end at the last matching sample. A static slide can remain unchanged for an entire show.
+- The first equal peak within a take wins. Across takes an equally long timed record takes precedence over an older format without positions. Otherwise the most recently reported take wins. Unfinished sessions and dropped events give partial results.
+
+The optional `peaks` object in each `video_input` event contains `loss`, `black` and `unchanged` when a positive duration has been measured. Each holds `start_48k` and `end_48k` within the reported take. Unavailable legacy times remain blank. The existing event limit is unchanged. Use matching desktop and worker builds. Older readers with strict schemas may mark these new entries unreadable.
+
 ### Check an input under the overlays
 
 Open **预览采集统计** in the editor or **节目采集统计** in the programme monitor. A camera can keep sending fresh frames of the same picture. Look at **取样未变** for elapsed time and **期间更新** for the number of additional frames received during that interval. Zero additional frames can be normal for a static window. **近黑** tracks a continuous dark interval even if the sampled levels fluctuate.

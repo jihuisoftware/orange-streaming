@@ -3,7 +3,7 @@
 use orange_capture::{Snapshot, quality::Tracker};
 use orange_program::scene::{
     Scene,
-    capture::health::{Change, Event, Reading},
+    capture::health::{Change, Event, Peaks, Reading},
 };
 use orange_sessions::Reporter;
 use std::collections::BTreeMap;
@@ -22,15 +22,17 @@ struct Series {
     start: u64,
     at: u64,
     reading: Reading,
+    peaks: Peaks,
     changes: u32,
     suppressed: u64,
 }
 impl Series {
-    fn new(at: u64, reading: Reading) -> Self {
+    fn new(at: u64, reading: Reading, peaks: Peaks) -> Self {
         Self {
             start: at,
             at,
             reading,
+            peaks,
             changes: 0,
             suppressed: 0,
         }
@@ -42,17 +44,19 @@ impl Series {
             sample_48k: self.at,
             change,
             reading: self.reading,
+            peaks: Some(self.peaks),
             suppressed: self.suppressed,
         }
     }
 
-    fn update(&mut self, at: u64, reading: Reading, mut send: impl FnMut(Event)) {
+    fn update(&mut self, at: u64, reading: Reading, peaks: Peaks, mut send: impl FnMut(Event)) {
         if self.at / MINUTE != at / MINUTE {
             send(self.event(Change::Minute));
             self.changes = 0;
         }
         let old = std::mem::replace(&mut self.reading, reading);
         self.at = at;
+        self.peaks = peaks;
         if old.available == reading.available {
             return;
         }
@@ -81,19 +85,19 @@ impl Log {
         }
     }
     pub fn observe(&mut self, scene: &Scene, snapshot: &Snapshot, at: u64) {
-        self.tracker.sample(scene, snapshot);
+        let readings = self.tracker.sample_programme(scene, snapshot, at);
         let Some(reporter) = &self.reporter else {
             return;
         };
         let send = |event: Event| reporter.observe(&serde_json::json!({"video_input":event}));
-        for reading in self.tracker.readings() {
+        for (reading, peaks) in readings {
             match self.progress.entry(reading.layer) {
                 std::collections::btree_map::Entry::Vacant(v) => {
-                    let series = v.insert(Series::new(at, reading));
+                    let series = v.insert(Series::new(at, reading, peaks));
                     send(series.event(Change::Start));
                 }
                 std::collections::btree_map::Entry::Occupied(mut v) => {
-                    v.get_mut().update(at, reading, send)
+                    v.get_mut().update(at, reading, peaks, send)
                 }
             }
         }

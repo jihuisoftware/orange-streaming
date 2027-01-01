@@ -243,6 +243,17 @@ fn selected_window_resize_hide_restore_close_and_record() {
     assert_eq!(tail["change"], "end");
     assert_eq!(tail["reading"]["interruptions"], metrics["interruptions"]);
     assert_eq!(tail["reading"]["content"], metrics["content"]);
+    use orange_program::scene::capture::health::Interval;
+    let peak = history.capture.longest(Interval::Black).unwrap();
+    assert_eq!(peak, &history.capture.latest[0]);
+    assert!(peak.valid_timing());
+    let span = Interval::Black.span(peak).unwrap();
+    assert!(red < span.start_48k && span.start_48k <= black);
+    assert!(black <= span.end_48k && span.end_48k < clear);
+    assert_eq!(tail["peaks"]["black"], json!(span));
+    assert!(Interval::Unchanged.span(peak).is_some());
+    assert!(Interval::Loss.span(peak).is_some());
+    eprintln!("Window capture peaks {}", tail["peaks"]);
     assert!(metrics["content"]["longest_black_ms"].as_u64().unwrap() >= 3000);
     assert_eq!(metrics["content"]["unchanged_ms"], 0);
     assert_eq!(metrics["content"]["black_ms"], 0);
@@ -281,6 +292,18 @@ fn selected_window_resize_hide_restore_close_and_record() {
     );
     let frames = raw.as_chunks::<768>().0;
     assert_eq!(frames.len(), video.len());
+    // Only this fixture has a single recording starting at zero, with
+    // neither a capture delay nor a timed effect covering the centre.
+    assert_eq!(span.start_48k % 1920, 0);
+    assert_eq!(span.end_48k % 1920, 0);
+    let first = (span.start_48k / 1920) as usize;
+    let last = (span.end_48k / 1920) as usize;
+    assert!(
+        frames[first..=last]
+            .iter()
+            .all(|frame| frame[408..411].iter().all(|v| *v < 32))
+    );
+    eprintln!("Verified black interval in decoded frames {first} through {last}");
     for (sample, colour) in [
         (red, [220, 32, 32]),
         (black, [0, 0, 0]),
@@ -351,6 +374,7 @@ fn quality_events(report: &str) -> Vec<Value> {
     for value in &series {
         let event: orange_program::scene::capture::health::Event =
             serde_json::from_value(value.clone()).unwrap();
+        assert!(event.valid_timing());
         assert_eq!(event.reading.kind, Kind::Window);
         assert_eq!(event.reading.layer, 2);
         assert!(event.reading.available_polls <= event.reading.polls);

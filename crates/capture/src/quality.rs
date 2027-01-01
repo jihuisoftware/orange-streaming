@@ -1,6 +1,26 @@
 //! Capture health as observed by one consumer, before any intentional video
 //! delay. Remember the identity of the last image without keeping it alive.
 use super::{Snapshot, Target};
+use orange_program::scene::capture::health::{Peaks, Span};
+
+// Keep the first interval in a tie. Capture can miss programme ticks,
+// so store actual positions at both edges instead of converting ms.
+#[derive(Default)]
+struct Interval {
+    start: u64,
+    peak: Option<Span>,
+}
+impl Interval {
+    fn extend(&mut self, at: u64, duration: u64, longest: &mut u64) {
+        if duration > *longest {
+            *longest = duration;
+            self.peak = Some(Span {
+                start_48k: self.start,
+                end_48k: at,
+            });
+        }
+    }
+}
 use image::RgbaImage;
 use orange_program::scene::{
     Input, Scene,
@@ -40,6 +60,8 @@ const MAX_INTERVAL_MS: u64 = 1000;
 struct Picture {
     grid: PictureGrid,
     stats: Content,
+    black: Interval,
+    unchanged: Interval,
 }
 
 impl Picture {
@@ -51,7 +73,7 @@ impl Picture {
         self.stats.repeated_updates = 0;
     }
 
-    fn observe(&mut self, frame: &RgbaImage, update: bool, delta: u64) -> Content {
+    fn observe(&mut self, frame: &RgbaImage, update: bool, delta: u64, at: u64) -> Content {
         let first = self.grid.is_empty();
         // The same immutable frame can be returned at every programme tick.
         let (black, same) = if first || update {
@@ -67,16 +89,19 @@ impl Picture {
         if same {
             s.unchanged_ms += delta;
             s.repeated_updates += u64::from(update);
-            s.longest_unchanged_ms = s.longest_unchanged_ms.max(s.unchanged_ms);
+            self.unchanged
+                .extend(at, s.unchanged_ms, &mut s.longest_unchanged_ms);
         } else {
+            self.unchanged.start = at;
             s.changes += u64::from(!first);
             s.unchanged_ms = 0;
             s.repeated_updates = 0;
         }
         if black && s.near_black {
             s.black_ms += delta;
-            s.longest_black_ms = s.longest_black_ms.max(s.black_ms);
+            self.black.extend(at, s.black_ms, &mut s.longest_black_ms);
         } else {
+            self.black.start = at;
             s.black_ms = 0;
         }
         s.near_black = black;
@@ -96,6 +121,7 @@ struct Slot {
     producer: Option<u64>,
     started: Instant,
     lost: Option<u64>,
+    loss: Interval,
     latest: Option<u64>,
     rate_start: u64,
     rate_updates: u64,
@@ -111,6 +137,7 @@ impl Slot {
             producer: None,
             started: now,
             lost: None,
+            loss: Interval::default(),
             latest: None,
             rate_start: 0,
             rate_updates: 0,
@@ -141,7 +168,7 @@ impl Slot {
         }
     }
 
-    fn observe(&mut self, snapshot: &Snapshot, now: Instant) {
+    fn observe(&mut self, snapshot: &Snapshot, now: Instant, at: u64) {
         let r = &mut self.reading;
         let elapsed = now.saturating_duration_since(self.started).as_millis() as u64;
         let delta = elapsed.saturating_sub(r.elapsed_ms);
@@ -156,7 +183,8 @@ impl Slot {
             if !r.available {
                 if let Some(since) = self.lost.take() {
                     r.recoveries += 1;
-                    r.longest_loss_ms = r.longest_loss_ms.max(elapsed.saturating_sub(since));
+                    self.loss
+                        .extend(at, elapsed.saturating_sub(since), &mut r.longest_loss_ms);
                 }
                 r.first_frame_ms.get_or_insert(elapsed);
                 self.rate_start = elapsed;
@@ -173,7 +201,7 @@ impl Slot {
             if changed || img.dimensions() != (r.width, r.height) || delta > MAX_INTERVAL_MS {
                 self.picture.reset();
             }
-            r.content = Some(self.picture.observe(img, update, delta));
+            r.content = Some(self.picture.observe(img, update, delta, at));
             if update {
                 if r.updates > 0 && img.dimensions() != (r.width, r.height) {
                     r.resizes += 1;
@@ -201,6 +229,7 @@ impl Slot {
             if r.available {
                 r.interruptions += 1;
                 self.lost = Some(elapsed);
+                self.loss.start = at;
                 self.image = Weak::new();
                 self.picture.reset();
                 r.content = Some(self.picture.stats);
@@ -215,7 +244,8 @@ impl Slot {
             r.updates_per_second_x10 = None;
             if let Some(since) = self.lost {
                 r.current_loss_ms = elapsed.saturating_sub(since);
-                r.longest_loss_ms = r.longest_loss_ms.max(r.current_loss_ms);
+                self.loss
+                    .extend(at, r.current_loss_ms, &mut r.longest_loss_ms);
             }
         }
         r.last_update_ms = self.latest.map(|stamp| elapsed.saturating_sub(stamp));
@@ -229,7 +259,36 @@ impl Tracker {
     pub fn readings(&self) -> impl Iterator<Item = Reading> + '_ {
         self.slots.values().map(|s| s.reading)
     }
+    /// Use one dedicated tracker per take. The iterator borrows only the
+    /// current readings, so reporting never needs to retain a frame.
+    pub fn sample_programme(
+        &mut self,
+        scene: &Scene,
+        snapshot: &Snapshot,
+        sample_48k: u64,
+    ) -> impl Iterator<Item = (Reading, Peaks)> + '_ {
+        self.observe_at(scene, snapshot, Instant::now(), sample_48k);
+        self.programme_readings()
+    }
+
+    fn programme_readings(&self) -> impl Iterator<Item = (Reading, Peaks)> + '_ {
+        self.slots.values().map(|s| {
+            (
+                s.reading,
+                Peaks {
+                    loss: s.loss.peak,
+                    black: s.picture.black.peak,
+                    unchanged: s.picture.unchanged.peak,
+                },
+            )
+        })
+    }
+
     fn at(&mut self, scene: &Scene, snapshot: &Snapshot, now: Instant) {
+        self.observe_at(scene, snapshot, now, 0);
+    }
+
+    fn observe_at(&mut self, scene: &Scene, snapshot: &Snapshot, now: Instant, sample_48k: u64) {
         if self.slots.is_empty() && snapshot.frames.is_empty() && snapshot.issues.is_empty() {
             return;
         }
@@ -254,7 +313,7 @@ impl Tracker {
                 self.slots
                     .entry(layer.id)
                     .or_insert_with(|| Slot::new(scene.id, layer.id, target, now))
-                    .observe(snapshot, now);
+                    .observe(snapshot, now, sample_48k);
             }
         }
     }
@@ -282,6 +341,63 @@ mod tests {
             .unwrap();
         scene
     }
+    #[test]
+    fn capture_peaks_use_real_programme_positions_even_when_ticks_drift() {
+        let scene = scene();
+        let id = scene.layers[0].id;
+        let mut t = Tracker::default();
+        let start = Instant::now();
+        let mut snap = Snapshot::default();
+        let mut poll = |ms, at, level: Option<u8>, producer| {
+            if let Some(level) = level {
+                snap.issues.clear();
+                snap.frames.insert(
+                    id,
+                    Arc::new(RgbaImage::from_pixel(
+                        30,
+                        40,
+                        image::Rgba([level, 0, 0, 255]),
+                    )),
+                );
+                snap.instances.insert(id, producer);
+            } else {
+                snap.frames.clear();
+                snap.issues.insert(id, "hidden");
+            }
+            t.observe_at(&scene, &snap, start + Duration::from_millis(ms), at);
+            t.programme_readings().next().unwrap()
+        };
+        let span = |start_48k, end_48k| Some(Span { start_48k, end_48k });
+        poll(0, 1920, None, 1);
+        let (_, waiting) = poll(200, 3840, None, 1);
+        assert_eq!(waiting, Peaks::default());
+        poll(250, 5760, Some(2), 1);
+        poll(320, 7680, Some(4), 1);
+        poll(450, 13440, Some(4), 1);
+        let (r, p) = poll(600, 17280, None, 1);
+        assert_eq!(r.content.unwrap().longest_black_ms, 200);
+        assert_eq!(p.black, span(5760, 13440));
+        assert_eq!(p.unchanged, span(7680, 13440));
+        assert_eq!(p.loss, None);
+        let (_, p) = poll(700, 19200, None, 1);
+        assert_eq!(p.loss, span(17280, 19200));
+        let (r, p) = poll(850, 28800, Some(4), 2);
+        assert_eq!(p.loss, span(17280, 28800));
+        assert_eq!((r.current_loss_ms, r.longest_loss_ms), (0, 250));
+        // Another equally long interval keeps the original peak. A
+        // producer change and a gap over one second both reset the start.
+        poll(1050, 30720, Some(2), 2);
+        poll(1090, 32640, Some(2), 3);
+        let (_, p) = poll(1130, 34560, Some(2), 3);
+        assert_eq!(p.black, span(5760, 13440));
+        poll(2200, 48000, Some(2), 3);
+        let (r, p) = poll(2500, 57600, Some(2), 3);
+        assert_eq!(r.content.unwrap().longest_unchanged_ms, 300);
+        assert_eq!(p.unchanged, span(48000, 57600));
+        assert_eq!(p.black, p.unchanged);
+        assert_eq!(p.loss, span(17280, 28800));
+    }
+
     #[test]
     fn unchanged_delivery_and_noisy_black_have_independent_clocks() {
         let scene = scene();

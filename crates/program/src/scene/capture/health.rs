@@ -1,6 +1,8 @@
 //! Only logical source coordinates and numeric observations may cross
 //! the diagnostics boundary. No handles, names, frame data or driver errors.
+mod peaks;
 use super::Kind;
+pub use peaks::{Interval, Peaks, Span};
 use serde::{Deserialize, Serialize};
 
 /// Categorize only explicit states. A start failure is not evidence that the
@@ -139,6 +141,8 @@ pub struct Event {
     pub change: Change,
     pub reading: Reading,
     pub suppressed: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peaks: Option<Peaks>,
 }
 impl Event {
     pub fn description(self) -> String {

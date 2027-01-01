@@ -10,6 +10,8 @@
 
 **第二条验收路径是混合直播。** 在同一场节目中，从真人开场切换到屏幕演示，再叠加可说话的虚拟讲解员。可以让角色答题、审核、打断并由真人接话。关闭角色或重启渲染进程时，背景、真人麦克风和推流继续工作。
 
+[Capture history](native-capture.md#find-the-longest-capture-intervals) locates each layer's longest observed loss, near-black picture and unchanged sample on the programme timeline. The summary includes older takes beyond the detail list.
+
 ## Windows 首发与 macOS 后续交付
 
 当前开发与实测以 Windows 为主。macOS 桌面端是长期目标的必交项，两个平台分别验收和发布。建议优先用 Apple 芯片 Mac 验证，最低 macOS 版本与 Intel Mac 覆盖范围待实机评估。
