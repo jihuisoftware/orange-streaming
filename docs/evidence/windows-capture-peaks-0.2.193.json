@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "9725b55af2e6e096802af1baae958f7d1d993829",
+  "version": "0.2.193",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.193-capture-peaks",
+  "sha256": {
+    "orange-avatar-worker.exe": "cba89dc8c3a70d813de65a8dffea5208d771b66ad19896725757919865b24754",
+    "orange-media-worker.exe": "4649acaf26965653e23ed930ded374310113321fe268cf71e117e9dc77e70ea3",
+    "orange-streaming.exe": "c8fe93dd3853d70a37cf45fbb8cbab186879d24696c7c3833435bdd132f96dff",
+    "orange-team-server.exe": "79c54c0c217b45dc21dca69fd7eaff0e3fd9844f5f1e01916c9f3cbe26820991",
+    "portable.json": "8dc5550bae5794d30742dead1695a29d2cfd62689c981cf7935dace5513e4877",
+    "studio.md": "07502d96556602377d13d2f9b583fe20d132f682e3cb26d9516c9f59a5499905",
+    "team-service.md": "8552d791eb989d9d0fef230c4b575de7e9effafea14a6b02516d4fef6d29178a"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 28,
+  "tests": {
+    "workspace": {
+      "bins": 39,
+      "passed": 1470,
+      "failed": 0,
+      "ignored": 486,
+      "threads": 2
+    },
+    "default_concurrency": {
+      "bins": 39,
+      "passed": 1470,
+      "failed": 0,
+      "ignored": 486,
+      "threads": "default"
+    },
+    "format": "passed",
+    "clippy": [
+      "Windows workspace",
+      "six packages for aarch64-apple-darwin",
+      "six packages for x86_64-apple-darwin"
+    ],
+    "local_bins_checked_including_separate_pet_street_files": true,
+    "focused": [
+      "quality::tests::capture_peaks_use_real_programme_positions_even_when_ticks_drift",
+      "video_input::summaries_cover_old_takes_without_counting_minute_updates_twice",
+      "history::inputs::copy_only_programme_coordinates_from_a_reopened_session",
+      "history::inputs::programme_positions_use_whole_milliseconds_and_do_not_wrap_at_midnight",
+      "scenes::quality::tests::bounded_history_preserves_totals_and_drops_source_identity"
+    ],
+    "windows_capture": [
+      {
+        "events": 12,
+        "final": {
+          "change": "end",
+          "peaks": {
+            "black": {
+              "end_48k": 159360,
+              "start_48k": 11520
+            },
+            "loss": {
+              "end_48k": 197760,
+              "start_48k": 167040
+            },
+            "unchanged": {
+              "end_48k": 159360,
+              "start_48k": 11520
+            }
+          },
+          "reading": {
+            "available": false,
+            "available_polls": 125,
+            "content": {
+              "black_ms": 0,
+              "changes": 2,
+              "longest_black_ms": 3066,
+              "longest_unchanged_ms": 3066,
+              "near_black": false,
+              "repeated_updates": 0,
+              "unchanged_ms": 0
+            },
+            "current_loss_ms": 516,
+            "elapsed_ms": 9513,
+            "first_frame_ms": 0,
+            "height": 275,
+            "interruptions": 11,
+            "kind": "window",
+            "last_update_ms": 633,
+            "layer": 2,
+            "longest_loss_ms": 634,
+            "longest_poll_ms": 52,
+            "polls": 239,
+            "problem": "closed",
+            "producer_changes": 0,
+            "recoveries": 10,
+            "resizes": 9,
+            "scene": 1,
+            "updates": 13,
+            "updates_per_second_x10": null,
+            "width": 450
+          },
+          "sample_48k": 460800,
+          "start_48k": 3840,
+          "suppressed": 13
+        },
+        "frames": 241,
+        "first": 6,
+        "last": 83,
+        "black": 78,
+        "max_channel_within_span": 0,
+        "previous": 218,
+        "following": 218
+      },
+      {
+        "events": 12,
+        "final": {
+          "change": "end",
+          "peaks": {
+            "black": {
+              "end_48k": 155520,
+              "start_48k": 7680
+            },
+            "loss": {
+              "end_48k": 195840,
+              "start_48k": 167040
+            },
+            "unchanged": {
+              "end_48k": 155520,
+              "start_48k": 7680
+            }
+          },
+          "reading": {
+            "available": false,
+            "available_polls": 129,
+            "content": {
+              "black_ms": 0,
+              "changes": 2,
+              "longest_black_ms": 3069,
+              "longest_unchanged_ms": 3069,
+              "near_black": false,
+              "repeated_updates": 0,
+              "unchanged_ms": 0
+            },
+            "current_loss_ms": 516,
+            "elapsed_ms": 10112,
+            "first_frame_ms": 0,
+            "height": 275,
+            "interruptions": 11,
+            "kind": "window",
+            "last_update_ms": 666,
+            "layer": 2,
+            "longest_loss_ms": 600,
+            "longest_poll_ms": 53,
+            "polls": 254,
+            "problem": "closed",
+            "producer_changes": 0,
+            "recoveries": 10,
+            "resizes": 9,
+            "scene": 1,
+            "updates": 13,
+            "updates_per_second_x10": null,
+            "width": 450
+          },
+          "sample_48k": 489600,
+          "start_48k": 3840,
+          "suppressed": 13
+        },
+        "frames": 256,
+        "first": 4,
+        "last": 81,
+        "black": 78,
+        "max_channel_within_span": 0,
+        "previous": 218,
+        "following": 218
+      }
+    ]
+  },
+  "method": [
+    "cargo test --locked --workspace -- --test-threads=2",
+    "node tools/test-support/native-check.mjs windows-tests cargo test --workspace --locked",
+    "Set FFMPEG_BIN and ORANGE_TEST_PROGRAM_WORKER to the FFmpeg 9.0.2 bin directory and the packaged worker respectively. Set ORANGE_TEST_NATIVE_EVIDENCE to a fresh directory for each run.",
+    "cargo test --workspace --locked --test interop -- capture::selected_window_resize_hide_restore_close_and_record --exact --ignored --nocapture --test-threads=1",
+    "Both runs used the same Windows x64 worker hash, first from packaging and then from the verified portable folder. A dedicated non-activating colour window was the only capture source. The test switched scenes, held black, restored colour, resized, hid, restored and closed the source.",
+    "Read the final video_input event from window-quality.json. Divide both black peak positions by 1920 at 25 fps for inclusive zero-based frame indices. Decode the continuous local recording using FFmpeg. The test checks every centre sample in the interval. A second pass took the maximum RGB channel over the central 4 by 4 pixels in each frame, with values below 32 considered black. Both adjacent frames must be nonblack."
+  ],
+  "open": [
+    "Only the dedicated synthetic Windows window was exercised. A live camera, desktop capture, audience playback and native Mac tests remain separate.",
+    "In this fixture capture starts at programme zero with no intentional picture delay. Do not assume this mapping for split or delayed recordings.",
+    "A near-black or unchanged sample may be intentional. Only saved observations contribute to the summary. Older sessions without positions retain durations."
+  ],
+  "native_workflow_at_check": {
+    "id": 53096444620,
+    "run_number": 273,
+    "head_sha": "9725b55af2e6e096802af1baae958f7d1d993829",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53096444620"
+  }
+}

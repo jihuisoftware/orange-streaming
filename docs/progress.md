@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Find long capture interruptions and picture holds (0.2.193 preview)
+
+[Source 9725b55a](https://github.com/jihuisoftware/orange-streaming/commit/9725b55af2e6e096802af1baae958f7d1d993829) · [Operator guide](native-capture.md#find-the-longest-capture-intervals) · [Measurements](evidence/windows-capture-peaks-0.2.193.json)
+
+Capture history shows the programme positions of the longest interruption, near-black picture and unchanged sample per layer and take. The copyable summary covers the entire recorded session, including takes outside the latest 200. Older journals retain their durations without guessed positions. The same bounded events carry the optional numeric fields. Source alert and standby behaviour is unchanged.
+
+Two local Windows Graphics Capture trials used a dedicated test window. Both decoded recordings located all 78 black centre frames exactly, at frames 6–83 of 241 and 4–81 of 256. The adjacent frames showed colour. The fixture started recording at programme zero with no source delay. Other recordings need their own mapping.
+
+Both workspace runs passed 1,470 tests with 486 skipped. Five focused checks passed, including a reopened session, unavailable legacy positions and programme clock drift. The portable package verified 11 files. [Native checks](https://github.com/jihuisoftware/orange-streaming/actions/runs/53096444620) were pending at publication. Physical cameras and real destinations remain unverified.
+
+
 ## 2027-01-01 · Keep shared audio continuous through bursts (0.2.193 preview)
 
 [Source 5045254e](https://github.com/jihuisoftware/orange-streaming/commit/5045254e608c772f89b886c5b4827a94fe281b0b) · [Operator guide](timed-microphone.md) · [Measurements](evidence/windows-audio-bursts-0.2.193.json)
