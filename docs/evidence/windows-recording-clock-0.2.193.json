@@ -1,0 +1,337 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "076965a840e28e88d3ae59f465e9ee19191a60d5",
+  "version": "0.2.193",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.193-recording-clock",
+  "sha256": {
+    "orange-avatar-worker.exe": "aa8a90fed4fbf4ebd3c043e20d90a7560ecd2a70b9952c9d6b1ebf754181defc",
+    "orange-media-worker.exe": "1a8aa8ad0123b14c7ed808134a11a751deb0f771aa090fccca92c6306cca3f33",
+    "orange-streaming.exe": "47560729ad6136f651a57ace4dea73e7ff6803f198f836a23cc657a5f600d809",
+    "orange-team-server.exe": "6456d687d13fc56b6004e90c1b957cc99444b54358688226bf8713d7840746b5",
+    "portable.json": "5d7dfa5646787487bccf6c674dab7ae997a5c3ea45b23eb0e8cf48a393eda23b",
+    "studio.md": "ce301d9c12796bc68ff235d1c864b1b97838ef69943ce6f0e43e4a1f13d1e6c8",
+    "team-service.md": "8552d791eb989d9d0fef230c4b575de7e9effafea14a6b02516d4fef6d29178a"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 28,
+  "tests": {
+    "workspace": {
+      "bins": 39,
+      "passed": 1475,
+      "failed": 0,
+      "ignored": 488,
+      "threads": 2
+    },
+    "default_concurrency": {
+      "bins": 39,
+      "passed": 1475,
+      "failed": 0,
+      "ignored": 488,
+      "threads": "default"
+    },
+    "format": "passed",
+    "clippy": [
+      "Windows workspace",
+      "six packages for aarch64-apple-darwin",
+      "six packages for x86_64-apple-darwin"
+    ],
+    "local_bins_checked_including_separate_pet_street_files": true,
+    "focused": [
+      "recording_clock::fractional_frames_are_rounded_only_for_flv_and_never_into_a_gap",
+      "history::inputs::recordings::links_only_cover_saved_native_parts_and_clip_at_the_boundaries",
+      "history::review::tests::capture_review_checks_the_saved_size_before_opening_a_decoder",
+      "recording::tests::split::a_late_start_pause_and_new_run_have_independent_recording_clocks",
+      "recording::writer::clock::programme_origin_survives_wire_wrap_and_never_bridges_a_missing_picture"
+    ],
+    "split_and_paused": [
+      {
+        "fps": 25,
+        "parts": [
+          {
+            "clock": {
+              "first_48k": 0,
+              "last_48k": 94080,
+              "part": 1,
+              "run": 1,
+              "step_48k": 1920
+            },
+            "frames": 50,
+            "inspected_48k": [
+              30720,
+              94080
+            ],
+            "overlap": {
+              "end_48k": 94080,
+              "start_48k": 30720
+            }
+          },
+          {
+            "clock": {
+              "first_48k": 96000,
+              "last_48k": 124800,
+              "part": 2,
+              "run": 1,
+              "step_48k": 1920
+            },
+            "frames": 16,
+            "inspected_48k": [
+              0,
+              28800
+            ],
+            "overlap": {
+              "end_48k": 124800,
+              "start_48k": 96000
+            }
+          },
+          {
+            "clock": {
+              "first_48k": 192000,
+              "last_48k": 249600,
+              "part": 3,
+              "run": 1,
+              "step_48k": 1920
+            },
+            "frames": 31,
+            "inspected_48k": [
+              0,
+              30720
+            ],
+            "overlap": {
+              "end_48k": 222720,
+              "start_48k": 192000
+            }
+          }
+        ],
+        "span": {
+          "end_48k": 222720,
+          "start_48k": 30720
+        }
+      },
+      {
+        "fps": 30,
+        "parts": [
+          {
+            "clock": {
+              "first_48k": 0,
+              "last_48k": 94400,
+              "part": 1,
+              "run": 1,
+              "step_48k": 1600
+            },
+            "frames": 60,
+            "inspected_48k": [
+              31999,
+              94400
+            ],
+            "overlap": {
+              "end_48k": 94400,
+              "start_48k": 32000
+            }
+          },
+          {
+            "clock": {
+              "first_48k": 96000,
+              "last_48k": 123200,
+              "part": 2,
+              "run": 1,
+              "step_48k": 1600
+            },
+            "frames": 18,
+            "inspected_48k": [
+              0,
+              27199
+            ],
+            "overlap": {
+              "end_48k": 123200,
+              "start_48k": 96000
+            }
+          },
+          {
+            "clock": {
+              "first_48k": 192000,
+              "last_48k": 249600,
+              "part": 3,
+              "run": 1,
+              "step_48k": 1600
+            },
+            "frames": 37,
+            "inspected_48k": [
+              0,
+              28799
+            ],
+            "overlap": {
+              "end_48k": 220800,
+              "start_48k": 192000
+            }
+          }
+        ],
+        "span": {
+          "end_48k": 220800,
+          "start_48k": 32000
+        }
+      }
+    ],
+    "desktop_player": [
+      {
+        "fps": 25,
+        "selected_48k": [
+          30720,
+          94080,
+          0,
+          28800,
+          0,
+          30720
+        ]
+      },
+      {
+        "fps": 30,
+        "selected_48k": [
+          31999,
+          94400,
+          0,
+          27199,
+          0,
+          28799
+        ]
+      }
+    ],
+    "ffmpeg_mp4": [
+      {
+        "fps": 25,
+        "part": 1,
+        "frames": 50,
+        "first": 16,
+        "last": 49,
+        "black": 34
+      },
+      {
+        "fps": 25,
+        "part": 2,
+        "frames": 16,
+        "first": 0,
+        "last": 15,
+        "black": 16
+      },
+      {
+        "fps": 25,
+        "part": 3,
+        "frames": 31,
+        "first": 0,
+        "last": 16,
+        "black": 17
+      },
+      {
+        "fps": 30,
+        "part": 1,
+        "frames": 60,
+        "first": 20,
+        "last": 59,
+        "black": 40
+      },
+      {
+        "fps": 30,
+        "part": 2,
+        "frames": 18,
+        "first": 0,
+        "last": 17,
+        "black": 18
+      },
+      {
+        "fps": 30,
+        "part": 3,
+        "frames": 37,
+        "first": 0,
+        "last": 18,
+        "black": 19
+      }
+    ],
+    "ffmpeg_flv": {
+      "events": 12,
+      "final": {
+        "change": "end",
+        "peaks": {
+          "black": {
+            "end_48k": 161280,
+            "start_48k": 11520
+          },
+          "loss": {
+            "end_48k": 272640,
+            "start_48k": 241920
+          },
+          "unchanged": {
+            "end_48k": 161280,
+            "start_48k": 11520
+          }
+        },
+        "reading": {
+          "available": false,
+          "available_polls": 131,
+          "content": {
+            "black_ms": 0,
+            "changes": 2,
+            "longest_black_ms": 3116,
+            "longest_unchanged_ms": 3116,
+            "near_black": false,
+            "repeated_updates": 0,
+            "unchanged_ms": 0
+          },
+          "current_loss_ms": 475,
+          "elapsed_ms": 10869,
+          "first_frame_ms": 0,
+          "height": 275,
+          "interruptions": 11,
+          "kind": "window",
+          "last_update_ms": 593,
+          "layer": 2,
+          "longest_loss_ms": 635,
+          "longest_poll_ms": 52,
+          "polls": 273,
+          "problem": "closed",
+          "producer_changes": 0,
+          "recoveries": 10,
+          "resizes": 9,
+          "scene": 1,
+          "updates": 13,
+          "updates_per_second_x10": null,
+          "width": 450
+        },
+        "sample_48k": 528000,
+        "start_48k": 5760,
+        "suppressed": 13
+      },
+      "frames": 276,
+      "first": 6,
+      "last": 84,
+      "black": 79,
+      "max_channel_within_span": 0,
+      "previous": 218,
+      "following": 218
+    }
+  },
+  "method": [
+    "cargo test --locked --workspace -- --test-threads=2",
+    "node tools/test-support/native-check.mjs windows-tests cargo test --workspace --locked",
+    "Run in the matching workspace with FFMPEG_BIN set to FFmpeg 9.0.2 bin and ORANGE_TEST_PROGRAM_WORKER set to the verified portable worker. Set ORANGE_TEST_NATIVE_EVIDENCE to an empty temporary folder. The two MP4 checks share that folder. Use another empty folder for FLV.",
+    "cargo test --workspace --locked --test interop -- capture::clock::inspect_black_capture_across_split_and_paused_recording --ignored --exact --test-threads=1 --nocapture",
+    "cargo test --workspace --locked --bin orange-streaming -- history::review::alignment::tests::inspect_recorded_capture_boundaries_in_silent_desktop_review --ignored --exact --test-threads=1 --nocapture",
+    "cargo test --workspace --locked --test interop -- capture::selected_window_resize_hide_restore_close_and_record --ignored --exact --test-threads=1 --nocapture",
+    "For 25 and 30 fps the dedicated test window went black before the split. Pause and resume while black, then restore colour. Verify that no part includes the pause gap. The first/last samples in each MP4 intersection were decoded with the native reader, then opened through the desktop review panel. Rendered selection was checked to within one sample of the requested time, with sound off.",
+    "FFmpeg also decoded every segment independently. For each frame the maximum RGB channel over a central 4 by 4 patch was compared to 32. All black frame indices matched the inclusive interval. Indices in the FFmpeg reports begin at zero."
+  ],
+  "open": [
+    "Synthetic Windows test window only. Native Mac verification, real camera tests and live platform acceptance remain open.",
+    "Positions identify programme time before source delay and effects. A masked, held or delayed layer can differ from the source. Legacy, incomplete and discontinuous files have no inferred link.",
+    "MP4 inspection checks file length and current revision. Length alone cannot identify a replacement with the same size. FLV review is external."
+  ],
+  "native_workflow_at_check": {
+    "id": 53098515450,
+    "run_number": 274,
+    "head_sha": "076965a840e28e88d3ae59f465e9ee19191a60d5",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53098515450"
+  }
+}

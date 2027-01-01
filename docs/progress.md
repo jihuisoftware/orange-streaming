@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Inspect capture intervals in the original recordings (0.2.193 preview)
+
+[Source 076965a8](https://github.com/jihuisoftware/orange-streaming/commit/076965a840e28e88d3ae59f465e9ee19191a60d5) · [Operator guide](native-capture.md#open-matching-recording-segments) · [Measurements](evidence/windows-recording-clock-0.2.193.json)
+
+Finished sessions now list every verified recording segment that overlaps a capture interval. MP4 opens the first or last matching frame in silent review. FLV shows the file-local time and offers a path copy. The writer records a separate programme clock for each continuous part. A pause leaves a gap. Legacy or incomplete segments get no inferred position.
+
+In Windows trials the dedicated test window went black across a split and a pause at both 25 and 30 fps. The desktop inspector selected all 12 boundary pictures within one sample. Independent decoding of 212 frames in six MP4 files found exactly the 144 expected black centres. The FLV check located frames 6 through 84 of 276. No real devices or platforms were used.
+
+Both workspace runs passed 1,475 tests with 488 skipped. Three optional native checks ran separately. The package verified 11 files. [Native CI](https://github.com/jihuisoftware/orange-streaming/actions/runs/53098515450) was pending at publication.
+
+
 ## 2027-01-01 · Find long capture interruptions and picture holds (0.2.193 preview)
 
 [Source 9725b55a](https://github.com/jihuisoftware/orange-streaming/commit/9725b55af2e6e096802af1baae958f7d1d993829) · [Operator guide](native-capture.md#find-the-longest-capture-intervals) · [Measurements](evidence/windows-capture-peaks-0.2.193.json)
