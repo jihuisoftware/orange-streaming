@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Keep shared audio continuous through bursts (0.2.193 preview)
+
+[Source 5045254e](https://github.com/jihuisoftware/orange-streaming/commit/5045254e608c772f89b886c5b4827a94fe281b0b) · [Operator guide](timed-microphone.md) · [Measurements](evidence/windows-audio-bursts-0.2.193.json)
+
+The subscriber makes the fitting portion of a large continuous packet available before waiting for space. The mixer can start or continue reading within the same 160 ms capacity and 60 ms wait limit. Mac shared inputs at 25 fps keep 20 ms more audio in reserve and may take one extra tick to start. A synthetic 97,055 µs gap previously left half a block missing on the sixth read after overflow. The replay now preserves every sample and still detects a subsequent underflow.
+
+Both Windows workspace runs passed 1,467 tests with 486 skipped. The 11 focused audio tests include 1,200 boundary cases. All 49 Node tests passed. Three packaged microphone rounds at both rates, a stalled reader, timed and manual input protection with recording and two local receivers passed. While preview stalled, the programme delivered 480,000 samples over five trials without gaps or loss. These five runs did not trigger packet splitting.
+
+The [earlier Windows session history failure](https://github.com/jihuisoftware/orange-streaming/actions/runs/53046902345/job/164265882979) did not recur in 60 local repeats. A future failure can report the SQLite code and wait duration. The ordering of events on Apple silicon remains unconfirmed. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53094814357) was in progress at publication. Hardware, account and prolonged tests remain open.
+
+
 ## 2027-01-01 · Give live questions priority over preparation (0.2.193 preview)
 
 [Source 6e253668](https://github.com/jihuisoftware/orange-streaming/commit/6e253668dfc3cdada1084dfd94707ca085d0ecad) · [Controls](answer-preparation.md#leave-room-for-a-quick-question) · [Measurements](evidence/windows-followup-delay-0.2.193.json)
