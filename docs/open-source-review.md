@@ -15,7 +15,9 @@
 | MediaMTX 的[录像配置](https://mediamtx.org/docs/references/configuration-file)与 OBS 的[混合 MP4](https://obsproject.com/kb/hybrid-mp4) | MediaMTX 区分写入小片段与完整录像分段。OBS 先按片段写入，正常结束时整理容器。 | 把“每个文件多长”和“异常断录最多损失多少”分开验收。优先验证一种可恢复容器，打断写入后实测能解码到的最后时间点，再扩充格式。 |
 | Open-LLM-VTuber 的[对话中断](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/blob/main/src/open_llm_vtuber/conversations/conversation_handler.py)与 LiveTalking 的[角色语音清理](https://github.com/lipku/LiveTalking/blob/main/avatars/base_avatar.py) | 一个用已听到的回复更新对话，另一个同时清理合成和音频处理队列。 | 延续本项目只记录完整送入编码器的分句。混播时同时撤销该回合待播语音、字幕与口型，用角色独立音轨测打断，真人麦克风和背景音乐可以继续。 |
 
-本地核对的参考版本为 Open-LLM-VTuber `992309c` 和 LiveTalking `27527ec`。编码完成、主播监听和观众实际听到是三个观测点，后两者需要各自的测量。
+本地核对的参考版本为 Open-LLM-VTuber `992309c` 和 LiveTalking `27527ec`。后者基于上游 `b3e7490`，含本地多平台推流改动。两个 Python 仓库仅供参考，构建和运行 Orange Streaming 无需本地副本。
+
+编码完成、主播监听和观众实际听到是三个观测点，后两者需要各自的测量。
 
 ## 本项目中需要先解决的约束
 

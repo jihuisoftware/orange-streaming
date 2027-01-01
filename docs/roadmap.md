@@ -2,6 +2,8 @@
 
 执行中 · 2026-12-21 · 基于 0.1.20 工作区 · [开发进度与复验](progress.md) · [首发与完整版剩余工作](release-status.md)
 
+The [implementation plan](plan/PLAN.md), [delivery checklist](plan/DELIVERY.md), [Windows release criteria](plan/FIRST_RELEASE.md) and [full release criteria](plan/FULL_RELEASE.md) now live in `docs/plan/`. Use this directory for earlier Goal references to the sibling `plan/` folder.
+
 ## 交付给谁，能完成什么
 
 交付一套可独立安装的通用直播软件，先发布 Windows x64 版，随后正式支持 macOS。个人主播在任一平台用一台电脑就能完成采集、编排、混音、预览、直播、录制和回放检查。需要虚拟主持人时，可以把 2D、GLB 或 VRM 形象加入同一个场景。运营团队可以复用节目、安排多间房同时播出、审核互动并处理故障。
