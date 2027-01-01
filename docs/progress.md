@@ -2,6 +2,17 @@
 
 历史记录中的 `target/` 路径是当时的本机测试目录。开发期间仅保留当前安装包与必要工具，旧包、测试媒体和临时构建可清理。请根据各节的复验说明重新生成，随仓库保存的核对资料位于 `docs/evidence/`。
 
+## 2027-01-01 · Save Mac studio destinations in Keychain (0.2.193 preview)
+
+[Source 078436f3](https://github.com/jihuisoftware/orange-streaming/commit/078436f306921628b1728e4fa869fddec74f8804) · [Operator guide](mac-targets.md) · [Measurements](evidence/windows-room-targets-0.2.193.json)
+
+Mac studio rooms now support explicit save, selective load, replacement and deletion. System storage runs off the UI thread. A room keeps an opaque reference. Backup and transfer omit it. Both Apple targets passed static checks. The in-memory vault exercised access denial, cancelled prompts, stale changes and copied references. [Native verification](https://github.com/jihuisoftware/orange-streaming/actions/runs/53100602062) was pending. A real Keychain prompt and signed upgrades remain open.
+
+On Windows the existing DPAPI format reopened 16 synthetic routes and all 16 local receivers decoded the requested orientation. A signed RTMPS route with a private CA passed outside the restricted sandbox after Windows could not import the temporary identity in the sandbox. Both workspace runs passed 1,478 tests with 488 skipped. The portable package verified 11 files.
+
+In [run 272](https://github.com/jihuisoftware/orange-streaming/actions/runs/53094814357), Windows passed and both Mac hosts passed shared audio, timed microphone protection and stalled-reader checks. The concurrent wire fixture still assumed a 25 fps preview could start at 5,280 samples on Mac. It now tests both host reserves and simultaneous split deliveries. All 24 local repeats passed. Both Mac playlist receiver failures remain open, with peak encoding times of 286,873 µs on Apple silicon and 63,490 µs on Intel.
+
+
 ## 2027-01-01 · Inspect capture intervals in the original recordings (0.2.193 preview)
 
 [Source 076965a8](https://github.com/jihuisoftware/orange-streaming/commit/076965a840e28e88d3ae59f465e9ee19191a60d5) · [Operator guide](native-capture.md#open-matching-recording-segments) · [Measurements](evidence/windows-recording-clock-0.2.193.json)

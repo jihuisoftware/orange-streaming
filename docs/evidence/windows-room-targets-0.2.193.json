@@ -1,0 +1,285 @@
+{
+  "schema": 1,
+  "date": "2027-01-01",
+  "revision": "078436f306921628b1728e4fa869fddec74f8804",
+  "version": "0.2.193",
+  "system": "Windows x64, build 26300",
+  "build": "Unsigned Windows x64 packaging profile, locked dependencies and source isolated from unrelated local files",
+  "portable": "target/portable-0.2.193-room-targets",
+  "sha256": {
+    "orange-avatar-worker.exe": "fb0dc781920193165bad1edd1929e95f6ace3b3b751202a094d7748fdb108cf3",
+    "orange-media-worker.exe": "0d5ff33f10f07fc16e5028895982b4dca13e8d6218e7e3b1482db22500c90268",
+    "orange-streaming.exe": "6142216a1e137ba2f2051062f4fb3774bd3b57f5f74f2faf303274a34acc3b3c",
+    "orange-team-server.exe": "d6b87c11e54b552b29bd8721f27c776500b48abc2373a31d62391ee2243ba8f7",
+    "portable.json": "448fc4b0cb9921a51892ac42d239059a4fcc96b7edc93e84a7b55a0f16a3dec0",
+    "studio.md": "ce301d9c12796bc68ff235d1c864b1b97838ef69943ce6f0e43e4a1f13d1e6c8",
+    "team-service.md": "8552d791eb989d9d0fef230c4b575de7e9effafea14a6b02516d4fef6d29178a"
+  },
+  "verified_portable_files": 11,
+  "database_schema": 28,
+  "tests": {
+    "workspace": {
+      "bins": 39,
+      "passed": 1478,
+      "failed": 0,
+      "ignored": 488,
+      "threads": 2
+    },
+    "default_concurrency": {
+      "bins": 39,
+      "passed": 1478,
+      "failed": 0,
+      "ignored": 488,
+      "threads": "default"
+    },
+    "format": "passed",
+    "clippy": [
+      "Windows workspace",
+      "six packages for aarch64-apple-darwin",
+      "six packages for x86_64-apple-darwin"
+    ],
+    "local_bins_checked_including_separate_pet_street_files": true,
+    "focused_storage_and_transfer": 8,
+    "storage_provider": "Windows DPAPI and in-memory Mac vault adapter with synthetic endpoints",
+    "coalesced_audio": {
+      "focused": 11,
+      "boundary_cases": 1200,
+      "repeats_two_subscribers": 24,
+      "prior_preview_queue": 5280,
+      "mac_25fps_required": 5760,
+      "actual_samples_consumed_before_priming": 0
+    },
+    "local_fanout": {
+      "after_disable": {
+        "measured": 15,
+        "target": 10,
+        "total_kbps": 3959
+      },
+      "decoded": [
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 333,
+          "height": 1280,
+          "peak": 4163,
+          "video": 179,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        },
+        {
+          "audio": 349,
+          "height": 720,
+          "peak": 4163,
+          "video": 186,
+          "width": 1280
+        },
+        {
+          "audio": 349,
+          "height": 1280,
+          "peak": 4163,
+          "video": 186,
+          "width": 720
+        }
+      ],
+      "destinations": 16,
+      "live_pairs": 120,
+      "measured": 16,
+      "min_av_overlap_ms": 7070,
+      "min_overlap_ms": 6138,
+      "non_loopback_kbps": 0,
+      "os": "windows",
+      "rates_kbps": [
+        263,
+        265,
+        263,
+        265,
+        263,
+        265,
+        263,
+        265,
+        263,
+        265,
+        263,
+        265,
+        263,
+        265,
+        263,
+        265
+      ],
+      "recordings": 1,
+      "saved_targets_reopened": true,
+      "send_pairs": 120,
+      "target_kbps": 41536,
+      "total_kbps": 4224,
+      "unchecked": 16,
+      "version": "0.2.193"
+    },
+    "local_tls": {
+      "abs_p95_ms": 0,
+      "arch": "x86_64",
+      "audio": 363,
+      "canvas": "portrait",
+      "connections": 1,
+      "connections_before_confirm": 0,
+      "frames": 194,
+      "network": {
+        "attempts": 2,
+        "ipv6": false,
+        "lookup_ms": 0,
+        "selected": 2,
+        "tcp_ms": 260
+      },
+      "os": "windows",
+      "pairs": 6,
+      "redacted": true,
+      "retries": 1,
+      "saved_targets_reopened": true,
+      "scoped_ca_verified": true,
+      "signed_name_verified": true,
+      "untrusted_application_sessions": 0,
+      "version": "0.2.193"
+    }
+  },
+  "method": [
+    "cargo test --locked --workspace -- --test-threads=2",
+    "node tools/test-support/native-check.mjs windows-tests cargo test --workspace --locked",
+    "cargo test --locked --workspace --bin orange-streaming -- production::saved_targets::tests:: production::tests::saved:: saving_active_publishing_targets_does_not_change_portable_bytes studio_room_catalog_and_shared_media_restore_together --test-threads=2",
+    "cargo test --locked --workspace --lib -- audio::relay::split:: audio::recenter:: --nocapture",
+    "For the two optional tests point ORANGE_TEST_MEDIA_WORKER at the verified worker. Set LOCALAPPDATA and ORANGE_OUTPUT_TEST_HOME to a new disposable directory for each run. Use FFmpeg 9.0.2 via FFMPEG_BIN and Git for Windows OpenSSL via ORANGE_TEST_OPENSSL.",
+    "cargo test --locked --workspace --bin orange-streaming -- production::tests::fanout::all_targets_report_fresh_rates_and_decode_in_their_requested_orientation --ignored --exact --test-threads=1 --nocapture",
+    "cargo test --locked --workspace --bin orange-streaming -- production::tests::publish::signed_link_and_private_ca_work_end_to_end --ignored --exact --test-threads=1 --nocapture",
+    "Windows initially rejected the synthetic PKCS12 fixture in a restricted sandbox. The same test passed outside the sandbox with fresh local test certificates. No viewer or public destination was used."
+  ],
+  "native_workflow_at_check": {
+    "id": 53100602062,
+    "run_number": 275,
+    "head_sha": "078436f306921628b1728e4fa869fddec74f8804",
+    "status": "pending",
+    "conclusion": null,
+    "html_url": "https://github.com/jihuisoftware/orange-streaming/actions/runs/53100602062"
+  },
+  "open": [
+    "Both Mac architectures passed cross-target checks. Actual Keychain round trip and cancellation of a native prompt, account switching and signed upgrades remain unverified.",
+    "A 25 fps Mac preview at 5280 samples used to be asserted ready too early by the wire test. Windows exercised both platform reserves explicitly after the change. Native recheck remains open.",
+    "No public platform account or physical audio device used.",
+    "Earlier Mac playlist receiver tests failed with encoder delays. This release does not resolve those timing failures."
+  ],
+  "prior_native_run": {
+    "id": 53094814357,
+    "revision": "5045254e608c772f89b886c5b4827a94fe281b0b",
+    "windows": "success",
+    "macOS": [
+      {
+        "arch": "arm64",
+        "job": 164416434474,
+        "packaged_shared_audio": "success",
+        "packaged_mic": "success",
+        "stalled_subscriber": "success",
+        "failures": [
+          "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation/timing.rs:281 (process exit 1) · 25 fps, output 0, skipped 7, lagged 0, max encoder skips 13, late 4, peak encode 286873 us, pixels 1762 us, submit 2542 us, wait 282545 us, picture reuse 541/689, hardware lanes 2, peak dispatch component 34 us, opening 2/2 lanes ready in 321505 us",
+          "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation/finish.rs:196 (process exit 1)",
+          "Mac app / workspace tests at crates/capture/src/audio/relay/split.rs:504 (process exit 1)"
+        ]
+      },
+      {
+        "arch": "x86_64",
+        "job": 164416434505,
+        "packaged_shared_audio": "success",
+        "packaged_mic": "success",
+        "stalled_subscriber": "success",
+        "failures": [
+          "Playlist receivers / playlist execution at apps/desktop/src/production/tests/rotation/timing.rs:281 (process exit 1) · 30 fps, output 1, skipped 1, lagged 0, max encoder skips 1, late 1, peak encode 63490 us, pixels 579 us, submit 62437 us, wait 0 us, picture reuse 816/908, hardware lanes -1, peak dispatch component 83 us, opening 2/2 lanes ready in 367655 us",
+          "Mac app / workspace tests at crates/capture/src/audio/relay/split.rs:504 (process exit 1)"
+        ]
+      }
+    ]
+  }
+}
