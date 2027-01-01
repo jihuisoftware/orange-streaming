@@ -87,7 +87,7 @@ export class MicrophoneReports {
         }
         const reads = protectedReads(r);
         const block = 48000 / fps;
-        const reserve = os === "windows" ? 1920 : fps === 25 ? 2880 : 3840;
+        const reserve = os === "windows" ? 1920 : 3840;
         if (this.#rates.has(fps) ||
             !version || r.version !== version || r.os !== os || r.arch !== arch ||
             !count(r.cut_48k) || !r.cut_48k || r.cut_48k % block !== 0 ||

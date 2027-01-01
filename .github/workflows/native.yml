@@ -429,6 +429,11 @@ jobs:
           test "$#" -eq 1
           test -x "$1"
           node tools/test-support/installed-media.mjs "$1" "$RUNNER_TEMP/decoder-check.json"
+      - name: Check coalesced capture packets and post-flush silence
+        if: "!cancelled()"
+        run: |
+          host=$(rustc -vV | awk '/^host:/ { print $2 }')
+          cargo test --target "$host" --locked -p orange-capture --lib -- audio::relay::split:: audio::recenter:: --nocapture
       - name: Repeat shared audio continuity with the packaged application
         if: "!cancelled() && hashFiles('target/installer/mac-*/audio-check.json') != ''"
         run: |

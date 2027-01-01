@@ -801,6 +801,14 @@ impl Entry {
                     "，等待缓冲空间 {waits} 次，超时 {} 次",
                     clock["space_timeouts"].as_u64()?
                 );
+                if let (Some(packets), Some(samples)) = (
+                    clock["split_packets"].as_u64(),
+                    clock["prefix_samples"].as_u64(),
+                ) && packets > 0
+                    && packets <= waits
+                {
+                    note.push_str(&format!("，分批接收 {packets} 包，先入队 {samples} 点"));
+                }
                 if let (Some(us), Some(dropped)) = (
                     clock["max_space_wait_us"].as_u64(),
                     clock["timeout_dropped"].as_u64(),

@@ -108,6 +108,9 @@ impl Lane {
                                 "重连 {} · 丢弃 {} 点 · 缺口 {} 次 · 缓冲 {} ms · 校正 {:+} ppm",
                                 h.reconnects, h.dropped, h.gaps, h.buffered_ms, h.correction_ppm
                             ));
+                            if h.split_packets>0{
+                                ui.weak(format!("分批接收 {} 包 · 先入队 {} 点",h.split_packets,h.prefix_samples));
+                            }
                             if h.space_waits > 0 {
                                 ui.weak(format!(
                                     "等待缓冲空间 {} 次 · 超时 {} 次 · 最长 {:.2} ms · 超时丢弃 {} 点",

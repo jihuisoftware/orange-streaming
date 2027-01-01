@@ -57,10 +57,10 @@ impl Check {
             30 => 1600,
             _ => return false,
         };
-        let reserve = match (cfg!(target_os = "macos"), fps) {
-            (true, 25) => 2880,
-            (true, _) => 3840,
-            _ => 1920,
+        let reserve = if cfg!(target_os = "macos") {
+            3840
+        } else {
+            1920
         };
         self.fps == fps
             && self.stage == Stage::Released
@@ -118,7 +118,7 @@ mod tests {
             new_breaks: 1,
             dropped: 5760,
             recovery_dropped: if cfg!(target_os = "macos") {
-                2880
+                1920
             } else {
                 3840
             },

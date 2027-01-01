@@ -54,6 +54,10 @@ try {
         assert.ok(r.programme.space_timeouts<=r.programme.space_waits);
         assert.ok(Number.isSafeInteger(r.programme.max_space_wait_us) && r.programme.max_space_wait_us>=0);
         assert.equal(r.programme.timeout_dropped,0);
+        const {split_packets, prefix_samples}=r.programme;
+        assert.ok(Number.isSafeInteger(split_packets) && split_packets>=0 && split_packets<=r.programme.space_waits);
+        assert.ok(Number.isSafeInteger(prefix_samples) && prefix_samples>=split_packets*1921 &&
+            prefix_samples<=split_packets*7679);
         if(!r.programme.space_waits)assert.equal(r.programme.max_space_wait_us,0);
         const {first_queued_ms, min_queued_ms, max_queued_ms, max_read_gap_us} = r.programme;
         assert.ok([first_queued_ms,max_queued_ms,max_read_gap_us].every(Number.isSafeInteger));

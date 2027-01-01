@@ -125,6 +125,7 @@ export class NativeDiagnostics {
     #timers;
     #mic;
     #media;
+    #viewerBurst;
     #routes;
     #stage;
     #issues = new Map();
@@ -227,9 +228,15 @@ export class NativeDiagnostics {
             const media = line.match(/^Media preparation (mp4|mp3|m4a|unknown) (timeout|open|decoder|duration|track|format|clock|other) (\d{1,6})$/);
             if (media) this.#media = `${media[1]} preparation, ${media[2]}, ${media[3]} ms`;
         }
+        if (this.#job === "windows-tests") {
+            const burst = line.match(/^Viewer check after burst (\d{1,5}) (\d{1,6})$/);
+            if (burst) this.#viewerBurst = `viewer check after burst, ${+burst[1] ? "SQLite " + burst[1] : "unclassified"}, ${burst[2]} ms`;
+        }
         const at = location(line);
         if (at && this.#issues.size < 8) {
-            const media = at.file === "crates/capture/tests/media.rs" ? this.#media : undefined;
+            const media = at.file === "crates/capture/tests/media.rs" ? this.#media :
+                at.file === "crates/sessions/tests/history.rs" ? this.#viewerBurst : undefined;
+            this.#viewerBurst = undefined;
             this.#media = undefined;
             const key = at.file + ":" + at.row + (this.#timers ? ":" + this.#stage : "") + (media ?? "");
             this.#issues.set(key, { ...at, stage: this.#stage, metric: media ?? this.#mic?.observation ?? this.#routes?.observation ?? this.#timers?.observation });

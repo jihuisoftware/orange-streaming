@@ -1,5 +1,7 @@
 # Orange Streaming · 0.2.193 development preview
 
+Shared audio readers now handle [one burst crossing the start threshold and the ring limit](timed-microphone.md#how-the-reader-handles-a-burst-after-release) without withholding the samples needed by the mixer. The desk and session diagnostics distinguish split deliveries from lost samples. The earlier Apple silicon continuity incident still needs native confirmation.
+
 Optional local [follow-up preparation](answer-preparation.md#leave-room-for-a-quick-question) now waits 1.5 seconds by default. The studio and Windows rooms can adjust this delay, skip one preparation and inspect skipped and cancelled counts. Each dispatched preparation can use one extra local inference request. Preparation is off by default.
 
 During local presenter shows, choose [how many prior exchanges to include](answer-history.md). A shorter window can reduce prompt processing. The worker keeps the six most recent exchanges available until cleared or replaced. Independent questions remain isolated.

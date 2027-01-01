@@ -45,6 +45,48 @@ fn resume<const N: usize>(mac: bool) {
     );
 }
 
+// Exercise one possible ordering with the 97,055 us delivery interval
+// measured on an Apple silicon runner. The native report has no PCM trace.
+#[test]
+fn mac_recovery_spans_two_25fps_ticks_between_deliveries() {
+    const N: usize = 1920;
+    let origin = Instant::now();
+    let reserve = shared_reserve(N, true);
+    let mut b = Buffer {
+        instance: Some(1),
+        ..Default::default()
+    };
+    b.opened();
+    let source: Vec<i16> = (1..=24000).collect();
+    b.submit(&source[..MAX_FRAMES], origin, false);
+    assert_eq!(b.read_with_reserve::<N>(origin, reserve).pcm, source[..N]);
+    let mut end = MAX_FRAMES + N + 480;
+    b.submit(&source[MAX_FRAMES..end], origin, false);
+    let start = end - N - reserve;
+    for tick in 0..8 {
+        let at = origin + Duration::from_millis(40 * tick);
+        if (1..=3).contains(&tick) {
+            b.submit(&source[end..end + N], at, false);
+            end += N;
+        } else if tick == 6 {
+            let burst = origin + Duration::from_micros(217_055);
+            b.submit(&source[end..end + 4800], burst, false);
+        }
+        let read = b.read_with_reserve::<N>(at, reserve);
+        assert_eq!(read.consumed, N, "tick {tick}");
+        assert_eq!(read.reset, tick == 0);
+        let offset = start + tick as usize * N;
+        assert_eq!(read.pcm, source[offset..offset + N]);
+    }
+    assert_eq!(b.longest_delivery, Duration::from_micros(97_055));
+    assert_eq!((b.signal_breaks, b.gaps, b.recovery_dropped), (1, 0, 1920));
+    // Do not conceal a real underflow when delivery stops altogether.
+    let short = b.read_with_reserve::<N>(origin + Duration::from_millis(320), reserve);
+    assert_eq!(short.consumed, 960);
+    assert!(short.reset);
+    assert_eq!((b.signal_breaks, b.gaps), (2, 1));
+}
+
 #[test]
 fn shared_reader_recovers_headroom_after_overflow() {
     for mac in [false, true] {

@@ -205,6 +205,7 @@ fn status(track: &Input, sample: u64, log: &mut clock::Log) -> Value {
             let h = input.health();
             log.observe(sample, &h);
             json!({"state":h.state,"active":h.active,"instance":h.instance,"dropped":h.dropped,"gaps":h.gaps,"reconnects":h.reconnects,"signal_breaks":h.signal_breaks,
+                "split_packets":h.split_packets,"prefix_samples":h.prefix_samples,
                 "space_waits":h.space_waits,"space_timeouts":h.space_timeouts,
                 "max_space_wait_us":h.max_space_wait_us,"timeout_dropped":h.timeout_dropped,"recovery_dropped":h.recovery_dropped,
                 "buffered_ms":h.buffered_ms,"correction_ppm":h.correction_ppm,"adjusted_samples":h.adjusted_samples})
@@ -411,6 +412,7 @@ pub async fn diagnose(token: &str) -> std::io::Result<()> {
                 .map(|t| t.delivery_gap().as_micros());
             let metrics = |verified| {
                 json!({"verified_samples":verified,"gaps":input["gaps"],"dropped":input["dropped"],
+                "split_packets":input["split_packets"],"prefix_samples":input["prefix_samples"],
                 "space_waits":input["space_waits"],"space_timeouts":input["space_timeouts"],
                 "max_space_wait_us":input["max_space_wait_us"],"timeout_dropped":input["timeout_dropped"],"recovery_dropped":input["recovery_dropped"],
                 "min_queued_ms":min_queued_ms,"first_queued_ms":first_queued_ms,"max_queued_ms":max_queued_ms,

@@ -96,13 +96,14 @@ test("mixed follow-up evidence separates skipped work from cancelled inference",
 
 test("shared audio failures expose the failing stage and numeric continuity counters only", () => {
     const report={error:"private\n::notice::do not print",programme:{
-        instance:"private",verified_samples:75200,timeout_dropped:480,dropped:480,
+        instance:"private",verified_samples:75200,timeout_dropped:480,dropped:480,split_packets:1,prefix_samples:2400,
         gaps:0,max_read_gap_us:83500,max_late_us:42000,max_delivery_gap_us:73001,
         min_queued_ms:12,max_queued_ms:131,first_queued_ms:80,space_waits:3,space_timeouts:1,
     }};
     const failure=audioFailure(2,"programme",report);
     assert.match(failure,/round 2 .*reader timeout.*75200\/96000.*80\/12\/131 ms.*max read gap 83500 us.*73001 us.*42000 us/);
     assert.doesNotMatch(failure,/private|notice|\n/);
+    assert.match(failure,/split packets 1, prefix samples 2400/);
     assert.match(audioFailure(1,"report",null),/report, no programme counters/);
     assert.match(audioFailure(3,"programme",{error:"节目采样点不连续"}),/sample sequence/);
     assert.match(audioFailure(1,"programme",{programme:{verified_samples:0,gaps:1}}),/programme gap/);
@@ -119,7 +120,7 @@ function microphone(fps, os = "macos", extra = {}) {
         protected_gaps_us: Array(8).fill(fps === 25 ? 40000 : 33333), breaks_at_block: Array(9).fill(1),
         cut_48k: 48000, protected_blocks: 9, background_peaks: [125, 125, 125],
         relocked: true, stale_rejected: true, confirmed_again: true, voice_returned: true,
-        dropped: 6000, recovery_dropped: os === "windows" ? (fps === 25 ? 3840 : 4160) : (fps === 25 ? 2880 : 2240),
+        dropped: 6000, recovery_dropped: os === "windows" ? (fps === 25 ? 3840 : 4160) : (fps === 25 ? 1920 : 2240),
         ...extra,
     });
 }
@@ -318,6 +319,23 @@ test("Windows workspace errors retain the repository location and exit status", 
     assert.equal(notes.length, 1);
     assert.match(notes[0], /file=crates\/capture\/src\/audio.rs,line=38,.*Windows workspace tests.*process exit 101/);
     assert.doesNotMatch(notes[0], /private/);
+});
+
+test("burst failures publish only a bounded code and time for the session test", () => {
+    for (const [line, file, expected] of [
+        ["Viewer check after burst 5 5003", "sessions/tests/history", true],
+        ["Viewer check after burst 5 5003 private", "sessions/tests/history", false],
+        ["Viewer check after burst 5 5003", "capture/src/audio", false],
+    ]) {
+        const d = new NativeDiagnostics("windows-tests");
+        d.line(line);
+        d.line("thread 'private' panicked at crates/" + file + ".rs:52:6:");
+        d.line("thread 'private' panicked at crates/sessions/tests/history.rs:62:6:");
+        const notes = d.annotations(101);
+        assert.equal(notes[0].includes("viewer check after burst, SQLite 5, 5003 ms"), expected);
+        assert.doesNotMatch(notes.join(" "), /private/);
+        assert.doesNotMatch(notes[1], /viewer check/);
+    }
 });
 
 test("both native routing jobs actually launch the same two Cargo tests", () => {

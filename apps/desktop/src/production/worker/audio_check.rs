@@ -38,6 +38,8 @@ fn programme_metrics(message: &Value) -> Value {
         "gaps",
         "dropped",
         "space_waits",
+        "split_packets",
+        "prefix_samples",
         "space_timeouts",
         "max_space_wait_us",
         "timeout_dropped",
@@ -246,7 +248,7 @@ mod tests {
     fn first_block_failure_keeps_counters_and_never_exposes_raw_worker_data() {
         let mut counters = Value::Null;
         let message = json!({"error":"mix","metrics":{"verified_samples":0,"dropped":480,"gaps":0,
-            "max_delivery_gap_us":95400,"max_late_us":-1,"first_queued_ms":"private",
+            "max_delivery_gap_us":95400,"split_packets":1,"prefix_samples":2400,"max_late_us":-1,"first_queued_ms":"private",
             "token":"private","instance":42}});
         assert!(
             check_ready(&message, 42, &mut counters)
@@ -255,7 +257,7 @@ mod tests {
         );
         assert_eq!(
             counters,
-            json!({"verified_samples":0,"dropped":480,"gaps":0,"max_delivery_gap_us":95400})
+            json!({"verified_samples":0,"dropped":480,"gaps":0,"max_delivery_gap_us":95400,"split_packets":1,"prefix_samples":2400})
         );
         let private = json!({"error":"private","metrics":{"token":"private"}});
         assert_eq!(

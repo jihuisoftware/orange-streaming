@@ -16,6 +16,8 @@ struct Window {
     gaps: u64,
     dropped: u64,
     space_waits: u64,
+    split_packets: u64,
+    prefix_samples: u64,
     space_timeouts: u64,
     max_space_wait_us: u64,
     timeout_dropped: u64,
@@ -60,6 +62,8 @@ impl Log {
         w.gaps = h.gaps;
         w.dropped = h.dropped;
         w.space_waits = h.space_waits;
+        w.split_packets = h.split_packets;
+        w.prefix_samples = h.prefix_samples;
         w.space_timeouts = h.space_timeouts;
         w.max_space_wait_us = h.max_space_wait_us;
         w.timeout_dropped = h.timeout_dropped;
@@ -77,6 +81,7 @@ impl Log {
                 "input":self.input,"minute":w.minute,"blocks":w.blocks,"active":w.active,
                 "min_ms":w.min_ms,"max_ms":w.max_ms,"peak_ppm":w.peak_ppm,
                 "adjusted":w.adjusted,"gaps":w.gaps,"dropped":w.dropped,"reconnects":w.reconnects,
+                "split_packets":w.split_packets,"prefix_samples":w.prefix_samples,
                 "signal_breaks":w.signal_breaks,"space_waits":w.space_waits,"space_timeouts":w.space_timeouts,
                 "max_space_wait_us":w.max_space_wait_us,"timeout_dropped":w.timeout_dropped,"recovery_dropped":w.recovery_dropped
             }}));
@@ -113,6 +118,8 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
             buffered_ms: 29,
             dropped: 12,
             space_waits: 7,
+            split_packets: 2,
+            prefix_samples: 5280,
             space_timeouts: 2,
             max_space_wait_us: 61_234,
             timeout_dropped: 9,
@@ -144,6 +151,7 @@ fn minute_boundary_and_partial_tail_export_only_numeric_input_details() {
         "其中恢复时清理 2 点",
         "等待缓冲空间 7 次，超时 2 次",
         "最长等待 61.23 ms，超时丢弃 9 点",
+        "分批接收 2 包，先入队 5280 点",
         "-1234",
         "第 2 分钟",
         "未收到完整音频块",

@@ -351,13 +351,14 @@ async fn deliver(
     epoch: u64,
     id: u64,
     at: Instant,
-    p: Packet,
+    mut p: Packet,
     expected: &mut Option<u64>,
 ) -> bool {
     let received = Instant::now();
     let start = tokio::time::Instant::now();
     let deadline = start + SPACE_WAIT.min(MAX_AGE.saturating_sub(at.elapsed()));
     let mut waited = false;
+    let mut prefix = 0usize;
     let mut timed_out = false;
     loop {
         let space = {
@@ -379,6 +380,9 @@ async fn deliver(
                 if epoch == b.epoch {
                     b.dropped = b
                         .dropped
+                        // Only the unread end of a staged prefix remains
+                        // in the ring. Never count already mixed samples.
+                        .saturating_add(prefix.min(b.data.len()) as u64)
                         .saturating_add(p.pcm.len() as u64)
                         .saturating_add(p.skipped);
                 }
@@ -400,9 +404,7 @@ async fn deliver(
                 && b.dropped == 0
                 && b.gaps == 0
                 && b.reconnects == 0;
-            let filling = !b.active
-                && b.data.len() >= MAX_FRAMES - super::SAMPLES
-                && (initial || b.signal_live);
+            let filling = !b.active && (initial || b.signal_live);
             // A 30 fps read frees 1,600 samples, sometimes fewer than the
             // excess. Any further wake must share the same absolute deadline.
             if !timed_out
@@ -416,6 +418,19 @@ async fn deliver(
             {
                 if !waited {
                     b.space_waits = b.space_waits.saturating_add(1);
+                    // A coalesced pull can cross the priming threshold
+                    // and overflow the ring in one step. Holding all of it
+                    // leaves too little to read, so nobody can free space.
+                    // Keep the usual whole-packet wait when the reader
+                    // already has a full block and reserve on both hosts.
+                    let free = MAX_FRAMES - b.data.len();
+                    if free > super::SAMPLES {
+                        prefix = free;
+                        b.submit(&p.pcm[..prefix], received, false);
+                        p.pcm.drain(..prefix);
+                        b.split_packets = b.split_packets.saturating_add(1);
+                        b.prefix_samples = b.prefix_samples.saturating_add(prefix as u64);
+                    }
                 }
                 b.change.clone().notified_owned()
             } else {
@@ -490,6 +505,8 @@ pub(super) fn subscribe(scope: &Scope, endpoint: Endpoint) -> Result<Track, &'st
 
 #[cfg(test)]
 mod rearm;
+#[cfg(test)]
+mod split;
 #[cfg(test)]
 mod tests {
     use super::*;

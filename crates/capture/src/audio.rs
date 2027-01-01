@@ -49,15 +49,10 @@ pub fn devices(kind: Kind) -> Result<Devices, &'static str> {
 
 const MAX_FRAMES: usize = SAMPLES * 4;
 const MAX_AGE: Duration = Duration::from_millis(160);
-// At 30 fps a 60 ms lead can start the shared Mac reader one tick
-// before a burst arrives. Reserve two extra 10 ms packet periods there.
-// No change to the direct device path, 160 ms cap or staleness cutoff.
+// At both programme rates, a coalesced Mac delivery may arrive after
+// two reads. Keep 80 ms in reserve within the same 160 ms ring.
 fn shared_reserve(n: usize, mac: bool) -> usize {
-    n.max(match (mac, n) {
-        (true, 1600) => 3840,
-        (true, _) => 2880,
-        (false, _) => 1920,
-    })
+    n.max(if mac { 3840 } else { 1920 })
 }
 #[derive(Default)]
 struct Buffer {
@@ -85,6 +80,8 @@ struct Buffer {
     dropped: u64,
     recovery_dropped: u64,
     space_waits: u64,
+    split_packets: u64,
+    prefix_samples: u64,
     space_timeouts: u64,
     max_space_wait_us: u64,
     timeout_dropped: u64,
@@ -350,6 +347,10 @@ pub struct Health {
     /// Subset of dropped samples removed to restore a shared reader's reserve.
     pub recovery_dropped: u64,
     pub space_waits: u64,
+    /// Subset of waits where part of an incoming packet was readable early.
+    pub split_packets: u64,
+    /// Samples admitted from those packets before waiting for the suffix.
+    pub prefix_samples: u64,
     pub space_timeouts: u64,
     pub max_space_wait_us: u64,
     pub timeout_dropped: u64,
@@ -482,6 +483,8 @@ impl Track {
             dropped: b.dropped,
             recovery_dropped: b.recovery_dropped,
             space_waits: b.space_waits,
+            split_packets: b.split_packets,
+            prefix_samples: b.prefix_samples,
             space_timeouts: b.space_timeouts,
             max_space_wait_us: b.max_space_wait_us,
             timeout_dropped: b.timeout_dropped,

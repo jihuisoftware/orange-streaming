@@ -335,6 +335,14 @@ pub(crate) fn input_health(ui: &mut egui::Ui, track: &Value) {
     if let Some(waits) = track["space_waits"].as_u64().filter(|&n| n > 0) {
         let timeouts = track["space_timeouts"].as_u64().unwrap_or_default();
         detail.push_str(&format!(" · 等待缓冲空间 {waits} 次 · 超时 {timeouts} 次"));
+        if let (Some(packets), Some(samples)) = (
+            track["split_packets"].as_u64(),
+            track["prefix_samples"].as_u64(),
+        ) && packets > 0
+            && packets <= waits
+        {
+            detail.push_str(&format!(" · 分批接收 {packets} 包 · 先入队 {samples} 点"));
+        }
         if let (Some(us), Some(dropped)) = (
             track["max_space_wait_us"].as_u64(),
             track["timeout_dropped"].as_u64(),

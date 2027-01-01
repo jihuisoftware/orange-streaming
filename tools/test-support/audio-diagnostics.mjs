@@ -18,7 +18,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 999999999 ? n : nul
 
 export function audioSample(round, report) {
     const result={round:count(round)};
-    for (const key of ["verified_samples","gaps","dropped","space_waits","space_timeouts",
+    for (const key of ["verified_samples","gaps","dropped","split_packets","prefix_samples","space_waits","space_timeouts",
         "max_space_wait_us","timeout_dropped","first_queued_ms","min_queued_ms","max_queued_ms",
         "max_delivery_gap_us","max_read_gap_us","max_late_us"]) {
         result[key]=count(report?.programme?.[key]);
@@ -41,6 +41,7 @@ export function audioFailure(round, stage, report) {
     return prefix+`round ${r.round} / ${reason}, checked ${r.verified_samples}/96000, gaps ${v(r.gaps)}, dropped ${v(r.dropped)}, `+
         `queue first/min/max ${v(r.first_queued_ms)}/${v(r.min_queued_ms)}/${v(r.max_queued_ms)} ms, `+
         `waits ${v(r.space_waits)}, timeouts ${v(r.space_timeouts)}, timeout loss ${v(r.timeout_dropped)}, `+
+        `split packets ${v(r.split_packets)}, prefix samples ${v(r.prefix_samples)}, `+
         `max wait ${v(r.max_space_wait_us)} us, max read gap ${v(r.max_read_gap_us)} us, `+
         `max delivery gap ${v(r.max_delivery_gap_us)} us, max late ${v(r.max_late_us)} us`;
 }

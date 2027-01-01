@@ -246,6 +246,7 @@ fn checks_track_actual_connections_not_destination_totals_or_the_last_200_events
     events.observe(
         &json!({"destination":"private-main","completed_connection":7,"completed_bytes":30}),
     );
+    let started = std::time::Instant::now();
     observe_viewer(
         dir,
         1,
@@ -253,6 +254,18 @@ fn checks_track_actual_connections_not_destination_totals_or_the_last_200_events
         &check(6, 210, PlatformPlayer, true),
         || true,
     )
+    .inspect_err(|e| {
+        // CI can report this bounded classification without publishing
+        // database paths, row contents or the operator's observation.
+        let code = e
+            .downcast_ref::<rusqlite::Error>()
+            .and_then(|err| err.sqlite_error())
+            .map_or(0, |err| err.extended_code);
+        eprintln!(
+            "Viewer check after burst {code} {}",
+            started.elapsed().as_millis()
+        );
+    })
     .unwrap();
     run.close("operator_stop").unwrap();
     let log = record(dir, 1, &session.id).unwrap();
