@@ -36,7 +36,12 @@ const MAX_PACKETS: usize = 192;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 enum Item {
-    Media(Message, Option<Box<Headers>>, Option<u32>),
+    Media(
+        Message,
+        Option<Box<Headers>>,
+        Option<u32>,
+        Option<(u64, usize)>,
+    ),
     AudioTail(RecordingTail),
     Pause,
     Boundary,
@@ -45,7 +50,7 @@ impl Item {
     fn size(&self) -> usize {
         match self {
             Self::AudioTail(tail) => tail.size(),
-            Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers, _) => {
+            Self::Media(Message::Video(_, p) | Message::Audio(_, p), headers, _, _) => {
                 p.len()
                     + headers.as_ref().map_or(0, |h| {
                         h.video.as_ref().map_or(0, |v| v.len())
@@ -578,7 +583,10 @@ impl Recorder {
             })
         });
 
-        job.enqueue(Item::Media(msg.clone(), snapshot, split));
+        // Preserve the programme sample alongside the accepted picture.
+        // External publishers have no native programme clock.
+        let stamp = pcm.map(|(at, data)| (at, data.len()));
+        job.enqueue(Item::Media(msg.clone(), snapshot, split, stamp));
         if job.tx.is_some() {
             job.replay.push_frame(headers, msg, key, &job.tail);
         } else {

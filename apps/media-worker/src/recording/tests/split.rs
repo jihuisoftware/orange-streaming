@@ -31,6 +31,93 @@ fn edit(rev: u64, cancel: bool) -> Request {
 }
 
 #[test]
+fn a_late_start_pause_and_new_run_have_independent_recording_clocks() {
+    use orange_program::scene::capture::health::Span;
+    use orange_sessions::{Journal, Launch, export, record};
+    let root = tempfile::tempdir().unwrap();
+    let launch = Launch {
+        id: "b2".repeat(16),
+        room_id: 1,
+        revision: 2,
+        title: "private".into(),
+        actor_key: "scene".into(),
+    };
+    let mut journal = Journal::begin(root.path(), &launch, "scene", "", &[]).unwrap();
+    let rec = Arc::new(Recorder::new(Some(journal.reporter())));
+    let feed = Feed::new(rec.clone(), Some(Canvas::Portrait));
+    headers(&feed);
+    let picture = |ms: u32| {
+        feed.native_picture(packet(true, ms), u64::from(ms) * 48, &[0; 1920])
+            .unwrap();
+        feed.send(audio(ms + 10)).unwrap();
+    };
+    picture(0);
+    rec.start(spec(root.path())).unwrap();
+    picture(4000);
+    picture(4040);
+    rec.pause(true).unwrap();
+    picture(4080);
+    rec.pause(false).unwrap();
+    picture(8000);
+    picture(8040);
+    rec.stop();
+    wait(&rec, |s| s["state"] == "stopped");
+    rec.start(spec(root.path())).unwrap();
+    picture(12000);
+    picture(12040);
+    assert!(rec.finish());
+    journal.close("operator_stop").unwrap();
+    let history = record(root.path(), 1, &launch.id).unwrap();
+    let clocks = history
+        .recordings
+        .iter()
+        .map(|file| file.programme_clock().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(clocks.len(), 3);
+    for (clock, (run, part, ms)) in clocks
+        .iter()
+        .zip([(1, 1, 4000), (1, 2, 8000), (2, 1, 12000)])
+    {
+        assert_eq!(
+            (clock.run, clock.part, clock.first_48k, clock.last_48k),
+            (run, part, ms * 48, (ms + 40) * 48)
+        );
+        assert!(
+            clock
+                .intersection(
+                    Span {
+                        start_48k: 4080 * 48,
+                        end_48k: 7999 * 48
+                    },
+                    50
+                )
+                .is_none()
+        );
+    }
+    let mut bytes = vec![];
+    export(root.path(), 1, &launch.id, &mut bytes).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    let exported = text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|row| row["type"] == "recording")
+        .map(|row| row["programme_clock"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(json!(exported), json!(clocks));
+    for file in &history.recordings {
+        assert!(
+            !text.contains(
+                std::path::Path::new(&file.path)
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+            )
+        );
+    }
+}
+
+#[test]
 fn manual_rollover_keeps_inter_frames_and_routes_late_aac_to_the_previous_file() {
     let dir = tempfile::tempdir().unwrap();
     let rec = Arc::new(Recorder::default());

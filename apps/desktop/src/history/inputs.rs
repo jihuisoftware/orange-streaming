@@ -1,5 +1,6 @@
 //! Camera and screen history. Times refer to capture polls on the programme
 //! clock, before source delays and composition.
+mod recordings;
 use eframe::egui;
 use orange_program::scene::capture::{
     Loss,
@@ -48,7 +49,13 @@ fn highlights(capture: &CaptureSummary) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn show(ui: &mut egui::Ui, capture: &CaptureSummary, lost: u64) {
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    capture: &CaptureSummary,
+    lost: u64,
+    files: Option<&[orange_sessions::RecordingFile]>,
+    review: &mut super::review::Panel,
+) {
     if capture.series == 0 && capture.unreadable == 0 {
         return;
     }
@@ -73,6 +80,15 @@ pub(super) fn show(ui: &mut egui::Ui, capture: &CaptureSummary, lost: u64) {
                 }
             });
             for line in lines { ui.label(line); }
+            if let Some(files) = files.filter(|f| !f.is_empty()) {
+                ui.collapsing("定位全场最长区间的录像", |ui| {
+                    for kind in Interval::ALL {
+                        if let Some(event) = capture.longest(kind) {
+                            recordings::links(ui, kind, event, files, review);
+                        }
+                    }
+                });
+            }
             ui.weak("起止位置按节目时钟标记，时长按本机实际观测计算。采集发生在延迟与合成前，位置不等同于录像文件时间。静态内容也会显示取样未变。");
         }
         if capture.series > capture.latest.len() as u64 {
@@ -88,6 +104,17 @@ pub(super) fn show(ui: &mut egui::Ui, capture: &CaptureSummary, lost: u64) {
                     if kind.span(event).is_some() {
                         ui.weak(location(kind, event));
                     }
+                }
+                if let Some(files) = files.filter(|f| !f.is_empty())
+                    && Interval::ALL.into_iter().any(|kind| kind.span(event).is_some())
+                {
+                    ui.push_id((event.start_48k, event.reading.scene, event.reading.layer), |ui| {
+                        ui.collapsing("定位本段录像", |ui| {
+                            for kind in Interval::ALL {
+                                recordings::links(ui, kind, event, files, review);
+                            }
+                        });
+                    });
                 }
                 if event.suppressed > 0 {
                     ui.weak(format!("频繁变化中有 {} 次合并记录", event.suppressed));

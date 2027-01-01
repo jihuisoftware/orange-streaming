@@ -10,7 +10,7 @@
 
 **第二条验收路径是混合直播。** 在同一场节目中，从真人开场切换到屏幕演示，再叠加可说话的虚拟讲解员。可以让角色答题、审核、打断并由真人接话。关闭角色或重启渲染进程时，背景、真人麦克风和推流继续工作。
 
-[Capture history](native-capture.md#find-the-longest-capture-intervals) locates each layer's longest observed loss, near-black picture and unchanged sample on the programme timeline. The summary includes older takes beyond the detail list.
+[Capture history](native-capture.md#find-the-longest-capture-intervals) locates each layer's longest observed loss, near-black picture and unchanged sample on the programme timeline. The summary includes older takes beyond the detail list. [Recording links](native-capture.md#open-matching-recording-segments) use each sealed segment's own clock across splits, pauses and restarts.
 
 ## Windows 首发与 macOS 后续交付
 

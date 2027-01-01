@@ -118,7 +118,7 @@ impl Job {
         if let Some(bytes) = self.expected_bytes
             && std::fs::metadata(&self.path).map(|m| m.len()).ok() != Some(bytes)
         {
-            return Err("标记对应的录像已移动或大小发生变化，请重新核对文件");
+            return Err("对应的录像已移动或大小发生变化，请重新核对文件");
         }
         if request.inspect {
             // No audio device or programme connection is needed for frame review.
@@ -296,12 +296,12 @@ impl Drop for Player {
 }
 impl Player {
     fn new(path: PathBuf, ctx: egui::Context, inspect_at: Option<u64>) -> Result<Self> {
-        Self::start(path, ctx, inspect_at, None, None)
+        Self::start(path, ctx, inspect_at.map(|at| (at, None)), None, None)
     }
     fn start(
         path: PathBuf,
         ctx: egui::Context,
-        inspect_at: Option<u64>,
+        inspection: Option<(u64, Option<u64>)>,
         focus: Option<super::marks::Focus>,
         replay: Option<live::Guard>,
     ) -> Result<Self> {
@@ -309,7 +309,9 @@ impl Player {
         let state = Arc::<Mutex<Screen>>::default();
         let gain = Arc::new(AtomicU8::new(35));
         let job = Job {
-            expected_bytes: focus.map(|f| f.bytes),
+            expected_bytes: focus
+                .map(|f| f.bytes)
+                .or_else(|| inspection.and_then(|(_, bytes)| bytes)),
             replay,
             ctx,
             path: path.clone(),
@@ -335,7 +337,7 @@ impl Player {
         if let Some(mark) = focus {
             player.highlight.focus = Some(mark);
             player.change(mark.at_ms.saturating_mul(48), true, false);
-        } else if let Some(at) = inspect_at {
+        } else if let Some((at, _)) = inspection {
             player.inspect(at);
         } else {
             player.change(0, false, false);
@@ -573,6 +575,21 @@ impl Panel {
             Err(e) => self.error = Some(e),
         }
     }
+    pub(super) fn inspect_segment(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+        sample: u64,
+        bytes: u64,
+    ) {
+        *self = Self::default();
+        let inspection = Some((sample, Some(bytes)));
+        match Player::start(path.into(), ctx.clone(), inspection, None, None) {
+            Ok(player) => self.player = Some(player),
+            Err(e) => self.error = Some(e),
+        }
+    }
+
     pub(super) fn open_mark(
         &mut self,
         ctx: &egui::Context,

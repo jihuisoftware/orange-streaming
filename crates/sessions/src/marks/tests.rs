@@ -45,6 +45,7 @@ fn committed_marks_are_local_to_their_recording_and_excluded_from_diagnostics() 
     let path = "private-folder/private-abc.mp4";
     let write = |expired| {
         history.recording(RecordingFile {
+            clock: None,
             kept: false,
             path: path.into(),
             canvas: "portrait".into(),

@@ -55,6 +55,7 @@ mod tests {
         let history = journal.reporter();
         let write = |name: &str, expired, complete| {
             history.recording(RecordingFile {
+                clock: None,
                 path: name.into(),
                 canvas: "portrait".into(),
                 bytes: 1200,

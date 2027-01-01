@@ -1,6 +1,6 @@
 # Orange Streaming · 0.2.193 development preview
 
-[Capture history](native-capture.md#find-the-longest-capture-intervals) now reports programme positions for the longest input interruptions, near-black pictures and unchanged samples. Existing sessions retain their measured durations.
+[Capture history](native-capture.md#find-the-longest-capture-intervals) now reports programme positions for the longest input interruptions, near-black pictures and unchanged samples. Existing sessions retain their measured durations. New native recordings can [open a matching MP4 frame](native-capture.md#open-matching-recording-segments) or show the FLV time in each matching part.
 
 Shared audio readers now handle [one burst crossing the start threshold and the ring limit](timed-microphone.md#how-the-reader-handles-a-burst-after-release) without withholding the samples needed by the mixer. The desk and session diagnostics distinguish split deliveries from lost samples. The earlier Apple silicon continuity incident still needs native confirmation.
 

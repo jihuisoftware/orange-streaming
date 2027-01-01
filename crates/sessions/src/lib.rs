@@ -4,10 +4,12 @@ pub mod background;
 pub mod clips;
 pub mod connections;
 pub mod marks;
+mod recording_clock;
 mod resources;
 mod retention;
 mod scene_plan;
 mod video_input;
+pub use recording_clock::RecordingClock;
 pub use video_input::CaptureSummary;
 pub mod profile;
 pub mod storage;
@@ -197,6 +199,7 @@ fn db(dir: &Path) -> Result<Connection> {
         CREATE INDEX IF NOT EXISTS run_events ON broadcast_events(session,seq);
         CREATE INDEX IF NOT EXISTS run_scene_plans ON broadcast_events(session,seq DESC)
             WHERE kind IN ('auto_scene','playlist');")?;
+    db.execute_batch(recording_clock::SCHEMA)?;
     db.execute_batch(timeline::SCHEMA)?;
     db.execute_batch(resources::SCHEMA)?;
     db.execute_batch(connections::SCHEMA)?;
@@ -1284,6 +1287,7 @@ pub struct Stats {
     pub retries: u64,
 }
 pub struct RecordingFile {
+    pub clock: Option<RecordingClock>,
     pub kept: bool,
     pub expired: bool,
     pub path: String,
@@ -1515,8 +1519,9 @@ pub fn record_page(dir: &Path, room: i64, id: &str, answer_page: u64) -> Result<
         record.recording_runs.push(run);
         Ok(())
     })?;
-    record.recordings=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path),EXISTS(SELECT 1 FROM kept_recordings k WHERE k.session=r.session AND k.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?
-        .query_map([id],|row| Ok(RecordingFile{path:row.get(0)?,canvas:row.get(1)?,bytes:row.get(2)?,duration_ms:row.get(3)?,complete:row.get(4)?,expired:row.get(5)?,kept:row.get(6)?}))?
+    record.recordings = tx
+        .prepare(recording_clock::FILES)?
+        .query_map([id], recording_clock::read)?
         .collect::<rusqlite::Result<_>>()?;
     record.copies=tx.prepare("SELECT original,path,bytes,frames FROM recording_copies WHERE session=?1 ORDER BY rowid")?
         .query_map([id],|row| Ok(Recovered{original:row.get(0)?,path:row.get(1)?,bytes:row.get(2)?,frames:row.get(3)?}))?
@@ -1623,20 +1628,23 @@ pub fn export(dir: &Path, room: i64, id: &str, out: &mut impl Write) -> Result<(
         )?;
         Ok(())
     })?;
-    let mut files=tx.prepare("SELECT path,canvas,bytes,duration_ms,complete,EXISTS(SELECT 1 FROM expired_recordings e WHERE e.session=r.session AND e.path=r.path),EXISTS(SELECT 1 FROM kept_recordings k WHERE k.session=r.session AND k.path=r.path) FROM local_recordings r WHERE session=?1 ORDER BY rowid")?;
-    let mut rows = files.query([id])?;
-    while let Some(f) = rows.next()? {
-        let path = f.get::<_, String>(0)?;
-        let container = match path.trim_end_matches(".part").rsplit('.').next() {
+    let mut files = tx.prepare(recording_clock::FILES)?;
+    for row in files.query_map([id], recording_clock::read)? {
+        let file = row?;
+        let container = match file.path.trim_end_matches(".part").rsplit('.').next() {
             Some("mp4") => "mp4",
             Some("flv") => "flv",
             _ => "unknown",
         };
-        writeln!(
-            out,
-            "{}",
-            serde_json::json!({"type":"recording","container":container,"canvas":f.get::<_,String>(1)?,"bytes":f.get::<_,u64>(2)?,"duration_ms":f.get::<_,u64>(3)?,"complete":f.get::<_,bool>(4)?,"expired":f.get::<_,bool>(5)?,"kept":f.get::<_,bool>(6)?})
-        )?;
+        let mut entry = serde_json::json!({
+            "type":"recording", "container":container, "canvas":file.canvas,
+            "bytes":file.bytes, "duration_ms":file.duration_ms, "complete":file.complete,
+            "expired":file.expired, "kept":file.kept
+        });
+        if let Some(clock) = file.clock {
+            entry["programme_clock"] = serde_json::to_value(clock)?;
+        }
+        writeln!(out, "{entry}")?;
     }
     let mut checks = tx.prepare(&format!("{CHECKS} ORDER BY seq"))?;
     for check in checks.query_map([id], observation)? {
@@ -2009,6 +2017,7 @@ fn write_events(
             tx.execute("INSERT INTO local_recordings(session,path,canvas,bytes,duration_ms,complete) VALUES(?1,?2,?3,?4,?5,?6)
                 ON CONFLICT(session,path) DO UPDATE SET bytes=excluded.bytes,duration_ms=excluded.duration_ms,complete=excluded.complete",
                 params![id,file.path,file.canvas,file.bytes,file.duration_ms,file.complete])?;
+            recording_clock::save(&tx, id, &file)?;
             if file.expired {
                 tx.execute(
                     "INSERT OR IGNORE INTO expired_recordings(session,path) VALUES(?1,?2)",

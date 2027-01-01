@@ -20,12 +20,14 @@ fn frame(t: u32) -> Item {
             metadata: None,
         })),
         None,
+        None,
     )
 }
 
 fn audio(t: u32) -> Item {
     Item::Media(
         Message::Audio(t, Bytes::from_static(&[0xaf, 1, 1])),
+        None,
         None,
         None,
     )
@@ -111,7 +113,7 @@ fn relocation_respects_new_reserve_and_rechecks_the_active_volume() {
             p.split.from_part = 1;
         }
         let mut boundary = frame(400);
-        let Item::Media(_, _, part) = &mut boundary else {
+        let Item::Media(_, _, part, _) = &mut boundary else {
             unreachable!()
         };
         *part = Some(1);
@@ -190,7 +192,7 @@ fn partial_write_does_not_prevent_the_other_file_from_being_indexed() {
 fn malformed_next_keyframe_preserves_previous_segment() {
     let tmp = tempfile::tempdir().unwrap();
     let mut next = frame(2000);
-    if let Item::Media(Message::Video(_, ref mut payload), _, _) = next {
+    if let Item::Media(Message::Video(_, ref mut payload), _, _, _) = next {
         *payload = Bytes::from_static(&[0x17, 1, 0, 0, 0, 0, 0, 0, 16]);
     }
     let files = failure(tmp.path(), vec![frame(0), audio(21), next], None);
@@ -204,6 +206,7 @@ fn malformed_trailing_audio_preserves_new_segment() {
     let tmp = tempfile::tempdir().unwrap();
     let late = Item::Media(
         Message::Audio(1999, Bytes::from_static(&[0xaf, 1])),
+        None,
         None,
         None,
     );
@@ -222,7 +225,7 @@ fn malformed_trailing_audio_preserves_new_segment() {
 fn failed_open_does_not_expire_a_previous_recording() {
     let tmp = tempfile::tempdir().unwrap();
     let mut bad = frame(4000);
-    if let Item::Media(_, Some(ref mut headers), _) = bad {
+    if let Item::Media(_, Some(ref mut headers), _, _) = bad {
         headers.video = Some(Bytes::from_static(&[0x17, 0]));
     }
     let files = failure(
@@ -337,7 +340,7 @@ fn storage_fault_uses_only_a_newly_admitted_keyframe_and_rechecks_target_space()
                 std::thread::sleep(std::time::Duration::from_millis(1));
             }
             let mut key = frame(2000);
-            let Item::Media(_, _, tag) = &mut key else {
+            let Item::Media(_, _, tag, _) = &mut key else {
                 unreachable!()
             };
             *tag = shared.progress.lock().unwrap().claim_split();

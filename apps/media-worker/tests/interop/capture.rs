@@ -1,4 +1,6 @@
 //! Exercise only the test child window. No display enumeration or screen readback.
+#[path = "capture/clock.rs"]
+mod clock;
 #[path = "capture/curtain.rs"]
 mod curtain;
 use super::pattern::{start_executable, wait_exit};
@@ -271,8 +273,17 @@ fn selected_window_resize_hide_restore_close_and_record() {
         metrics["interruptions"].as_u64().unwrap()
     );
     assert_eq!(history.recordings.len(), 1);
-    let path = Path::new(&history.recordings[0].path);
+    let file = &history.recordings[0];
+    let clock = file.programme_clock().expect("missing native FLV clock");
+    assert_eq!(
+        (clock.run, clock.part, clock.first_48k, clock.step_48k),
+        (1, 1, 0, 1920)
+    );
+    assert_eq!(clock.intersection(span, file.duration_ms), Some(span));
+    assert_eq!(clock.position(span.start_48k, false), Some(span.start_48k));
+    let path = Path::new(&file.path);
     let video = packets(path, "v");
+    assert_eq!(clock.last_48k, (video.len() as u64 - 1) * 1920);
     assert!(
         video
             .windows(2)

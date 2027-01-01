@@ -121,6 +121,16 @@ Open **视频采集复盘** in **场次与录像** or **场次记录**. **全场
 
 The optional `peaks` object in each `video_input` event contains `loss`, `black` and `unchanged` when a positive duration has been measured. Each holds `start_48k` and `end_48k` within the reported take. Unavailable legacy times remain blank. The existing event limit is unchanged. Use matching desktop and worker builds. Older readers with strict schemas may mark these new entries unreadable.
 
+### Open matching recording segments
+
+After the session ends, expand **定位全场最长区间的录像** or **定位本段录像**. Each row identifies the recording list number, attempt, part, orientation and file-local interval. **仅部分重叠** means the file contains only part of the observed interval. An interval can cross a split, a pause or a new recording attempt.
+
+- In MP4, **查看起点** and **查看终点** open the silent frame inspector at the first and last matching picture. The player checks file size and reads the current revision. Keep the original file in place. Size alone cannot identify a replacement with identical length.
+- For FLV, use **复制录像路径** and seek to the shown time in a local player. Milliseconds follow the original FLV time base.
+- The matched picture shows what the recorder received at that programme position. Source delay, a held frame, effects, standby or a clean recording may change what is visible. Compare the neighbouring frames in the inspector.
+
+The worker carries the programme sample through the video queue. It seals a clock only for a complete segment that starts with a native keyframe and has consecutive, matching 25 or 30 fps timestamps throughout. The first and last positions are inclusive. No file time is inferred across a pause, missing picture, expired segment, upstream RTMP input or older journal. The recording report exports only numeric `programme_clock` data for matched segments. Original paths remain local.
+
 ### Check an input under the overlays
 
 Open **预览采集统计** in the editor or **节目采集统计** in the programme monitor. A camera can keep sending fresh frames of the same picture. Look at **取样未变** for elapsed time and **期间更新** for the number of additional frames received during that interval. Zero additional frames can be normal for a static window. **近黑** tracks a continuous dark interval even if the sampled levels fluctuate.

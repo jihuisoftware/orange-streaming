@@ -1,5 +1,6 @@
 //! Both containers share the same segment clock, space checks, recovery
 //! boundaries and journal. Never copy external metadata or publishing keys.
+mod clock;
 mod fallback;
 use super::{Fault, Headers, Issue, Item, Message, Recording, Shared};
 use fallback::Backup;
@@ -33,6 +34,7 @@ struct Part {
     file: File,
     path: PathBuf,
     origin: u32,
+    clock: clock::Clock,
     duration: u32,
     bytes: u64,
 }
@@ -102,6 +104,7 @@ impl Part {
             file,
             path,
             origin,
+            clock: clock::Clock::default(),
             duration: 0,
             bytes: 0,
         })
@@ -111,7 +114,12 @@ impl Part {
     }
     fn report(&self, shared: &Shared, spec: &Recording, complete: bool, expired: bool) {
         if let Some(history) = &shared.history {
+            let clock = shared
+                .run
+                .as_ref()
+                .and_then(|(run, _)| self.clock.sealed(*run, self.number, complete && !expired));
             history.recording(RecordingFile {
+                clock,
                 kept: false,
                 expired,
                 path: self.path.to_string_lossy().into_owned(),
@@ -397,7 +405,7 @@ fn write_packets(
         // Consume replayed packets in order before the following boundary.
         // They use the same mux, rollover logic, error and space checks.
         let (item, queued) = if let Some(packet) = final_audio.next() {
-            (Item::Media(packet, None, None), false)
+            (Item::Media(packet, None, None, None), false)
         } else if let Ok(next) = rx.recv() {
             (next, true)
         } else {
@@ -427,7 +435,7 @@ fn write_packets(
             }
             continue;
         }
-        let Item::Media(msg, headers, split) = item else {
+        let Item::Media(msg, headers, split, stamp) = item else {
             {
                 let mut p = shared.progress.lock().unwrap();
                 p.writing = false;
@@ -600,6 +608,9 @@ fn write_packets(
                 return Err(issue);
             }
         }
+        if kind == 9 {
+            current.clock.written(stamp, ts, &payload);
+        }
         current.has_audio |= kind == 8;
         since_check += buf.len();
         let previous = current.duration;
@@ -721,6 +732,7 @@ mod tests {
                     audio: Some(Bytes::from_static(&[0xaf, 0, 0x11, 0x88])),
                     metadata: None,
                 })),
+                None,
                 None,
             );
             shared.queued_bytes.fetch_add(msg.size(), Ordering::Relaxed);

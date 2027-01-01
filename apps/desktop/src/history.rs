@@ -487,7 +487,17 @@ impl History {
                     format!("有 {} 条媒体进程资源记录无法读取。", r.unreadable_resources),
                 );
             }
-            inputs::show(ui, &r.capture, r.lost);
+            let ended = self
+                .rows
+                .iter()
+                .any(|row| row.id == *id && row.end.is_some());
+            inputs::show(
+                ui,
+                &r.capture,
+                r.lost,
+                ended.then_some(r.recordings.as_slice()),
+                &mut self.review,
+            );
             if !r.recording_runs.is_empty() {
                 ui.strong("录制与磁盘状态");
                 for run in &r.recording_runs {
@@ -508,18 +518,10 @@ impl History {
                 }
             }
             if !r.saved_clips.is_empty() {
-                let ended = self
-                    .rows
-                    .iter()
-                    .any(|row| row.id == *id && row.end.is_some());
                 self.instant
                     .show(ui, id, &r.saved_clips, ended, &mut self.review);
             }
             if !r.recordings.is_empty() {
-                let ended = self
-                    .rows
-                    .iter()
-                    .any(|row| row.id == *id && row.end.is_some());
                 let total: u64 = r
                     .recordings
                     .iter()

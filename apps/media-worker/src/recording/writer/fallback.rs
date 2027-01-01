@@ -63,7 +63,7 @@ impl Backup {
     /// target independently and use only that resolved path for new files.
     pub fn enter(&self, spec: &mut Recording, shared: &Shared, item: &Item) -> Result<bool> {
         match item {
-            Item::Media(Message::Video(_, data), Some(h), Some(tag))
+            Item::Media(Message::Video(_, data), Some(h), Some(tag), _)
                 if *tag == self.from_part
                     && data.starts_with(&[0x17, 1])
                     && h.audio.is_some()

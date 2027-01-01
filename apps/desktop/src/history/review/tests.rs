@@ -21,6 +21,26 @@ fn timeline_does_not_wrap_after_a_day() {
     assert_eq!(clock(48 * 90_000_000), "25:00:00.000");
 }
 #[test]
+fn capture_review_checks_the_saved_size_before_opening_a_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("changed.mp4");
+    fs::write(&path, b"changed file").unwrap();
+    let mut panel = Panel::default();
+    panel.inspect_segment(&Default::default(), &path, 3200, 10);
+    let player = panel.player.as_ref().unwrap();
+    assert!(player.request.inspect && player.request.paused && !player.request.sound);
+    let start = Instant::now();
+    loop {
+        if let Some(error) = player.state.lock().unwrap().error {
+            assert!(error.contains("大小发生变化"));
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(4));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
 fn invalid_selection_does_not_create_an_output_device() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("invalid.mp4");

@@ -17,6 +17,52 @@ fn draw(ctx: &Context, player: &mut Player, events: Vec<Event>) -> FullOutput {
         },
     )
 }
+#[cfg(windows)]
+#[test]
+#[ignore = "requires the split and paused MP4 capture fixtures in ORANGE_TEST_NATIVE_EVIDENCE"]
+fn inspect_recorded_capture_boundaries_in_silent_desktop_review() {
+    use orange_program::scene::capture::health::Span;
+    use orange_sessions::RecordingClock;
+    let dir = std::path::PathBuf::from(std::env::var_os("ORANGE_TEST_NATIVE_EVIDENCE").unwrap());
+    let ctx = Context::default();
+    let mut panel = super::super::Panel::default();
+    for fps in [25, 30] {
+        let evidence: Value =
+            serde_json::from_slice(&std::fs::read(dir.join(format!("clock-{fps}.json"))).unwrap())
+                .unwrap();
+        let parts = evidence["parts"].as_array().unwrap();
+        assert_eq!(parts.len(), 3);
+        let mut selected = vec![];
+        for (i, part) in parts.iter().enumerate() {
+            let path = dir.join(format!("clock-{fps}-{i}.mp4"));
+            let bytes = path.metadata().unwrap().len();
+            let clock: RecordingClock = serde_json::from_value(part["clock"].clone()).unwrap();
+            let span: Span = serde_json::from_value(part["overlap"].clone()).unwrap();
+            for sample in [span.start_48k, span.end_48k] {
+                let target = clock.position(sample, true).unwrap();
+                panel.inspect_segment(&ctx, &path, target, bytes);
+                let player = panel.player.as_mut().unwrap();
+                assert!(player.request.inspect && player.request.paused && !player.request.sound);
+                let screen = reach(player, |s| s.window.is_some());
+                let _ = draw(&ctx, player, vec![]);
+                assert!(player.texture.is_some());
+                let (actual, image) = &screen.window.unwrap().frames[player.alignment.frame];
+                assert!(
+                    actual.abs_diff(target) <= 1,
+                    "selected {actual} instead of {target}"
+                );
+                let pixel = image.get_pixel(image.width() / 2, image.height() / 2);
+                assert!(pixel.0[..3].iter().all(|&v| v < 32));
+                selected.push(*actual);
+            }
+        }
+        eprintln!(
+            "Desktop capture review {}",
+            json!({"fps":fps,"selected_48k":selected})
+        );
+    }
+}
+
 fn press(ctx: &Context, player: &mut Player, pos: Pos2) -> FullOutput {
     let click = |pressed| {
         vec![
